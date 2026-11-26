@@ -34,6 +34,28 @@ La clave local para firmar tráfico entre gateway y panel se crea en
 para ambos procesos. Estos archivos y `brain/.env` no deben versionarse. No se
 restauran ni sustituyen sesiones o claves desde copias automáticas.
 
+## Bandeja de conversaciones local
+
+La interfaz `/inbox/` se compila durante la instalación, pero viene desactivada.
+Para una prueba en este dispositivo, añade estas líneas a `gateway/panel/.env`
+(crea el archivo si no existe y conserva cualquier configuración existente):
+
+```env
+PANEL_CONVERSATIONS_UI_ENABLED=true
+PANEL_DEV_ACTOR=true
+PANEL_ACTOR_GRANTS={"dev:local":["conversations:read","messages:send","control:write","conversations:write","admin:write"]}
+```
+
+Restringe el archivo con `chmod 600 gateway/panel/.env` y reinicia el panel con
+`SVDIR="$HOME/.local/share/sdk-bot/service" sv restart sdk-panel`. Abre
+`http://127.0.0.1:5201/inbox/` en el navegador del dispositivo. El actor de
+desarrollo no requiere OAuth: úsalo únicamente en loopback, sin exponer el panel
+a una red ni a un túnel. Para acceso remoto configura autenticación según
+`docs/FRONTERA-AUTENTICADA-V1.md`.
+
+La bandeja aún no tiene un formulario para guardar claves de proveedores de IA;
+esas claves se configuran en `brain/.env`. Tras editarlas, reinicia `sdk-brain`.
+
 ## Servicios
 
 ```sh
