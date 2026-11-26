@@ -58,3 +58,6 @@ gateway/data/
 gateway/panel/web/dist/
 apps/gateway/panel/web/dist/
 apps/panel/web/dist/
+
+# Clave local del bus para Termux
+gateway/panel/termux-secret

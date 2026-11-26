@@ -274,10 +274,10 @@ borra y es un reset destructivo. El detalle está en `deploy/docker/README.md`.
 
 **Termux — todo en un comando:**
 ```bash
-pkg install -y git
-git clone https://github.com/Zer0x25/SDK-Bot.git && cd SDK-Bot
-bash deploy/termux/setup-termux.sh           # dependencias + runit + boot automático
-# (luego edita brain/.env con tus API keys)
+pkg install -y python nodejs-lts git rust runit
+git clone https://github.com/Zer0x25/sdk-bot.git && cd sdk-bot
+bash deploy/termux/setup-termux.sh           # dependencias + servicios locales
+# Edita brain/.env con tus API keys; ver deploy/termux/README.md para Termux:Boot
 ```
 
 **Windows — terminales:**
@@ -316,7 +316,7 @@ instancia manual y los contenedores de producción sobre la misma sesión.
 Por defecto los logs van a `/tmp/sdk-bot-{brain,gateway,panel}.log`; define
 `SDK_BOT_DEV_LOG_DIR` para guardarlos en otro directorio.
 
-> 📋 **Logs:** rotación automática (5MB × 3) en `gateway/logs/gateway.log` y `brain/logs/brain.log` (en Termux: `~/logs/sdk-gateway.log`).
+> 📋 **Logs:** rotación automática (5MB × 3) en `gateway/logs/gateway.log` y `brain/logs/brain.log` (en Termux: `~/.local/state/sdk-bot/runsvdir.log` para salida supervisada).
 > Los tests no escriben en esos logs: `npm test` guarda sus logs técnicos en `/tmp/sdk-bot-test-<pid>.log` y deja en consola solo el resultado de `node:test`.
 
 ### 6. Re-sincronizar Libreta Completa de Contactos (Fresh QR):
