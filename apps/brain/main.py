@@ -606,6 +606,9 @@ def _is_pid_alive(pid):
 def _port_in_use(port):
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            # Igual que uvicorn: permite reiniciar con conexiones en TIME_WAIT,
+            # pero un servidor que sigue escuchando impide el bind.
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             s.bind(("0.0.0.0", port))
             return False
     except OSError:

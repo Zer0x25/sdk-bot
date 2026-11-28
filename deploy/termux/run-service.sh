@@ -17,8 +17,8 @@ JS
 )"
 export SDK_PANEL_GATEWAY_SECRET
 case "${1:-}" in
- brain) cd "$REPO/apps/brain"; export SDK_BRAIN_STATE_DIR="$REPO/brain"; exec "$REPO/brain/venv/bin/python" main.py ;;
- gateway) cd "$REPO/apps/gateway"; export SDK_ADMIN_WEB_ENABLED=0; exec node index.js ;;
+ brain) cd "$REPO/apps/brain"; export SDK_BRAIN_STATE_DIR="$REPO/brain"; node "$REPO/deploy/termux/prepare-lock.js" "$REPO/brain/.brain.lock" "$REPO/brain/.brain.lock.termux-owner" "$$" "$BRAIN_PORT"; exec "$REPO/brain/venv/bin/python" main.py ;;
+ gateway) cd "$REPO/apps/gateway"; export SDK_ADMIN_WEB_ENABLED=0; node "$REPO/deploy/termux/prepare-lock.js" "$REPO/gateway/.gateway.lock" "$REPO/gateway/.gateway.lock.termux-owner" "$$" "$STATUS_PORT" "$INTERNAL_BUS_PORT"; exec node index.js ;;
  panel) cd "$REPO/apps/panel"; export NODE_PATH="$REPO/apps/gateway/node_modules"; exec node index.js ;;
  *) echo 'Uso: run-service.sh brain|gateway|panel' >&2; exit 2 ;;
 esac

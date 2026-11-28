@@ -322,3 +322,14 @@ alcance.
 - Verificación: `cd apps/gateway && npm run check` (lint/typecheck limpios,
   Panel 44/44, build servido 1/1, Gateway 400/400) y `git diff --check` limpio.
   Fase 2 cerrada para el perfil medido; el trabajo queda en un commit local, sin push.
+
+
+- **BUG-082 — corregido, pendiente de validar reinicio físico (Termux):** tras
+  un reinicio, un PID de lock reutilizado por otra aplicación puede producir
+  `EPERM` y bloquear brain o gateway. El launcher registra ID de arranque y
+  PID; retira únicamente un lock coincidente de otro arranque y con puertos
+  libres. Locks sin identidad comprobable requieren revisión. El supervisor
+  arranca con `flock` para evitar instancias duplicadas. Se verificaron casos
+  con fixtures de otro arranque, mismo arranque, PID distinto y puerto ocupado;
+  además, reinicio de brain y respuestas HTTP locales. Pendiente: comprobar
+  Termux:Boot tras reiniciar Android y observar estabilidad bajo batería.

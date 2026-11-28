@@ -3,7 +3,7 @@
 set -euo pipefail
 REPO="${SDK_BOT_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 SVDIR="${SDK_BOT_SERVICE_DIR:-$HOME/.local/share/sdk-bot/service}"
-for cmd in python node npm git runsvdir sv; do
+for cmd in python node npm git runsvdir sv flock; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         echo "Falta $cmd. Instala en Termux: pkg install python nodejs-lts git rust runit" >&2
         exit 1
@@ -59,7 +59,7 @@ for service in brain gateway panel; do
     chmod 700 "$SVDIR/sdk-$service/run"
 done
 if ! SVDIR="$SVDIR" sv status sdk-brain >/dev/null 2>&1; then
-    nohup runsvdir -P "$SVDIR" > "$HOME/.local/state/sdk-bot/runsvdir.log" 2>&1 &
+    SDK_BOT_SERVICE_DIR="$SVDIR" bash "$REPO/deploy/termux/start-supervisor.sh"
     sleep 2
 fi
 SVDIR="$SVDIR" sv up sdk-brain sdk-gateway sdk-panel

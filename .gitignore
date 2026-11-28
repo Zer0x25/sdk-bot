@@ -61,3 +61,7 @@ apps/panel/web/dist/
 
 # Clave local del bus para Termux
 gateway/panel/termux-secret
+
+# Identidad de arranque de los servicios Termux
+brain/.brain.lock.termux-owner*
+gateway/.gateway.lock.termux-owner*

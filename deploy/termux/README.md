@@ -67,11 +67,28 @@ sv up sdk-brain sdk-gateway sdk-panel
 ```
 
 El instalador inicia `runsvdir` si aún no supervisa estos servicios. Su salida
-va a `~/.local/state/sdk-bot/runsvdir.log`. Para reinicio tras arrancar Android
-se necesita Termux:Boot y un script propio que ejecute `termux-wake-lock` y
-`runsvdir -P "$HOME/.local/share/sdk-bot/service"`. Android puede suspender o
-cerrar procesos; comprueba el estado después de reiniciar. No ejecutes otra
-instancia de WhatsApp con la misma sesión.
+va a `~/.local/state/sdk-bot/runsvdir.log`. Para arrancar tras reiniciar Android,
+instala y abre Termux:Boot al menos una vez. Crea `~/.termux/boot/sdk-bot` con:
+
+```sh
+#!/data/data/com.termux/files/usr/bin/sh
+export PATH=/data/data/com.termux/files/usr/bin:$PATH
+termux-wake-lock
+exec bash "$HOME/sdk-bot/deploy/termux/start-supervisor.sh"
+```
+
+Ajusta la ruta si el repo está en otro lugar y ejecuta
+`chmod 700 ~/.termux/boot/sdk-bot`. El helper usa `flock` para evitar dos
+supervisores. Para arrancarlo manualmente tras una caída, ejecuta
+`bash ~/sdk-bot/deploy/termux/start-supervisor.sh` y comprueba `sv status`.
+Android puede suspender o cerrar procesos; valida el arranque tras reiniciar.
+No ejecutes otra instancia de WhatsApp con la misma sesión.
+
+Los servicios Termux guardan el ID de arranque de Android y el PID con el que
+crearon su lock. Si al arrancar encuentran el mismo lock de un arranque anterior,
+solo lo retiran si los puertos del componente están libres. Un lock antiguo sin
+marcador o con identidad distinta requiere revisión manual: no se elimina
+automáticamente. Los marcadores no contienen credenciales ni se versionan.
 
 ## Actualización
 
