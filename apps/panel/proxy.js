@@ -26,6 +26,9 @@ function responseContract(method, pathname, status) {
         return control[1] === 'takeover' && status === 202 ? 'TakeoverPendingResponse' : 'TakeoverConfirmedResponse';
     }
     if (method === 'PATCH' && /^\/v1\/conversations\/[^/]+$/.test(pathname)) return 'TakeoverConfirmedResponse';
+    if (method === 'GET' && pathname === '/v1/config') return 'ConfigResponse';
+    if (method === 'PATCH' && pathname === '/v1/config') return 'ConfigResponse';
+    if (method === 'GET' && pathname === '/v1/config/audit') return 'ConfigAuditResponse';
     return null;
 }
 

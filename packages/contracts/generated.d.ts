@@ -33,6 +33,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Tunables con valor efectivo, origen, restartRequired y versión; requiere admin:write. */
+        get: operations["getConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Cambia claves en runtime con expectedVersion; sin secretos ni escritura de .env. */
+        patch: operations["patchConfig"];
+        trace?: never;
+    };
+    "/config/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Historial de cambios de configuración; requiere admin:write. */
+        get: operations["getConfigAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations": {
         parameters: {
             query?: never;
@@ -368,6 +403,44 @@ export interface components {
             readReceipt: boolean;
             reply: boolean;
         };
+        ConfigAuditEntry: {
+            action: string;
+            actorId: string;
+            key: string;
+            newValue: components["schemas"]["ConfigValue"];
+            oldValue: components["schemas"]["ConfigValue"];
+            requestId: string;
+            /** Format: date-time */
+            timestamp: string;
+        };
+        ConfigAuditResponse: {
+            items: components["schemas"]["ConfigAuditEntry"][];
+        };
+        ConfigItem: {
+            key: string;
+            restartRequired: boolean;
+            source: components["schemas"]["ConfigSource"];
+            value: components["schemas"]["ConfigValue"];
+        };
+        ConfigPatchRequest: {
+            expectedVersion: number;
+            updates: {
+                key: string;
+                value: components["schemas"]["ConfigValue"];
+            }[];
+        };
+        ConfigResponse: {
+            configVersion: number;
+            envOverrides?: {
+                key: string;
+                source?: components["schemas"]["ConfigSource"];
+                value: components["schemas"]["ConfigValue"];
+            }[];
+            items: components["schemas"]["ConfigItem"][];
+        };
+        /** @enum {string} */
+        ConfigSource: "env" | "runtime" | "tuning" | "default";
+        ConfigValue: number | boolean | string;
         Contact: {
             displayName: string | null;
             id: components["schemas"]["Id"];
@@ -1058,6 +1131,81 @@ export interface operations {
             403: components["responses"]["403"];
             404: components["responses"]["404"];
             422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    getConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configuración efectiva y versión. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    patchConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Configuración efectiva tras el cambio. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    getConfigAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entradas de auditoría. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigAuditResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
             503: components["responses"]["503"];
         };
     };

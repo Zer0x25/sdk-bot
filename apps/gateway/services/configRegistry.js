@@ -19,6 +19,9 @@ const { str: tuningStr } = require('../tuning');
 // 1 s es el mínimo que evita la saturación y permite ajustes agresivos.
 const MIN_PRESENCE_CLEANUP_INTERVAL_MS = 1000;
 
+// El contrato compartido ConfigAuditResponse limita la respuesta a 500 items.
+const MAX_AUDIT_ITEMS = 500;
+
 // ---------------------------------------------------------------------------
 // Lista blanca de claves soportadas con sus metadatos.
 // ---------------------------------------------------------------------------
@@ -239,10 +242,11 @@ function patchConfig(input, ctx) {
 }
 
 /**
- * GET /api/v1/config/audit — devuelve el log de auditoría.
+ * GET /api/v1/config/audit — devuelve las últimas 500 entradas (maxItems del
+ * contrato compartido), ordenadas de antigua a reciente.
  */
 function getAuditLog() {
-    return { items: [..._auditLog] };
+    return { items: _auditLog.slice(-MAX_AUDIT_ITEMS) };
 }
 
 /**
@@ -257,6 +261,7 @@ function _reset() {
 module.exports = {
     SUPPORTED_KEYS,
     MIN_PRESENCE_CLEANUP_INTERVAL_MS,
+    MAX_AUDIT_ITEMS,
     getConfig,
     getEffectiveSnapshot,
     patchConfig,

@@ -15,6 +15,7 @@ import {
   MessageCircleMore,
   RadioTower,
   Settings2,
+  SlidersHorizontal,
   UsersRound
 } from 'lucide-react';
 import { ThemeToggle } from '../shared/ThemeToggle';
@@ -30,7 +31,8 @@ const navigation = [
   { to: '/summary', label: 'Resumen', icon: ChartNoAxesColumnIncreasing },
   { to: '/contacts', label: 'Contactos', icon: UsersRound },
   { to: '/channels', label: 'Canales', icon: RadioTower },
-  { to: '/assistant', label: 'Asistente', icon: Bot }
+  { to: '/assistant', label: 'Asistente', icon: Bot },
+  { to: '/settings', label: 'Ajustes', icon: SlidersHorizontal }
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {

@@ -2151,6 +2151,103 @@
         "requires_auth",
         "error"
       ]
+    },
+    "ConfigSource": {
+      "type": "string",
+      "enum": ["env", "runtime", "tuning", "default"]
+    },
+    "ConfigValue": {
+      "anyOf": [
+        { "type": "number" },
+        { "type": "boolean" },
+        { "type": "string", "maxLength": 512 }
+      ]
+    },
+    "ConfigItem": {
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "pattern": "^(GATEWAY|STT)_[A-Z0-9_]+$", "maxLength": 128 },
+        "value": { "$ref": "#/$defs/ConfigValue" },
+        "source": { "$ref": "#/$defs/ConfigSource" },
+        "restartRequired": { "type": "boolean" }
+      },
+      "required": ["key", "value", "source", "restartRequired"],
+      "additionalProperties": false
+    },
+    "ConfigResponse": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ConfigItem" },
+          "maxItems": 200
+        },
+        "configVersion": { "type": "integer", "minimum": 1 },
+        "envOverrides": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": { "type": "string", "maxLength": 128 },
+              "value": { "$ref": "#/$defs/ConfigValue" },
+              "source": { "$ref": "#/$defs/ConfigSource" }
+            },
+            "required": ["key", "value"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["items", "configVersion"],
+      "additionalProperties": false
+    },
+    "ConfigPatchRequest": {
+      "type": "object",
+      "properties": {
+        "expectedVersion": { "type": "integer", "minimum": 1 },
+        "updates": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": { "type": "string", "pattern": "^(GATEWAY|STT)_[A-Z0-9_]+$", "maxLength": 128 },
+              "value": { "$ref": "#/$defs/ConfigValue" }
+            },
+            "required": ["key", "value"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["expectedVersion", "updates"],
+      "additionalProperties": false
+    },
+    "ConfigAuditEntry": {
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 64 },
+        "key": { "type": "string", "maxLength": 128 },
+        "oldValue": { "$ref": "#/$defs/ConfigValue" },
+        "newValue": { "$ref": "#/$defs/ConfigValue" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "requestId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["actorId", "action", "key", "oldValue", "newValue", "timestamp", "requestId"],
+      "additionalProperties": false
+    },
+    "ConfigAuditResponse": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ConfigAuditEntry" },
+          "maxItems": 500
+        }
+      },
+      "required": ["items"],
+      "additionalProperties": false
     }
   }
 }

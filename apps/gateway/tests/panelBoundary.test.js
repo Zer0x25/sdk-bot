@@ -642,3 +642,10 @@ test('recepción HTTP limita bytes, corta uploads detenidos y limpia una descone
         assert.equal(await (await fetch(url)).text(), 'ok');
     } finally { await close(server); }
 });
+
+test('proxy expone contratos para las rutas de configuración', () => {
+    assert.equal(responseContract('GET', '/v1/config', 200), 'ConfigResponse');
+    assert.equal(responseContract('PATCH', '/v1/config', 200), 'ConfigResponse');
+    assert.equal(responseContract('GET', '/v1/config/audit', 200), 'ConfigAuditResponse');
+    assert.equal(responseContract('GET', '/v1/config', 403), 'ErrorResponse');
+});

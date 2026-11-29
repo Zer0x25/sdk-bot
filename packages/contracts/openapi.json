@@ -972,6 +972,71 @@
           }
         }
       }
+    },
+    "/config": {
+      "get": {
+        "operationId": "getConfig",
+        "description": "Tunables con valor efectivo, origen, restartRequired y versión; requiere admin:write.",
+        "responses": {
+          "200": {
+            "description": "Configuración efectiva y versión.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConfigResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      },
+      "patch": {
+        "operationId": "patchConfig",
+        "description": "Cambia claves en runtime con expectedVersion; sin secretos ni escritura de .env.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ConfigPatchRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Configuración efectiva tras el cambio.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConfigResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/config/audit": {
+      "get": {
+        "operationId": "getConfigAudit",
+        "description": "Historial de cambios de configuración; requiere admin:write.",
+        "responses": {
+          "200": {
+            "description": "Entradas de auditoría.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConfigAuditResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
     }
   },
   "components": {
@@ -1296,6 +1361,27 @@
       },
       "AccountStatus": {
         "$ref": "./schema.json#/$defs/AccountStatus"
+      },
+      "ConfigSource": {
+        "$ref": "./schema.json#/$defs/ConfigSource"
+      },
+      "ConfigValue": {
+        "$ref": "./schema.json#/$defs/ConfigValue"
+      },
+      "ConfigItem": {
+        "$ref": "./schema.json#/$defs/ConfigItem"
+      },
+      "ConfigResponse": {
+        "$ref": "./schema.json#/$defs/ConfigResponse"
+      },
+      "ConfigPatchRequest": {
+        "$ref": "./schema.json#/$defs/ConfigPatchRequest"
+      },
+      "ConfigAuditEntry": {
+        "$ref": "./schema.json#/$defs/ConfigAuditEntry"
+      },
+      "ConfigAuditResponse": {
+        "$ref": "./schema.json#/$defs/ConfigAuditResponse"
       }
     }
   }

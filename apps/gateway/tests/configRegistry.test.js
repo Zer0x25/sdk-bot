@@ -2,9 +2,11 @@ process.env.SDK_BOT_TEST = '1';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
+const { validate } = require('@sdk-bot/contracts');
 const {
     SUPPORTED_KEYS,
     MIN_PRESENCE_CLEANUP_INTERVAL_MS,
+    MAX_AUDIT_ITEMS,
     getConfig,
     getEffectiveSnapshot,
     patchConfig,
@@ -34,6 +36,20 @@ test('GET /config returns the 48 supported keys with source and version', () => 
         assert.ok(['env', 'runtime', 'tuning', 'default'].includes(item.source));
         assert.equal(typeof item.restartRequired, 'boolean');
     }
+});
+
+test('config and audit responses satisfy the shared v1 contracts', () => {
+    const initial = validate('ConfigResponse', getConfig());
+    assert.equal(initial.valid, true, JSON.stringify(initial.errors));
+
+    const patched = validate('ConfigResponse', patchConfig({
+        expectedVersion: 1,
+        updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.5 }],
+    }, ctx()));
+    assert.equal(patched.valid, true, JSON.stringify(patched.errors));
+
+    const audit = validate('ConfigAuditResponse', getAuditLog());
+    assert.equal(audit.valid, true, JSON.stringify(audit.errors));
 });
 
 test('PATCH /config updates runtime values and increments version', () => {
@@ -82,6 +98,21 @@ test('PATCH /config with value below minimum returns error', () => {
             updates: [{ key: 'GATEWAY_AI_MAX_CONCURRENCY', value: 0 }],
         }, ctx());
     }, /VALUE_TOO_LOW/);
+});
+
+test('audit log is bounded to the 500 most recent entries required by the contract', () => {
+    const total = MAX_AUDIT_ITEMS + 5;
+    for (let index = 0; index < total; index += 1) {
+        patchConfig({
+            expectedVersion: index + 1,
+            updates: [{ key: 'GATEWAY_AFK_PROB', value: index % 2 === 0 ? 0.1 : 0.2 }],
+        }, { actorId: adminActor.id, requestId: `req-${index}` });
+    }
+    const audit = getAuditLog();
+    assert.equal(audit.items.length, MAX_AUDIT_ITEMS);
+    assert.equal(audit.items[0].requestId, 'req-5');
+    assert.equal(audit.items[MAX_AUDIT_ITEMS - 1].requestId, `req-${total - 1}`);
+    assert.equal(validate('ConfigAuditResponse', audit).valid, true);
 });
 
 test('GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS: unsafe values rejected, minimum accepted', () => {
