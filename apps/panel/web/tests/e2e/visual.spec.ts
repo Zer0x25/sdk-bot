@@ -93,3 +93,56 @@ test('zoom 200%: sin overflow horizontal', async ({ page }, testInfo) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, 'overflow horizontal con zoom 200%').toBeLessThanOrEqual(1);
 });
+
+test('drawer: Escape cierra, foco vuelve al disparador, Tab queda atrapado', async ({ page }, testInfo) => {
+  if (testInfo.project.name !== '390-light') {
+    test.skip();
+    return;
+  }
+  // Mock API: sembrar conversación y mensajes sin depender del gateway.
+  await page.route('**/api/v1/conversations**', (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/conversations') && !url.searchParams.has('cursor')) {
+      return route.fulfill({ json: { items: [{
+        id: '11111111-1111-4111-8111-111111111111',
+        accountId: '33333333-3333-4333-8333-333333333333',
+        contactId: '22222222-2222-4222-8222-222222222222',
+        canonicalIdentityId: '22222222-2222-4222-8222-222222222222',
+        aggregateVersion: '2',
+        control: { accessPolicy: 'allowed', automationMode: 'ai', contextVersion: '1', controlVersion: '1', handoffReason: null, lifecycle: 'open', ownerId: null, profileKey: null, requiresReview: false, reviewReasons: [], status: 'confirmed', takenAt: null },
+        displayName: 'Ana Pérez',
+        historyCoverage: { kind: 'capturing_since', capturingSince: '2026-10-20T12:00:00.000Z' },
+        lastActivityAt: '2026-10-20T12:00:00.000Z',
+        requiresReview: false,
+        unreadCount: 1
+      }], nextCursor: null, snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' } } });
+    }
+    if (url.pathname.endsWith('/messages')) {
+      return route.fulfill({ json: { items: [], nextCursor: null, snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' } } });
+    }
+    return route.fulfill({ json: { items: [], nextCursor: null } });
+  });
+  await page.route('**/api/v1/session**', (route) => route.fulfill({ json: {
+    actor: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', displayName: 'Op', capabilities: ['conversations:read'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+  } }));
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.skip-link', { state: 'attached', timeout: 15_000 });
+  await page.locator('.conversation-card').first().click();
+  await page.waitForSelector('.details-toggle', { state: 'visible', timeout: 5_000 });
+  const trigger = page.locator('.details-toggle');
+  await trigger.click();
+  const drawer = page.getByRole('dialog', { name: 'Detalles del contacto' });
+  await expect(drawer).toBeVisible();
+  // El foco va al primer control del drawer (botón cerrar), no al aside.
+  await expect(page.getByRole('button', { name: 'Cerrar detalles' })).toBeFocused();
+  // Tab no sale del drawer (trap).
+  await page.keyboard.press('Tab');
+  const stillInside = await page.evaluate(() => !!document.activeElement?.closest('#contact-details-drawer'));
+  expect(stillInside).toBe(true);
+  // Escape cierra y devuelve foco al disparador.
+  await page.keyboard.press('Escape');
+  await expect(drawer).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+});

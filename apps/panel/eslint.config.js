@@ -2,7 +2,7 @@ const js = require('@eslint/js');
 
 module.exports = [
     {
-        ignores: ['node_modules/**', 'web/dist/**', '*.tmp']
+        ignores: ['node_modules/**', 'web/dist/**', '*.tmp', 'web/playwright-report/**', 'test-results/**', 'web/test-results/**']
     },
     js.configs.recommended,
     {

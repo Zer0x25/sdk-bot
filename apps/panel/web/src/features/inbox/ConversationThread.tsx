@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Bell, Bot, MessageSquareText, Search, SendHorizontal, Sparkles, UserRound } from 'lucide-react';
+import { ArrowLeft, Bell, Bot, Info, MessageSquareText, Search, SendHorizontal, Sparkles, UserRound, X } from 'lucide-react';
 import type { Account, Actor, Conversation, ConversationAssistanceResponse, Message, MessageSearchHit,
   OutboundReconciliationItem, PendingResumeResponse } from './api';
 import { PanelApiError } from './api';
@@ -150,6 +150,7 @@ function ErrorPanel({ error, onRetry, title }: { error: Error; onRetry(): void; 
 
 export function ConversationThread(props: Props) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [reconciliationDrafts, setReconciliationDrafts] = useState<Record<string, { note: string; providerMessageId: string }>>({});
   const {
     conversationId, conversation, detailLoading, detailError, messages, messagePageCount,
@@ -168,12 +169,51 @@ export function ConversationThread(props: Props) {
     onOpenReconciliations, onCloseReconciliations, onLoadMoreReconciliations, onReconcileOutbound
   } = props;
   const historyRef = useRef<HTMLDivElement>(null);
+  const detailsTriggerRef = useRef<HTMLButtonElement>(null);
+  const detailsDrawerRef = useRef<HTMLElement>(null);
   const activeConversationId = useRef(conversationId);
   const previousPageCount = useRef(0);
   const previousMessageCount = useRef(0);
   const olderLoadPending = useRef(false);
   const atLatestRef = useRef(true);
   const previousScroll = useRef({ height: 0, top: 0 });
+
+  // Drawer: Escape cierra, focus trap, retorno de foco al disparador.
+  useEffect(() => {
+    if (!detailsOpen) return;
+    const drawer = detailsDrawerRef.current;
+    const trigger = detailsTriggerRef.current;
+    // Mover foco al primer control del drawer.
+    const focusable = drawer?.querySelector<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    (focusable ?? drawer)?.focus();
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setDetailsOpen(false);
+        return;
+      }
+      if (e.key !== 'Tab' || !drawer) return;
+      const items = drawer.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      trigger?.focus();
+    };
+  }, [detailsOpen]);
+
+  // Al cruzar a >1160px, cerrar drawer (evita estado residual).
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1161px)');
+    const onChange = () => { if (mq.matches) setDetailsOpen(false); };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const messageById = new Map(messages.map(message => [message.id, message]));
 
   useEffect(() => {
@@ -302,6 +342,9 @@ export function ConversationThread(props: Props) {
                 return !open;
               });
             }}><Search aria-hidden="true" size={19} /></button>
+          <button ref={detailsTriggerRef} className="icon-button details-toggle" type="button" aria-label="Ver detalles del contacto"
+            aria-haspopup="dialog" aria-controls="contact-details-drawer" aria-expanded={detailsOpen}
+            disabled={!conversationId} onClick={() => setDetailsOpen(open => !open)}><Info aria-hidden="true" size={19} /></button>
           <button className="icon-button" type="button" aria-label="Notificaciones del chat" disabled><Bell aria-hidden="true" size={19} /></button>
         </div>
       </header>
@@ -689,6 +732,28 @@ export function ConversationThread(props: Props) {
         </>
       )}
       {conversationId && !detailLoading && !detailError && !conversation && <div className="thread-message-state" role="status">No se encontró esta conversación.</div>}
+      {detailsOpen && conversationId && (
+        <div className="details-drawer-backdrop" role="presentation" onClick={() => setDetailsOpen(false)}>
+          <aside ref={detailsDrawerRef} id="contact-details-drawer" className="details-drawer" role="dialog" aria-modal="true" aria-label="Detalles del contacto" tabIndex={-1} onClick={e => e.stopPropagation()}>
+            <header className="details-drawer-header">
+              <h2>Detalles del contacto</h2>
+              <button className="icon-button" type="button" aria-label="Cerrar detalles" onClick={() => setDetailsOpen(false)}><X aria-hidden="true" size={19} /></button>
+            </header>
+            <div className="details-drawer-body">
+              <div className="contact-profile">
+                <div className="contact-profile-avatar" aria-hidden="true"><UserRound size={24} /></div>
+                <h3>{conversation?.displayName?.trim() || 'Contacto sin nombre'}</h3>
+              </div>
+              <dl className="detail-list">
+                <div><dt>Estado</dt><dd>{conversation?.control.lifecycle === 'open' ? 'Abierta' : 'Resuelta'}</dd></div>
+                <div><dt>Permiso</dt><dd>{conversation?.control.accessPolicy === 'allowed' ? 'Permitido' : conversation?.control.accessPolicy === 'ignored' ? 'Ignorado' : 'Neutro'}</dd></div>
+                <div><dt>Atención</dt><dd>{conversation?.control.automationMode === 'human' ? 'Humana' : conversation?.control.automationMode === 'off' ? 'Pausada' : 'IA'}</dd></div>
+                <div><dt>Mensajes sin leer</dt><dd>{conversation?.unreadCount ?? 0}</dd></div>
+              </dl>
+            </div>
+          </aside>
+        </div>
+      )}
     </section>
   );
 }
