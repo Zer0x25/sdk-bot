@@ -27,11 +27,40 @@ function capabilityFor(method, pathname) {
     if (method === 'GET' && pathname === '/v1/config') return 'admin:write';
     if (method === 'PATCH' && pathname === '/v1/config') return 'admin:write';
     if (method === 'GET' && pathname === '/v1/config/audit') return 'admin:write';
+    if (pathname.startsWith('/v1/ai/')) return 'admin:write';
     return null;
 }
 
 function invalid(message = 'Parámetros inválidos.') {
     return new BoundaryError(422, 'VALIDATION_ERROR', message);
+}
+
+function aiBoundaryError(error) {
+    if (error instanceof BoundaryError) return error;
+    const status = error?.status;
+    const code = typeof error?.code === 'string' ? error.code : 'AI_SERVICE_ERROR';
+    if (status === 401) return new BoundaryError(401, 'UNAUTHENTICATED', 'Sesión vencida.');
+    if (status === 403) return new BoundaryError(403, 'FORBIDDEN', 'Permiso insuficiente.');
+    if (status === 404) return new BoundaryError(404, 'NOT_FOUND', 'Proveedor no encontrado.');
+    if (status === 409 && code === 'VERSION_CONFLICT') {
+        return new BoundaryError(409, 'VERSION_CONFLICT', `Versión obsoleta. Actual: ${error.currentVersion ?? '?'}.`);
+    }
+    if (status === 409) return new BoundaryError(409, 'PROVIDER_IN_USE', 'El proveedor está en uso por la cascada.');
+    if (status === 422) return invalid('Configuración de IA inválida.');
+    return new BoundaryError(503, 'SERVICE_UNAVAILABLE', 'El servicio de IA no está disponible.');
+}
+
+function aiQuery(req, allowed) {
+    const url = new URL(req.url || '/', 'http://gateway.local');
+    const values = new Map();
+    for (const [key, value] of url.searchParams) {
+        if (!allowed.includes(key) || values.has(key)) throw invalid();
+        if (key === 'query' && value.length > 128) throw invalid();
+        if ((key === 'offset' || key === 'limit') && !/^[0-9]{1,3}$/.test(value)) throw invalid();
+        values.set(key, value);
+    }
+    const params = new URLSearchParams(Array.from(values.entries()));
+    return params.toString() ? `?${params}` : '';
 }
 
 function contentDisposition(fileName) {
@@ -592,8 +621,8 @@ function archiveBoundary(error) {
     return new BoundaryError(503, 'SERVICE_UNAVAILABLE', 'Archivo de conversaciones no disponible.');
 }
 
-/** @param {() => any} getPolicy @param {any} archive @param {() => any} [getContacts] @param {(channel:string,accountId:string) => any} [getChannelStatus] @param {any} [controlService] @param {(channel:string,accountId:string) => any} [getAdapter] @param {() => Promise<any[]>} [getProfiles] @param {any} [attachmentStore] @param {((input:any) => Promise<any>) | null} [assistConversation] */
-function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChannelStatus = (_channel, _accountId) => 'disconnected', controlService = null, getAdapter = () => null, getProfiles = async () => [], attachmentStore = null, assistConversation = null) {
+/** @param {() => any} getPolicy @param {any} archive @param {() => any} [getContacts] @param {(channel:string,accountId:string) => any} [getChannelStatus] @param {any} [controlService] @param {(channel:string,accountId:string) => any} [getAdapter] @param {() => Promise<any[]>} [getProfiles] @param {any} [attachmentStore] @param {((input:any) => Promise<any>) | null} [assistConversation] @param {any} [aiService] */
+function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChannelStatus = (_channel, _accountId) => 'disconnected', controlService = null, getAdapter = () => null, getProfiles = async () => [], attachmentStore = null, assistConversation = null, aiService = null) {
     const readRevisions = new Map();
     return async function route(req, res, context, pathname, requestBody = Buffer.alloc(0)) {
         const capability = capabilityFor(req.method, pathname);
@@ -631,6 +660,78 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                 rejectQuery(req);
                 const { getAuditLog } = require('./configRegistry');
                 return send(res, 200, getAuditLog(), context.requestId);
+            }
+            if (pathname.startsWith('/v1/ai/')) {
+                if (!aiService) throw new BoundaryError(503, 'SERVICE_UNAVAILABLE', 'Frontera IA no configurada.');
+                const method = req.method;
+                const parse = () => {
+                    try { return assertValid('AIProviderWriteRequest', JSON.parse(requestBody.toString('utf8'))); }
+                    catch (error) {
+                        if (error instanceof TypeError || error instanceof SyntaxError) throw invalid('Solicitud IA inválida.');
+                        throw error;
+                    }
+                };
+                const provider = /^\/v1\/ai\/providers\/([^/]+)$/.exec(pathname);
+                const models = /^\/v1\/ai\/providers\/([^/]+)\/models$/.exec(pathname);
+                const refresh = /^\/v1\/ai\/providers\/([^/]+)\/models\/refresh$/.exec(pathname);
+                try {
+                    if (method === 'GET' && pathname === '/v1/ai/config') {
+                        return send(res, 200, assertValid('AIConfigResponse', await aiService.getAiConfig()), context.requestId);
+                    }
+                    if (method === 'POST' && pathname === '/v1/ai/providers') {
+                        return send(res, 200, assertValid('AIConfigResponse', await aiService.createAiProvider(parse().provider)), context.requestId);
+                    }
+                    if (method === 'PATCH' && provider) {
+                        const body = parse();
+                        if (!Number.isSafeInteger(body.expectedVersion)) throw invalid('Versión requerida.');
+                        return send(res, 200, assertValid('AIConfigResponse',
+                            await aiService.updateAiProvider(decodeURIComponent(provider[1]), body)), context.requestId);
+                    }
+                    if (method === 'DELETE' && provider) {
+                        const version = Number(new URL(req.url || '/', 'http://gateway.local').searchParams.get('expectedVersion'));
+                        if (!Number.isSafeInteger(version)) throw invalid('Versión requerida.');
+                        return send(res, 200, assertValid('AIConfigResponse',
+                            await aiService.deleteAiProvider(decodeURIComponent(provider[1]), version)), context.requestId);
+                    }
+                    if (method === 'PUT' && pathname === '/v1/ai/routing') {
+                        let body;
+                        try { body = assertValid('AIRoutingRequest', JSON.parse(requestBody.toString('utf8'))); }
+                        catch (error) {
+                            if (error instanceof TypeError || error instanceof SyntaxError) throw invalid('Cascada inválida.');
+                            throw error;
+                        }
+                        return send(res, 200, assertValid('AIConfigResponse',
+                            await aiService.setAiRouting(body.expectedVersion, body.cascade)), context.requestId);
+                    }
+                    if (method === 'POST' && pathname === '/v1/ai/routing/reimport') {
+                        return send(res, 200, assertValid('AIConfigResponse', await aiService.reimportAiRouting()), context.requestId);
+                    }
+                    if (method === 'GET' && models) {
+                        const suffix = aiQuery(req, ['query', 'offset', 'limit']);
+                        return send(res, 200, assertValid('AIModelsResponse',
+                            await aiService.getAiModels(decodeURIComponent(models[1]), suffix)), context.requestId);
+                    }
+                    if (method === 'POST' && refresh) {
+                        const suffix = aiQuery(req, ['query', 'offset', 'limit']);
+                        return send(res, 200, assertValid('AIModelsResponse',
+                            await aiService.refreshAiModels(decodeURIComponent(refresh[1]), suffix)), context.requestId);
+                    }
+                    if (method === 'POST' && pathname === '/v1/ai/provider-test') {
+                        let body;
+                        try { body = assertValid('AIProviderTestRequest', JSON.parse(requestBody.toString('utf8'))); }
+                        catch (error) {
+                            if (error instanceof TypeError || error instanceof SyntaxError) throw invalid('Prueba inválida.');
+                            throw error;
+                        }
+                        return send(res, 200, assertValid('AIProviderTestResult', await aiService.testAiProvider(body)), context.requestId);
+                    }
+                    if (method === 'GET' && pathname === '/v1/ai/audit') {
+                        return send(res, 200, assertValid('AIAuditResponse', await aiService.getAiAudit()), context.requestId);
+                    }
+                    throw new BoundaryError(404, 'NOT_FOUND', 'Ruta IA no disponible.');
+                } catch (error) {
+                    throw aiBoundaryError(error);
+                }
             }
             if (req.method === 'GET' && pathname === '/v1/session') {
                 rejectQuery(req);

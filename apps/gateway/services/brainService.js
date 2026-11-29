@@ -670,6 +670,50 @@ function startBrainHealthWatch() {
     if (t.unref) t.unref();
 }
 
+// ---------------------------------------------------------------------------
+// U4-IA — Configuración de proveedores. El navegador nunca habla con Brain ni
+// con proveedores: todo pasa por esta frontera firmada y con admin:write.
+// ---------------------------------------------------------------------------
+async function aiRequest(method, path, body, timeoutMs = 10000) {
+    const headers = authHeaders({ accept: 'application/json' });
+    const init = { method, headers, signal: AbortSignal.timeout(timeoutMs) };
+    if (body !== undefined) {
+        headers['content-type'] = 'application/json';
+        init.body = JSON.stringify(body);
+    }
+    const response = await fetch(`${BRAIN_API_BASE}${path}`, init);
+    let payload;
+    try { payload = await response.json(); }
+    catch { payload = {}; }
+    if (!response.ok) {
+        const detail = payload && typeof payload.detail === 'object' ? payload.detail : {};
+        const err = /** @type {Error & {status?: number, code?: string, currentVersion?: number}} */ (
+            new Error(typeof detail.code === 'string' ? detail.code : 'BRAIN_AI_ERROR'));
+        err.status = response.status;
+        err.code = detail.code;
+        err.currentVersion = detail.currentVersion;
+        throw err;
+    }
+    return payload;
+}
+
+function getAiConfig() { return aiRequest('GET', '/ai/config'); }
+function createAiProvider(provider) { return aiRequest('POST', '/ai/providers', { provider }); }
+function updateAiProvider(id, updates) { return aiRequest('PATCH', `/ai/providers/${encodeURIComponent(id)}`, updates); }
+function deleteAiProvider(id, expectedVersion) {
+    return aiRequest('DELETE', `/ai/providers/${encodeURIComponent(id)}?expectedVersion=${expectedVersion}`);
+}
+function setAiRouting(expectedVersion, cascade) { return aiRequest('PUT', '/ai/routing', { expectedVersion, cascade }); }
+function reimportAiRouting() { return aiRequest('POST', '/ai/routing/reimport', {}); }
+function getAiModels(id, query = '') {
+    return aiRequest('GET', `/ai/providers/${encodeURIComponent(id)}/models${query}`);
+}
+function refreshAiModels(id, query = '') {
+    return aiRequest('POST', `/ai/providers/${encodeURIComponent(id)}/models/refresh${query}`, {});
+}
+function testAiProvider(input) { return aiRequest('POST', '/ai/provider-test', input, 90000); }
+function getAiAudit() { return aiRequest('GET', '/ai/audit'); }
+
 module.exports = {
     processAIChat,
     requestConversationAssistance,
@@ -689,5 +733,15 @@ module.exports = {
     getBrainHealth,
     getBrainState,
     getChatHistory,
-    startBrainHealthWatch
+    startBrainHealthWatch,
+    getAiConfig,
+    createAiProvider,
+    updateAiProvider,
+    deleteAiProvider,
+    setAiRouting,
+    reimportAiRouting,
+    getAiModels,
+    refreshAiModels,
+    testAiProvider,
+    getAiAudit
 };

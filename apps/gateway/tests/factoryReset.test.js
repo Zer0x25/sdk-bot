@@ -16,6 +16,7 @@ process.env.SDK_SETTINGS_DB_PATH = path.join(tmp, 'settings_db.json');
 process.env.SDK_BROADCAST_DB_PATH = path.join(tmp, 'broadcast_db.json');
 process.env.SDK_MESSAGE_QUEUE_PATH = path.join(tmp, 'queue', 'pending_messages.jsonl');
 process.env.BRAIN_MEMORY_DB = path.join(tmp, 'memory.db');
+process.env.BRAIN_PROVIDERS_CONFIG_PATH = path.join(tmp, 'ai_providers.json');
 process.env.SDK_ADMIN_WEB_LOG_GATEWAY = path.join(tmp, 'gwlogs');
 process.env.SDK_ADMIN_WEB_LOG_BRAIN = path.join(tmp, 'brlogs');
 process.env.SDK_GATEWAY_LOCK_PATH = path.join(tmp, '.gateway.lock');
@@ -58,7 +59,7 @@ function populate() {
 
 test('getStatePaths resuelve todas las rutas con las env vars (temporales)', () => {
     const paths = getStatePaths();
-    assert.strictEqual(paths.length, 14);
+    assert.strictEqual(paths.length, 15);
     for (const entry of paths) {
         assert.ok(fs.existsSync(entry.path) || path.dirname(entry.path) === tmp || entry.path.startsWith(tmp),
             `ruta bajo el tmp: ${entry.label}`);
@@ -78,7 +79,7 @@ test('performFactoryReset borra TODO el estado y reporta lo que no existía', ()
     assert.strictEqual(report.missing.length, 0, 'nada faltante: todo existía');
 
     // Los dirs de logs se recrean vacíos por el fix (F7 fix); no deben contar
-    // como "borrados ausentes". Las otras 12 rutas sí desaparecen.
+    // como "borrados ausentes". Las otras 13 rutas sí desaparecen.
     for (const p of created) {
         if (LOG_DIRS.has(p)) {
             assert.ok(fs.existsSync(p), `dir de logs recreado: ${p}`);
@@ -90,10 +91,10 @@ test('performFactoryReset borra TODO el estado y reporta lo que no existía', ()
 
 test('performFactoryReset recrea los dirs de logs y reporta como missing el resto', () => {
     // Tras el wipe anterior, los 2 dirs de logs se recrean vacíos (F7 fix);
-    // el resto del estado no existe → missing (12 entradas fuera de los 2 dirs de logs).
+    // el resto del estado no existe → missing (13 entradas fuera de los 2 dirs de logs).
     const report = performFactoryReset();
     assert.strictEqual(report.deleted.length, 2, `solo los dirs de logs recreados (${report.deleted.length})`);
-    assert.equal(report.missing.length, 12, `missing del resto (${report.missing.length})`);
+    assert.equal(report.missing.length, 13, `missing del resto (${report.missing.length})`);
     assert.strictEqual(report.errors.length, 0);
 
     const stranger = path.join(tmp, 'no-tocar.txt');

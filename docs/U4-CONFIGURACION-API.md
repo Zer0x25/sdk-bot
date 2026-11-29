@@ -165,3 +165,9 @@ pisen cambios: el primero gana y el segundo recibe `409`.
 
 Los presets solo envían claves dinámicas que no estén anuladas por `process.env`
 y que difieran del valor efectivo.
+
+## Módulos relacionados
+
+La configuración de proveedores/modelos de IA y su cascada tiene persistencia
+propia y no reutiliza estos overrides volátiles: ver
+[U4-IA-PROVEEDORES.md](U4-IA-PROVEEDORES.md).

@@ -1037,6 +1037,120 @@
           "503": { "$ref": "#/components/responses/503" }
         }
       }
+    },
+    "/ai/config": {
+      "get": {
+        "operationId": "getAiConfig",
+        "description": "Proveedores saneados, cascada y version; nunca claves.",
+        "responses": {
+          "200": { "description": "Configuración IA efectiva.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIConfigResponse" } } } },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/ai/providers": {
+      "post": {
+        "operationId": "createAiProvider",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIProviderWriteRequest" } } } },
+        "responses": {
+          "200": { "description": "Configuración tras el alta.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIConfigResponse" } } } },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/ai/providers/{providerId}": {
+      "parameters": [{ "name": "providerId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "patch": {
+        "operationId": "updateAiProvider",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIProviderWriteRequest" } } } },
+        "responses": {
+          "200": { "description": "Configuración tras la edición.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIConfigResponse" } } } },
+          "401": { "$ref": "#/components/responses/401" }, "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" }, "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" }, "503": { "$ref": "#/components/responses/503" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAiProvider",
+        "responses": {
+          "200": { "description": "Configuración tras el borrado.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIConfigResponse" } } } },
+          "401": { "$ref": "#/components/responses/401" }, "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" }, "409": { "$ref": "#/components/responses/409" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/ai/routing": {
+      "put": {
+        "operationId": "setAiRouting",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIRoutingRequest" } } } },
+        "responses": {
+          "200": { "description": "Cascada actualizada.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIConfigResponse" } } } },
+          "401": { "$ref": "#/components/responses/401" }, "403": { "$ref": "#/components/responses/403" },
+          "409": { "$ref": "#/components/responses/409" }, "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/ai/routing/reimport": {
+      "post": {
+        "operationId": "reimportAiRouting",
+        "responses": {
+          "200": { "description": "Cascada legacy reimportada.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIConfigResponse" } } } },
+          "401": { "$ref": "#/components/responses/401" }, "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/ai/providers/{providerId}/models": {
+      "parameters": [{ "name": "providerId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "get": {
+        "operationId": "listAiProviderModels",
+        "responses": {
+          "200": { "description": "Página de modelos.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIModelsResponse" } } } },
+          "401": { "$ref": "#/components/responses/401" }, "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" }, "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/ai/providers/{providerId}/models/refresh": {
+      "parameters": [{ "name": "providerId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "post": {
+        "operationId": "refreshAiProviderModels",
+        "responses": {
+          "200": { "description": "Modelos redescubiertos.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIModelsResponse" } } } },
+          "401": { "$ref": "#/components/responses/401" }, "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" }, "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/ai/provider-test": {
+      "post": {
+        "operationId": "testAiProvider",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIProviderTestRequest" } } } },
+        "responses": {
+          "200": { "description": "Resultado acotado de la prueba.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIProviderTestResult" } } } },
+          "401": { "$ref": "#/components/responses/401" }, "403": { "$ref": "#/components/responses/403" },
+          "422": { "$ref": "#/components/responses/422" }, "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/ai/audit": {
+      "get": {
+        "operationId": "getAiAudit",
+        "responses": {
+          "200": { "description": "Auditoría saneada.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIAuditResponse" } } } },
+          "401": { "$ref": "#/components/responses/401" }, "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
     }
   },
   "components": {
@@ -1382,7 +1496,20 @@
       },
       "ConfigAuditResponse": {
         "$ref": "./schema.json#/$defs/ConfigAuditResponse"
-      }
+      },
+      "AIProviderKind": { "$ref": "./schema.json#/$defs/AIProviderKind" },
+      "AISecret": { "$ref": "./schema.json#/$defs/AISecret" },
+      "AIProviderInput": { "$ref": "./schema.json#/$defs/AIProviderInput" },
+      "AIProvider": { "$ref": "./schema.json#/$defs/AIProvider" },
+      "AIRoutingEntry": { "$ref": "./schema.json#/$defs/AIRoutingEntry" },
+      "AIConfigResponse": { "$ref": "./schema.json#/$defs/AIConfigResponse" },
+      "AIProviderWriteRequest": { "$ref": "./schema.json#/$defs/AIProviderWriteRequest" },
+      "AIRoutingRequest": { "$ref": "./schema.json#/$defs/AIRoutingRequest" },
+      "AIModelsResponse": { "$ref": "./schema.json#/$defs/AIModelsResponse" },
+      "AIProviderTestRequest": { "$ref": "./schema.json#/$defs/AIProviderTestRequest" },
+      "AIProviderTestResult": { "$ref": "./schema.json#/$defs/AIProviderTestResult" },
+      "AIAuditEntry": { "$ref": "./schema.json#/$defs/AIAuditEntry" },
+      "AIAuditResponse": { "$ref": "./schema.json#/$defs/AIAuditResponse" }
     }
   }
 }

@@ -1735,3 +1735,47 @@ Cierres históricos: commits F2C.1/F2C.2/F2D/F2E.1 están en el log local; F2B.3
   (46/46), `npm run build`; `git diff --check` limpio. Se usaron respuestas API
   simuladas. No se hizo inspección visual con navegador/viewport móvil ni se usaron
   canales reales. Evidencia: [F4.4](F4.4-LISTAS-INFINITAS.md).
+
+## U4-IA — proveedores y cascada (sin publicar)
+
+- Implementado el registry de proveedores con cascada legacy compatible, snapshot
+  inmutable por generación y deadline total de 85 s (por debajo de los 90 s del
+  Gateway). Groq/OpenRouter/Gemini conservan orden y fallback.
+- Persistencia privada en un único archivo atómico `ai_providers.json` (`0600`),
+  con versionado, idempotencia, 500 auditorías y fallo cerrado si está corrupto.
+  La DTO pública no contiene claves; las claves se envían write-only.
+- Adapter `openai_compatible` con auth `none`/Bearer, modelos manuales,
+  descubrimiento opcional bajo demanda, paginación de 50 y control de destinos
+  de red (sin redirects, bloqueo de metadata, red privada solo con flag).
+- API v1 bajo `admin:write`, contratos compartidos, proxy del panel y pantallas
+  de Proveedores y Cascada dentro de Asistente.
+- Verificación: Brain 56 pruebas (Ruff limpio), contratos 19, Gateway 438 y
+  Panel 61; Playwright de ajustes/proveedores en servidor aislado, sin
+  concurrencia. Persistencia comprobada entre dos procesos del Brain con datos
+  temporales y archivo corrupto → 503.
+- **Pendiente live:** Omnirouter real. No se conocen su URL/protocolo/auth;
+  requiere comprobar `GET /models`, `POST /chat/completions`, payload, errores y
+  TLS según [U4-IA-PROVEEDORES](U4-IA-PROVEEDORES.md). No se llamaron
+  proveedores reales ni se verificó con un Gateway en producción.
+
+Correcciones posteriores a la revisión: `httpx2` declarado explícitamente y
+arranque verificado en un entorno limpio; bloqueo permanente de metadata,
+link-local, multicast, unspecified y reservados, con re-resolución DNS antes de
+cada conexión; las diez rutas admin devuelven 503 saneado con configuración
+corrupta y sin salida de red; paginación con `nextOffset`, borrado con
+confirmación, tipo fijo al editar y guard de borradores en Proveedores/Cascada.
+Se añadió integración HTTP real entre `sessionApi` y un Brain falso.
+
+Seguimiento de la segunda revisión: las pruebas de reset ahora fijan
+`BRAIN_PROVIDERS_CONFIG_PATH` en temporales (también en el helper compartido) y
+se demostró el aislamiento antes de ejecutar suites; no se ejecutaron las suites
+de reset. La IP validada se fija al socket con SNI/TLS, se ignoran proxies del
+entorno y `auth:none` no envía `Authorization`. El guard de borradores, la clave
+fuera de variables de TanStack, la prueba sintética y el arrastre de cascada
+quedaron cubiertos.
+
+**Datos del usuario:** `brain/ai_providers.json` contiene solo el marcador de
+prueba `preserve` (8 bytes), sin secretos; no hay copias ni historial Git que
+permitan recuperar un contenido anterior. No se modificó ni eliminó: mientras
+exista, Brain lo considera configuración corrupta y responde 503. Requiere
+decisión del usuario antes de retirarlo o reemplazarlo.

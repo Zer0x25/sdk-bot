@@ -1,0 +1,202 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import App, { createAppQueryClient } from '../../app/App';
+
+const session = {
+  actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
+  policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+  snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+};
+const provider = (id: string, name: string, kind = 'openai_compatible') => ({
+  id, kind, name, baseUrl: kind === 'openai_compatible' ? 'https://example.invalid/v1' : null,
+  auth: 'bearer', enabled: true, source: 'runtime', secretConfigured: true, secretSource: 'runtime',
+  modelIds: ['model-a'], timeoutMs: 25_000, allowPrivateNetwork: false,
+});
+const config = {
+  schemaVersion: 1, configVersion: 3, source: 'runtime', deadlineMs: 85_000,
+  providers: [provider('custom-1', 'Custom'), provider('gemini', 'Gemini', 'gemini')],
+  cascade: [{ providerId: 'gemini', modelId: 'model-a' }, { providerId: 'custom-1', modelId: 'model-a' }],
+};
+
+function jsonResponse(value: unknown, status = 200) {
+  return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+}
+
+function installApi(options: { canManage?: boolean; conflict?: boolean } = {}) {
+  const calls: Array<{ path: string; method: string; body: unknown }> = [];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input), 'http://panel.local');
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(String(init.body)) as unknown : null;
+    calls.push({ path: `${url.pathname}${url.search}`, method, body });
+    if (url.pathname === '/api/v1/session') {
+      return jsonResponse(options.canManage === false
+        ? { ...session, actor: { ...session.actor, capabilities: [] } } : session);
+    }
+    if (url.pathname === '/api/v1/ai/config') return jsonResponse(config);
+    if (url.pathname === '/api/v1/ai/providers' && method === 'POST') {
+      if (options.conflict) return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'x', requestId: 'r' } }, 409);
+      return jsonResponse({ ...config, configVersion: 4 });
+    }
+    if (url.pathname === '/api/v1/ai/provider-test') {
+      return jsonResponse({ ok: false, code: 'DISCOVERY_UNAVAILABLE', models: [] });
+    }
+    if (url.pathname === '/api/v1/ai/audit') return jsonResponse({ items: [] });
+    if (url.pathname.includes('/models')) {
+      const offset = Number(url.searchParams.get('offset') ?? 0);
+      return jsonResponse({ items: [`model-${offset}`], total: 80, offset, nextOffset: offset + 1 < 80 ? offset + 1 : null,
+        cachedAt: new Date().toISOString(), cached: false, available: true });
+    }
+    if (method === 'DELETE' && url.pathname.includes('/providers/')) {
+      return jsonResponse({ ...config, cascade: [], configVersion: 4 });
+    }
+    if (url.pathname === '/api/v1/ai/routing') return jsonResponse({ ...config, configVersion: 4 });
+    if (url.pathname === '/api/v1/ai/routing/reimport') return jsonResponse(config);
+    return jsonResponse({ error: { code: 'NOT_FOUND', message: 'x', requestId: 'r' } }, 404);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return { calls };
+}
+
+function renderAt(path: string) {
+  window.history.replaceState({}, '', `/inbox${path}`);
+  return render(<App queryClient={createAppQueryClient()} />);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.history.replaceState({}, '', '/inbox/');
+});
+
+describe('proveedores y cascada IA', () => {
+  it('keeps the provider secret write-only and clears it after saving', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    renderAt('/assistant/providers');
+    await screen.findByText('Custom');
+
+    const name = screen.getByLabelText('Nombre') as HTMLInputElement;
+    await user.clear(name);
+    await user.type(name, 'Nuevo proveedor');
+    const models = screen.getByLabelText('Modelos (separados por coma)') as HTMLInputElement;
+    await user.clear(models);
+    await user.type(models, 'model-b');
+    const secret = screen.getByLabelText('Clave (solo escritura)') as HTMLInputElement;
+    await user.type(secret, 'clave-solo-escritura');
+    await user.click(screen.getByRole('button', { name: /Guardar/ }));
+
+    await waitFor(() => expect(calls.some(call => call.method === 'POST' && call.path === '/api/v1/ai/providers')).toBe(true));
+    const saved = calls.find(call => call.method === 'POST' && call.path === '/api/v1/ai/providers');
+    expect(JSON.stringify(saved?.body)).toContain('clave-solo-escritura');
+    expect(await screen.findByText(/Proveedor guardado/)).toBeInTheDocument();
+    await waitFor(() => expect((screen.getByLabelText('Clave (solo escritura)') as HTMLInputElement).value).toBe(''));
+    expect(calls.filter(call => call.method === 'GET' && call.path === '/api/v1/ai/config')
+      .every(call => !JSON.stringify(call.body ?? '').includes('clave-solo-escritura'))).toBe(true);
+  });
+
+  it('tests a draft without persisting it', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    renderAt('/assistant/providers');
+    await screen.findByText('Custom');
+    await user.click(screen.getByRole('button', { name: /Probar descubrimiento/ }));
+    await waitFor(() => expect(calls.some(call => call.path === '/api/v1/ai/provider-test')).toBe(true));
+    expect(calls.some(call => call.method === 'POST' && call.path === '/api/v1/ai/providers')).toBe(false);
+    expect(await screen.findByRole('status')).toHaveTextContent(/DISCOVERY_UNAVAILABLE/);
+  });
+
+  it('reorders the cascade with buttons and saves with expectedVersion', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    renderAt('/assistant/routing');
+    await screen.findByRole('button', { name: /Bajar gemini/ });
+    await user.click(screen.getByRole('button', { name: /Bajar gemini/ }));
+    await user.click(screen.getByRole('button', { name: /Guardar cascada/ }));
+    await waitFor(() => {
+      const call = calls.find(item => item.method === 'PUT' && item.path === '/api/v1/ai/routing');
+      expect(call?.body).toEqual({
+        expectedVersion: 3,
+        cascade: [{ providerId: 'custom-1', modelId: 'model-a' }, { providerId: 'gemini', modelId: 'model-a' }],
+      });
+    });
+  });
+
+  it('paginates discovered models with the real nextOffset', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    renderAt('/assistant/providers');
+    await screen.findByText('Custom');
+    await user.click(screen.getByRole('button', { name: 'Ver modelos' }));
+    expect(await screen.findByText(/desde 0/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Siguiente página' }));
+    await waitFor(() => expect(calls.some(call => call.path.includes('/models?') && call.path.includes('offset=1'))).toBe(true));
+    expect(screen.getByText(/desde 1/)).toBeInTheDocument();
+  });
+
+  it('asks for confirmation before deleting a provider', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { calls } = installApi();
+    renderAt('/assistant/providers');
+    await screen.findByText('Custom');
+    await user.click(screen.getByRole('button', { name: 'Eliminar Custom' }));
+    await waitFor(() => expect(calls.some(call => call.method === 'DELETE' && call.path.includes('/providers/custom-1'))).toBe(true));
+    expect(confirm).toHaveBeenCalled();
+  });
+
+  it('runs a synthetic generation test and clears the secret afterwards', async () => {
+    const user = userEvent.setup();
+    installApi();
+    renderAt('/assistant/providers');
+    await screen.findByText('Custom');
+    await user.type(screen.getByLabelText('Clave (solo escritura)'), 'clave-temporal');
+    await user.click(screen.getByRole('button', { name: /Probar generación sintética/ }));
+    expect(await screen.findByText(/Generación sin éxito/)).toBeInTheDocument();
+    expect((screen.getByLabelText('Clave (solo escritura)') as HTMLInputElement).value).toBe('');
+  });
+
+  it('reorders the cascade by dragging and drops without losing the change', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    renderAt('/assistant/routing');
+    const items = await screen.findAllByRole('listitem');
+    expect(items.length).toBe(2);
+    fireEvent.dragStart(items[0]);
+    fireEvent.dragOver(items[1]);
+    fireEvent.drop(items[1]);
+    await user.click(screen.getByRole('button', { name: /Guardar cascada/ }));
+    await waitFor(() => {
+      const call = calls.find(item => item.method === 'PUT' && item.path === '/api/v1/ai/routing');
+      expect(call?.body).toEqual({
+        expectedVersion: 3,
+        cascade: [{ providerId: 'custom-1', modelId: 'model-a' }, { providerId: 'gemini', modelId: 'model-a' }],
+      });
+    });
+  });
+
+  it('keeps the provider kind fixed while editing and warns about unsaved drafts', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    installApi();
+    renderAt('/assistant/providers');
+    await screen.findByText('Custom');
+    await user.click(screen.getAllByRole('button', { name: 'Editar' })[0]);
+    expect(screen.getByLabelText('Tipo')).toBeDisabled();
+    await user.type(screen.getByLabelText('Nombre'), 'X');
+    await user.click(screen.getAllByRole('button', { name: 'Editar' })[1]);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Descartarlos'));
+    expect((screen.getByLabelText('Nombre') as HTMLInputElement).value).not.toBe('Gemini');
+    await user.click(screen.getByRole('link', { name: 'Ajustes' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('cambios sin guardar'));
+  });
+
+  it('does not request providers for a read-only session', async () => {
+    const { calls } = installApi({ canManage: false });
+    renderAt('/assistant/providers');
+    expect(await screen.findByText('Se requiere permiso administrativo')).toBeInTheDocument();
+    expect(calls.every(call => call.path === '/api/v1/session')).toBe(true);
+  });
+});

@@ -11,6 +11,7 @@ services:
       BRAIN_PORT: 3400
       SDK_BRAIN_STATE_DIR: /app/brain
       BRAIN_MEMORY_DB: /var/lib/sdk-bot/memory.db
+      BRAIN_PROVIDERS_CONFIG_PATH: /var/lib/sdk-bot/ai_providers.json
       SDK_ADMIN_WEB_LOG_BRAIN: /app/brain/logs
     volumes:
       - sdk_bot_state:/var/lib/sdk-bot
@@ -85,6 +86,7 @@ services:
       SDK_MESSAGE_QUEUE_PATH: /var/lib/sdk-bot/queue/pending_messages.jsonl
       SDK_GATEWAY_LOCK_PATH: /var/lib/sdk-bot/.gateway.lock
       BRAIN_MEMORY_DB: /var/lib/sdk-bot/memory.db
+      BRAIN_PROVIDERS_CONFIG_PATH: /var/lib/sdk-bot/ai_providers.json
       SDK_ADMIN_WEB_LOG_GATEWAY: /app/gateway/logs
       SDK_ADMIN_WEB_LOG_BRAIN: /app/brain/logs
     volumes:

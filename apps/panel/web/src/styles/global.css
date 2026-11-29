@@ -790,3 +790,24 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   .settings-meta { grid-column: 1 / -1; justify-content: flex-start; }
   .settings-audit li { grid-template-columns: 1fr; }
 }
+
+/* Proveedores y cascada IA (U4-IA) */
+.assistant-subnav { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.assistant-subnav a, .assistant-subnav span { border-radius: 999px; padding: 5px 10px; color: var(--ink-secondary); background: var(--surface-hover); font-size: 10px; font-weight: 620; text-decoration: none; }
+.assistant-subnav [aria-current="page"] { color: var(--on-accent); background: var(--accent); }
+.settings-grid > label { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
+.settings-grid > label input:not([type="checkbox"]), .settings-grid > label select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--ink); background: var(--surface-hover); font: inherit; }
+.settings-grid .settings-check { display: flex; align-items: center; gap: 7px; }
+.settings-grid .settings-check input { width: 15px; height: 15px; accent-color: var(--accent-strong); }
+.routing-list { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.routing-list li { display: grid; grid-template-columns: 26px minmax(120px, 1fr) minmax(120px, 1fr) repeat(3, 34px); align-items: end; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--surface); cursor: grab; }
+.routing-list li:active { cursor: grabbing; border-color: var(--accent-border); }
+.routing-list li label { display: grid; gap: 4px; color: var(--muted); font-size: 9px; }
+.routing-list select { width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 6px; color: var(--ink); background: var(--surface-hover); font: inherit; }
+.routing-index { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; color: var(--on-accent); background: var(--accent); font-size: 10px; font-weight: 700; }
+.routing-list .system-icon-button { min-height: 32px; padding: 0; }
+@media (max-width: 720px) {
+  .routing-list li { grid-template-columns: 24px 1fr; }
+  .routing-list li label { grid-column: 2; }
+  .routing-list li .system-icon-button { justify-self: start; }
+}

@@ -36,6 +36,11 @@ gateway/logs/
 brain/logs/
 apps/brain/logs/
 
+# Configuración privada y atómica de proveedores IA (contiene claves)
+brain/ai_providers.json
+apps/brain/ai_providers.json
+.ai_providers-*
+
 # Environment variables
 .env
 .env.*

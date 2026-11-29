@@ -19,6 +19,7 @@ process.env.SDK_SETTINGS_DB_PATH = path.join(tmp, 'settings_db.json');
 process.env.SDK_BROADCAST_DB_PATH = path.join(tmp, 'broadcast_db.json');
 process.env.SDK_MESSAGE_QUEUE_PATH = path.join(tmp, 'queue', 'pending_messages.jsonl');
 process.env.BRAIN_MEMORY_DB = path.join(tmp, 'memory.db');
+process.env.BRAIN_PROVIDERS_CONFIG_PATH = path.join(tmp, 'ai_providers.json');
 process.env.SDK_ADMIN_WEB_LOG_GATEWAY = path.join(tmp, 'gwlogs');
 process.env.SDK_ADMIN_WEB_LOG_BRAIN = path.join(tmp, 'brlogs');
 process.env.SDK_GATEWAY_LOCK_PATH = path.join(tmp, '.gateway.lock');

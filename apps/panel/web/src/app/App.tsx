@@ -10,6 +10,8 @@ const ChannelsPage = lazy(() => import('../features/channels/ChannelsPage').then
 const AssistantPage = lazy(() => import('../features/assistant/AssistantPage').then(m => ({ default: m.AssistantPage })));
 const SystemPage = lazy(() => import('../features/system/SystemPage').then(m => ({ default: m.SystemPage })));
 const SettingsPage = lazy(() => import('../features/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
+const ProvidersPage = lazy(() => import('../features/providers/ProvidersPage').then(m => ({ default: m.ProvidersPage })));
+const RoutingPage = lazy(() => import('../features/providers/RoutingPage').then(m => ({ default: m.RoutingPage })));
 
 export function createAppQueryClient() {
   return new QueryClient({
@@ -34,6 +36,8 @@ export default function App({ queryClient = defaultQueryClient }: { queryClient?
               <Route path="/contacts" element={<ContactsPage />} />
               <Route path="/channels" element={<ChannelsPage />} />
               <Route path="/assistant" element={<AssistantPage />} />
+              <Route path="/assistant/providers" element={<ProvidersPage />} />
+              <Route path="/assistant/routing" element={<RoutingPage />} />
               <Route path="/system" element={<SystemPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />

@@ -18,6 +18,7 @@ function withTempDbPaths() {
     process.env.SDK_ATTACHMENT_DIR = path.join(tmpDir, 'attachments');
     process.env.SDK_CONTACTS_DB_PATH = contactsPath;
     process.env.SDK_SETTINGS_DB_PATH = settingsPath;
+    process.env.BRAIN_PROVIDERS_CONFIG_PATH = path.join(tmpDir, 'ai_providers.json');
 
     return {
         tmpDir,
@@ -26,6 +27,7 @@ function withTempDbPaths() {
             delete process.env.SDK_ATTACHMENT_DIR;
             delete process.env.SDK_CONTACTS_DB_PATH;
             delete process.env.SDK_SETTINGS_DB_PATH;
+            delete process.env.BRAIN_PROVIDERS_CONFIG_PATH;
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }
     };

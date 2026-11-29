@@ -5,6 +5,7 @@ const path = require('node:path');
 const stateEnvKeys = [
     'SDK_AUTH_DIR', 'SDK_CONTACTS_DB_PATH', 'SDK_SETTINGS_DB_PATH', 'SDK_BROADCAST_DB_PATH',
     'SDK_CONVERSATIONS_DB_PATH', 'SDK_ATTACHMENT_DIR', 'SDK_MESSAGE_QUEUE_PATH', 'BRAIN_MEMORY_DB',
+    'BRAIN_PROVIDERS_CONFIG_PATH',
     'SDK_ADMIN_WEB_LOG_GATEWAY', 'SDK_ADMIN_WEB_LOG_BRAIN', 'SDK_GATEWAY_LOCK_PATH', 'SDK_BRAIN_LOCK_PATH'
 ];
 const savedEnv = new Map(stateEnvKeys.map(key => [key, process.env[key]]));
@@ -38,6 +39,7 @@ test('apps/gateway resolves existing runtime data and credentials at repository-
     const inventory = getStatePaths();
     assert.ok(inventory.some(entry => entry.path === path.join(GATEWAY_STATE_DIR, 'auth_info_baileys')));
     assert.ok(inventory.some(entry => entry.path === path.join(BRAIN_STATE_DIR, 'memory.db')));
+    assert.ok(inventory.some(entry => entry.path === path.join(BRAIN_STATE_DIR, 'ai_providers.json')));
     assert.ok(inventory.some(entry => entry.path === path.join(GATEWAY_STATE_DIR, 'logs')));
     assert.ok(inventory.some(entry => entry.path === path.join(BRAIN_STATE_DIR, 'logs')));
 });

@@ -2248,6 +2248,159 @@
       },
       "required": ["items"],
       "additionalProperties": false
+    },
+    "AIProviderKind": {
+      "type": "string",
+      "enum": ["groq", "openrouter", "gemini", "openai_compatible"]
+    },
+    "AISecret": {
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["set", "clear"] },
+        "value": { "type": "string", "minLength": 1, "maxLength": 4096 }
+      },
+      "required": ["action"],
+      "additionalProperties": false
+    },
+    "AIProviderInput": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "kind": { "$ref": "#/$defs/AIProviderKind" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "baseUrl": { "anyOf": [{ "type": "string", "maxLength": 512 }, { "type": "null" }] },
+        "auth": { "type": "string", "enum": ["none", "bearer"] },
+        "allowPrivateNetwork": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "modelIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "minItems": 1,
+          "maxItems": 200
+        },
+        "timeoutMs": { "type": "integer", "minimum": 1000, "maximum": 300000 },
+        "secret": { "$ref": "#/$defs/AISecret" }
+      },
+      "required": ["kind", "name", "modelIds"],
+      "additionalProperties": false
+    },
+    "AIProvider": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "kind": { "$ref": "#/$defs/AIProviderKind" },
+        "name": { "type": "string", "maxLength": 80 },
+        "baseUrl": { "anyOf": [{ "type": "string", "maxLength": 512 }, { "type": "null" }] },
+        "auth": { "type": "string", "enum": ["none", "bearer"] },
+        "enabled": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["env", "runtime", "none"] },
+        "secretConfigured": { "type": "boolean" },
+        "secretSource": { "type": "string", "enum": ["env", "runtime", "none"] },
+        "modelIds": { "type": "array", "items": { "type": "string" }, "maxItems": 200 },
+        "timeoutMs": { "type": "integer", "minimum": 0 },
+        "allowPrivateNetwork": { "type": "boolean" }
+      },
+      "required": ["id", "kind", "name", "auth", "enabled", "source", "secretConfigured",
+        "secretSource", "modelIds", "timeoutMs", "allowPrivateNetwork"],
+      "additionalProperties": false
+    },
+    "AIRoutingEntry": {
+      "type": "object",
+      "properties": {
+        "providerId": { "type": "string", "maxLength": 64 },
+        "modelId": { "type": "string", "maxLength": 256 }
+      },
+      "required": ["providerId", "modelId"],
+      "additionalProperties": false
+    },
+    "AIConfigResponse": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "configVersion": { "type": "integer", "minimum": 1 },
+        "source": { "type": "string", "enum": ["legacy", "runtime"] },
+        "deadlineMs": { "type": "integer", "minimum": 1 },
+        "providers": { "type": "array", "items": { "$ref": "#/$defs/AIProvider" }, "maxItems": 20 },
+        "cascade": { "type": "array", "items": { "$ref": "#/$defs/AIRoutingEntry" }, "maxItems": 10 }
+      },
+      "required": ["schemaVersion", "configVersion", "source", "deadlineMs", "providers", "cascade"],
+      "additionalProperties": false
+    },
+    "AIProviderWriteRequest": {
+      "type": "object",
+      "properties": {
+        "expectedVersion": { "type": "integer", "minimum": 1 },
+        "provider": { "$ref": "#/$defs/AIProviderInput" }
+      },
+      "required": ["provider"],
+      "additionalProperties": false
+    },
+    "AIRoutingRequest": {
+      "type": "object",
+      "properties": {
+        "expectedVersion": { "type": "integer", "minimum": 1 },
+        "cascade": { "type": "array", "items": { "$ref": "#/$defs/AIRoutingEntry" }, "maxItems": 10 }
+      },
+      "required": ["expectedVersion", "cascade"],
+      "additionalProperties": false
+    },
+    "AIModelsResponse": {
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "type": "string" }, "maxItems": 50 },
+        "total": { "type": "integer", "minimum": 0 },
+        "offset": { "type": "integer", "minimum": 0 },
+        "nextOffset": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "cachedAt": { "type": "string", "format": "date-time" },
+        "cached": { "type": "boolean" },
+        "available": { "type": "boolean" }
+      },
+      "required": ["items", "total", "offset", "nextOffset", "cachedAt", "cached", "available"],
+      "additionalProperties": false
+    },
+    "AIProviderTestRequest": {
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "enum": ["models", "generation"] },
+        "providerId": { "type": "string", "maxLength": 64 },
+        "provider": { "$ref": "#/$defs/AIProviderInput" }
+      },
+      "required": ["mode"],
+      "additionalProperties": false
+    },
+    "AIProviderTestResult": {
+      "type": "object",
+      "properties": {
+        "ok": { "type": "boolean" },
+        "code": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "text": { "type": "string", "maxLength": 2000 },
+        "models": { "type": "array", "items": { "type": "string" }, "maxItems": 10 },
+        "message": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["ok"],
+      "additionalProperties": false
+    },
+    "AIAuditEntry": {
+      "type": "object",
+      "properties": {
+        "actor": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 64 },
+        "providerId": { "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }] },
+        "fields": { "type": "array", "items": { "type": "string", "maxLength": 64 }, "maxItems": 64 },
+        "version": { "type": "integer", "minimum": 1 },
+        "requestId": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actor", "action", "providerId", "fields", "version", "requestId", "timestamp"],
+      "additionalProperties": false
+    },
+    "AIAuditResponse": {
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/AIAuditEntry" }, "maxItems": 500 }
+      },
+      "required": ["items"],
+      "additionalProperties": false
     }
   }
 }

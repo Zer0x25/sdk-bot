@@ -537,3 +537,13 @@ intención ni se toman sus checkboxes como evidencia:
 - El reset total y una nueva vinculación requieren cuenta de prueba y alcance
   explícito; no forman parte de las verificaciones de esta sesión documental.
 - La seguridad del panel existente se conserva y se amplía en Fases 1 y 3.
+
+## U4 — Configuración y proveedores
+
+- [x] U4a/U4b: tunables validados y pantalla de Ajustes con presets; ver
+  [U4-CONFIGURACION-API](U4-CONFIGURACION-API.md).
+- [x] U4-IA: registry con fallback legacy, persistencia privada atómica, adapter
+  OpenAI-compatible, API `admin:write`, cascada y UI; ver
+  [U4-IA-PROVEEDORES](U4-IA-PROVEEDORES.md).
+- [ ] Omnirouter live: pendiente de verificar URL, autenticación, `/models`,
+  payload de `/chat/completions`, errores y TLS. No bloquea el módulo general.

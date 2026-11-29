@@ -1,0 +1,84 @@
+import { test, expect } from '@playwright/test';
+
+const BASE_URL = process.env.PANEL_BASE_URL ?? 'http://127.0.0.1:5201/inbox/';
+const PROVIDER = {
+  id: 'custom-1', kind: 'openai_compatible', name: 'Proveedor falso',
+  baseUrl: 'https://example.invalid/v1', auth: 'bearer', enabled: true,
+  source: 'runtime', secretConfigured: true, secretSource: 'runtime',
+  modelIds: ['model-a'], timeoutMs: 25_000, allowPrivateNetwork: false,
+};
+const CONFIG = {
+  schemaVersion: 1, configVersion: 2, source: 'runtime', deadlineMs: 85_000,
+  providers: [PROVIDER], cascade: [{ providerId: 'custom-1', modelId: 'model-a' }],
+};
+
+async function mockApi(page: import('@playwright/test').Page) {
+  const calls: Array<{ url: string; method: string; body: unknown }> = [];
+  await page.route('**/api/v1/session', route => route.fulfill({ json: {
+    actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+  } }));
+  await page.route('**/api/v1/ai/**', async route => {
+    const url = route.request().url();
+    const method = route.request().method();
+    const body = route.request().postData() ? JSON.parse(route.request().postData() || '{}') : null;
+    calls.push({ url, method, body });
+    if (url.includes('/provider-test')) return route.fulfill({ json: { ok: false, code: 'DISCOVERY_UNAVAILABLE' } });
+    if (url.includes('/audit')) return route.fulfill({ json: { items: [] } });
+    if (url.includes('/models')) {
+      const offset = Number(new URL(url).searchParams.get('offset') ?? 0);
+      return route.fulfill({ json: { items: [`model-${offset}`], total: 80, offset, nextOffset: offset + 1 < 80 ? offset + 1 : null,
+        cachedAt: new Date().toISOString(), cached: false, available: true } });
+    }
+    if (method === 'DELETE' && url.includes('/providers/')) return route.fulfill({ json: { ...CONFIG, cascade: [], configVersion: 3 } });
+    if (method === 'PUT' && url.includes('/routing')) return route.fulfill({ json: { ...CONFIG, configVersion: 3 } });
+    return route.fulfill({ json: CONFIG });
+  });
+  return calls;
+}
+
+test('proveedores: la clave no se guarda al probar un borrador', async ({ page }) => {
+  const calls = await mockApi(page);
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant/providers`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Proveedores de IA' })).toBeVisible();
+  await expect(page.getByText('Proveedor falso')).toBeVisible();
+  await page.getByLabel('Clave (solo escritura)').fill('clave-write-only-e2e');
+  await page.getByRole('button', { name: /Probar descubrimiento/ }).click();
+  await expect.poll(() => calls.some(call => call.url.includes('/provider-test'))).toBe(true);
+  await expect(page.getByRole('status').filter({ hasText: 'DISCOVERY_UNAVAILABLE' })).toBeVisible();
+  expect(JSON.stringify(calls.find(call => call.url.includes('/provider-test'))?.body)).toContain('clave-write-only-e2e');
+  await expect(page.getByLabel('Clave (solo escritura)')).toHaveValue('');
+  expect(calls.some(call => call.method === 'POST' && call.url.endsWith('/ai/providers'))).toBe(false);
+  expect(calls.filter(call => call.method === 'GET' && call.url.includes('/ai/config'))
+    .some(call => JSON.stringify(call.body ?? '').includes('clave-write-only-e2e'))).toBe(false);
+
+  await page.getByRole('button', { name: /Probar generación sintética/ }).click();
+  await expect(page.getByText(/Generación sin éxito/)).toBeVisible();
+});
+
+test('proveedores: paginación real y borrado con confirmación', async ({ page }) => {
+  const calls = await mockApi(page);
+  page.on('dialog', dialog => void dialog.accept());
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant/providers`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('Proveedor falso')).toBeVisible();
+  await page.getByRole('button', { name: 'Ver modelos' }).click();
+  await expect(page.getByText(/desde 0/)).toBeVisible();
+  await page.getByRole('button', { name: 'Siguiente página' }).click();
+  await expect.poll(() => calls.some(call => call.url.includes('/models?') && call.url.includes('offset=1'))).toBe(true);
+  await expect(page.getByText(/desde 1/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Eliminar Proveedor falso' }).click();
+  await expect.poll(() => calls.some(call => call.method === 'DELETE' && call.url.includes('/providers/custom-1'))).toBe(true);
+  await expect(page.getByText('Proveedor eliminado.')).toBeVisible();
+});
+
+test('cascada: reordena con botones y guarda la versión vigente', async ({ page }) => {
+  const calls = await mockApi(page);
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant/routing`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('button', { name: /Bajar custom-1/ })).toBeVisible();
+  await page.getByRole('button', { name: /Bajar custom-1/ }).click();
+  await page.getByRole('button', { name: /Restaurar importación legacy/ }).click();
+  await expect.poll(() => calls.some(call => call.url.includes('/routing/reimport'))).toBe(true);
+  await expect(page.getByText('Cascada original reimportada.')).toBeVisible();
+});

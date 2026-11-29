@@ -2,4 +2,7 @@ fastapi
 uvicorn
 google-genai
 openai
+# Cliente HTTP usado explícitamente para desactivar redirects; openai 3.x lo instala,
+# pero se declara para que un entorno limpio/Docker no dependa de una transición.
+httpx2>=2.16,<3
 python-dotenv

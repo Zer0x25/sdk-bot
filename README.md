@@ -53,6 +53,8 @@ y [F4.3: actualización en vivo](docs/F4.3-STREAM-INBOX.md).
 - [Decisión arquitectónica ADR-005](docs/adr/005-plataforma-conversaciones.md)
 - [Hoja de ruta por entregas](docs/ROADMAP.md)
 - [Estado y próxima tarea](docs/SESSION-STATE.md)
+- [API de configuración en vivo (U4a/U4b)](docs/U4-CONFIGURACION-API.md)
+- [Proveedores, modelos y cascada IA (U4-IA)](docs/U4-IA-PROVEEDORES.md)
 - [Backlog de bugs y política de reparación](docs/BACKLOG.md)
 - [Archivo SQLite con worker y evidencia F2A](docs/ARCHIVO-CONVERSACIONES-F2A.md)
 - [Captura base WA live/history y límites F2B.2](docs/CAPTURA-WHATSAPP-F2B2.md)

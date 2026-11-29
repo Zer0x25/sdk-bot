@@ -43,7 +43,10 @@ const QRCode = require('qrcode');
 const { buildStatus } = require('./statusServer');
 const {
     getBrainHealth, getAvailableProfiles, getProfileDetail, exportProfileFile,
-    importProfileFile, deleteProfileFile, reloadProfiles
+    importProfileFile, deleteProfileFile, reloadProfiles,
+    getAiConfig, createAiProvider, updateAiProvider, deleteAiProvider,
+    setAiRouting, reimportAiRouting, getAiModels, refreshAiModels,
+    testAiProvider, getAiAudit
 } = require('./brainService');
 const { getContactsDB, getSettingsDB, saveSettingsDB } = require('./db');
 const { requestJson: telegramRequest, failure: telegramFailure } = require('./telegramHttp');
@@ -1162,7 +1165,9 @@ function startInternalBus(opts = {}) {
     const sessionApi = createSessionApi(() => { getSettingsDB(); return getGlobalPolicy(); }, opts.archive,
         getContactsDB, opts.getChannelStatus, opts.controlService, opts.getAdapter,
         async () => (await getAvailableProfiles()) || [], opts.attachmentStore,
-        opts.assistConversation || requestConversationAssistance);
+        opts.assistConversation || requestConversationAssistance,
+        { getAiConfig, createAiProvider, updateAiProvider, deleteAiProvider, setAiRouting,
+            reimportAiRouting, getAiModels, refreshAiModels, testAiProvider, getAiAudit });
     const server = http.createServer(async (req, res) => {
         let u;
         try { u = new URL(req.url || '/', 'http://gateway.local'); }

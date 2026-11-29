@@ -40,6 +40,7 @@ const AUTH_DIR = () => process.env.SDK_AUTH_DIR || path.join(GATEWAY_STATE_DIR, 
 const BROADCAST_DB = () => process.env.SDK_BROADCAST_DB_PATH || path.join(GATEWAY_STATE_DIR, 'broadcast_db.json');
 const QUEUE_FILE = () => process.env.SDK_MESSAGE_QUEUE_PATH || path.join(GATEWAY_STATE_DIR, 'queue', 'pending_messages.jsonl');
 const BRAIN_MEMORY_DB = () => process.env.BRAIN_MEMORY_DB || path.join(BRAIN_STATE_DIR, 'memory.db');
+const BRAIN_PROVIDERS_FILE = () => process.env.BRAIN_PROVIDERS_CONFIG_PATH || path.join(BRAIN_STATE_DIR, 'ai_providers.json');
 const GATEWAY_LOG_DIR = () => process.env.SDK_ADMIN_WEB_LOG_GATEWAY || path.join(GATEWAY_STATE_DIR, 'logs');
 const BRAIN_LOG_DIR = () => process.env.SDK_ADMIN_WEB_LOG_BRAIN || path.join(BRAIN_STATE_DIR, 'logs');
 
@@ -85,6 +86,7 @@ function getStatePaths() {
         { label: 'Adjuntos del archivo de conversaciones', kind: 'dir', path: attachmentDirectory() },
         { label: 'Cola de mensajes (pending_messages.jsonl)', kind: 'file', path: QUEUE_FILE() },
         { label: 'Memoria del brain (memory.db)', kind: 'file', path: BRAIN_MEMORY_DB() },
+        { label: 'Proveedores y claves IA (ai_providers.json)', kind: 'file', path: BRAIN_PROVIDERS_FILE() },
         { label: 'Logs del gateway (logs/)', kind: 'dir', path: GATEWAY_LOG_DIR() },
         { label: 'Logs del brain (logs/)', kind: 'dir', path: BRAIN_LOG_DIR() },
         { label: 'Lock del gateway (.gateway.lock)', kind: 'file', path: lockFiles().gateway },

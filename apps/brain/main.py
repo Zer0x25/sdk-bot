@@ -19,11 +19,7 @@ from config import (
     BRAIN_API_KEY,
     BRAIN_GENERATION_RETENTION_SWEEP_SECONDS,
     BRAIN_HOST,
-    BRAIN_PRIMARY_MODEL,
     BRAIN_RATE_LIMIT_WINDOW,
-    GEMINI_MODEL,
-    GROQ_MODEL,
-    OPENROUTER_MODEL,
 )
 from logging_setup import make_logger
 from memory import (
@@ -49,10 +45,71 @@ from profiles import (
     list_profiles,
     refresh_profiles,
 )
+from provider_registry import (
+    clear_models_cache,
+    discover_models,
+    health_providers,
+    test_provider,
+)
+from provider_registry import (
+    public_config as ai_public_config,
+)
+from provider_store import (
+    ProviderConfigError,
+    ProviderInUse,
+    ProviderStore,
+    VersionConflict,
+    _apply_secret,
+    _normalize_provider,
+)
 from providers import generate_ai_response, safe_log
 from runtime_paths import BRAIN_STATE_DIR
 
 START_TIME = time.time()
+AI_STORE = ProviderStore()
+MAX_AI_BODY_BYTES = 65_536
+
+
+def _ai_context(request: Request) -> tuple[str, str]:
+    production = os.getenv("NODE_ENV") == "production"
+    non_loopback = BRAIN_HOST not in ("127.0.0.1", "::1", "localhost")
+    if (production or non_loopback) and not BRAIN_API_KEY:
+        raise HTTPException(status_code=503, detail={"code": "BRAIN_ADMIN_KEY_REQUIRED"})
+    actor = request.headers.get("x-admin-actor", "brain-admin")[:128]
+    request_id = request.headers.get("x-request-id", "")[:128] or secrets.token_hex(8)
+    return actor, request_id
+
+
+async def _ai_body(request: Request) -> dict:
+    raw = await request.body()
+    if len(raw) > MAX_AI_BODY_BYTES:
+        raise HTTPException(status_code=422, detail={"code": "BODY_TOO_LARGE"})
+    try:
+        value = json.loads(raw)
+    except (ValueError, UnicodeDecodeError) as error:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_JSON"}) from error
+    if not isinstance(value, dict):
+        raise HTTPException(status_code=422, detail={"code": "INVALID_BODY"})
+    return value
+
+
+def _ai_http_error(error: ProviderConfigError) -> HTTPException:
+    if isinstance(error, VersionConflict):
+        return HTTPException(status_code=409, detail={"code": "VERSION_CONFLICT", "currentVersion": error.current})
+    if isinstance(error, ProviderInUse):
+        return HTTPException(status_code=409, detail={"code": "PROVIDER_IN_USE"})
+    code = str(error)
+    if code == "CONFIG_CORRUPT":
+        return HTTPException(status_code=503, detail={"code": "AI_CONFIG_UNAVAILABLE"})
+    return HTTPException(status_code=422, detail={"code": code})
+
+
+def _ai_provider_or_404(provider_id: str) -> dict:
+    provider = AI_STORE.data()["providers"]
+    found = next((item for item in provider if item["id"] == provider_id), None)
+    if found is None:
+        raise HTTPException(status_code=404, detail={"code": "UNKNOWN_PROVIDER"})
+    return found
 
 
 async def _generation_retention_loop():
@@ -79,6 +136,20 @@ async def _lifespan(_app):
 
 
 app = FastAPI(title="SDK-Bot Brain API (Modular Multi-Provider Router)", lifespan=_lifespan)
+
+
+@app.exception_handler(ProviderConfigError)
+async def ai_config_error_handler(_request: Request, error: ProviderConfigError) -> JSONResponse:
+    """Safety net: every admin endpoint fails closed with a sanitized response."""
+    if isinstance(error, VersionConflict):
+        return JSONResponse(status_code=409, content={"detail": {
+            "code": "VERSION_CONFLICT", "currentVersion": error.current}})
+    if isinstance(error, ProviderInUse):
+        return JSONResponse(status_code=409, content={"detail": {"code": "PROVIDER_IN_USE"}})
+    code = str(error)
+    unavailable = code == "CONFIG_CORRUPT"
+    return JSONResponse(status_code=503 if unavailable else 422, content={"detail": {
+        "code": "AI_CONFIG_UNAVAILABLE" if unavailable else code}})
 
 # 🔐 S1 — Autenticación opcional por API key (header X-API-Key).
 # Si BRAIN_API_KEY está definida en .env, toda ruta excepto la salud
@@ -529,13 +600,17 @@ async def invalidate_generation_endpoint(request: InvalidateGenerationRequest):
             "context_version": request.context_version, "invalidated": True}
 
 
+def _safe_health_providers() -> dict:
+    try:
+        return health_providers()
+    except ProviderConfigError:
+        return {"primary": "—", "fallbacks": []}
+
+
 @app.get("/")
 def health_check():
-    return {
-        "status": "ok",
-        "primary": f"Gemini ({GEMINI_MODEL})" if (BRAIN_PRIMARY_MODEL or "gemini").lower() == "gemini" else f"Groq ({GROQ_MODEL})",
-        "fallbacks": [f"Groq ({GROQ_MODEL})", f"OpenRouter ({OPENROUTER_MODEL})"]
-    }
+    return {"status": "ok", **_safe_health_providers()}
+
 
 @app.get("/health")
 def health_endpoint():
@@ -543,10 +618,7 @@ def health_endpoint():
     return {
         "status": "ok",
         "uptime_seconds": round(time.time() - START_TIME),
-        "providers": {
-            "primary": f"Gemini ({GEMINI_MODEL})" if (BRAIN_PRIMARY_MODEL or "gemini").lower() == "gemini" else f"Groq ({GROQ_MODEL})",
-            "fallbacks": [f"Groq ({GROQ_MODEL})", f"OpenRouter ({OPENROUTER_MODEL})"],
-        },
+        "providers": _safe_health_providers(),
         "rate_limit": {
             "enabled": RATE_LIMIT_ENABLED,
             "max_per_min": RATE_LIMIT_MAX,
@@ -578,6 +650,137 @@ def _is_rate_limited(user_id: str) -> bool:
     arr.append(now)
     _rate_hits[user_id] = arr
     return False
+
+
+# -------------------------------------------------------------
+# U4-IA — Configuración administrativa de proveedores (admin:write en Gateway)
+# -------------------------------------------------------------
+@app.get("/ai/config")
+def ai_get_config(request: Request):
+    _ai_context(request)
+    try:
+        return ai_public_config(AI_STORE)
+    except ProviderConfigError as error:
+        raise _ai_http_error(error) from None
+
+
+@app.post("/ai/providers")
+async def ai_create_provider(request: Request):
+    actor, request_id = _ai_context(request)
+    body = await _ai_body(request)
+    raw = body.get("provider") if isinstance(body.get("provider"), dict) else body
+    try:
+        return AI_STORE.create_provider(raw, actor, request_id)
+    except ProviderConfigError as error:
+        raise _ai_http_error(error) from None
+
+
+@app.patch("/ai/providers/{provider_id}")
+async def ai_update_provider(provider_id: str, request: Request):
+    actor, request_id = _ai_context(request)
+    body = await _ai_body(request)
+    expected = body.get("expectedVersion")
+    if not isinstance(expected, int) or isinstance(expected, bool):
+        raise HTTPException(status_code=422, detail={"code": "INVALID_VERSION"})
+    raw = body.get("provider") if isinstance(body.get("provider"), dict) else body
+    try:
+        return AI_STORE.update_provider(provider_id, raw, expected, actor, request_id)
+    except ProviderConfigError as error:
+        raise _ai_http_error(error) from None
+
+
+@app.delete("/ai/providers/{provider_id}")
+def ai_delete_provider(provider_id: str, request: Request):
+    actor, request_id = _ai_context(request)
+    try:
+        expected = int(request.query_params.get("expectedVersion", ""))
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_VERSION"}) from error
+    try:
+        return AI_STORE.delete_provider(provider_id, expected, actor, request_id)
+    except ProviderConfigError as error:
+        raise _ai_http_error(error) from None
+
+
+@app.put("/ai/routing")
+async def ai_set_routing(request: Request):
+    actor, request_id = _ai_context(request)
+    body = await _ai_body(request)
+    expected = body.get("expectedVersion")
+    if not isinstance(expected, int) or isinstance(expected, bool):
+        raise HTTPException(status_code=422, detail={"code": "INVALID_VERSION"})
+    try:
+        return AI_STORE.set_routing(body.get("cascade"), expected, actor, request_id)
+    except ProviderConfigError as error:
+        raise _ai_http_error(error) from None
+
+
+@app.post("/ai/routing/reimport")
+def ai_reimport_routing(request: Request):
+    actor, request_id = _ai_context(request)
+    try:
+        return AI_STORE.reimport_legacy(actor, request_id)
+    except ProviderConfigError as error:
+        raise _ai_http_error(error) from None
+
+
+def _ai_pagination(request: Request) -> tuple[str, int, int]:
+    query = request.query_params.get("query", "")[:128]
+    try:
+        offset = max(0, int(request.query_params.get("offset", "0")))
+        limit = min(50, max(1, int(request.query_params.get("limit", "50"))))
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_PAGE"}) from error
+    return query, offset, limit
+
+
+@app.get("/ai/providers/{provider_id}/models")
+def ai_provider_models(provider_id: str, request: Request):
+    _ai_context(request)
+    provider = _ai_provider_or_404(provider_id)
+    query, offset, limit = _ai_pagination(request)
+    try:
+        return discover_models(provider, query, offset, limit)
+    except ProviderConfigError as error:
+        raise _ai_http_error(error) from None
+
+
+@app.post("/ai/providers/{provider_id}/models/refresh")
+def ai_provider_models_refresh(provider_id: str, request: Request):
+    _ai_context(request)
+    provider = _ai_provider_or_404(provider_id)
+    clear_models_cache(provider_id)
+    query, offset, limit = _ai_pagination(request)
+    try:
+        return discover_models(provider, query, offset, limit)
+    except ProviderConfigError as error:
+        raise _ai_http_error(error) from None
+
+
+@app.post("/ai/provider-test")
+async def ai_provider_test(request: Request):
+    _ai_context(request)
+    body = await _ai_body(request)
+    mode = body.get("mode")
+    if mode not in ("models", "generation"):
+        raise HTTPException(status_code=422, detail={"code": "INVALID_TEST_MODE"})
+    draft = body.get("provider")
+    try:
+        if isinstance(draft, dict):
+            base = AI_STORE.data()["providers"]
+            existing = next((item for item in base if item["id"] == draft.get("id")), None)
+            provider = _normalize_provider(_apply_secret(draft, existing), existing)
+        else:
+            provider = _ai_provider_or_404(str(body.get("providerId", "")))
+        return await test_provider(provider, mode, AI_STORE)
+    except ProviderConfigError as error:
+        raise _ai_http_error(error) from None
+
+
+@app.get("/ai/audit")
+def ai_audit(request: Request):
+    _ai_context(request)
+    return {"items": AI_STORE.audit()}
 
 
 # -------------------------------------------------------------

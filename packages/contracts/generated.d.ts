@@ -16,6 +16,157 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAiAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Proveedores saneados, cascada y version; nunca claves. */
+        get: operations["getAiConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/provider-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testAiProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createAiProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteAiProvider"];
+        options?: never;
+        head?: never;
+        patch: operations["updateAiProvider"];
+        trace?: never;
+    };
+    "/ai/providers/{providerId}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["listAiProviderModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/providers/{providerId}/models/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refreshAiProviderModels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/routing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setAiRouting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/routing/reimport": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reimportAiRouting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/attachments/{attachmentId}": {
         parameters: {
             query?: never;
@@ -353,6 +504,100 @@ export interface components {
             /** Format: unicode-text */
             displayName: string;
             id: components["schemas"]["Id"];
+        };
+        AIAuditEntry: {
+            action: string;
+            actor: string;
+            fields: string[];
+            providerId: string | null;
+            requestId: string;
+            /** Format: date-time */
+            timestamp: string;
+            version: number;
+        };
+        AIAuditResponse: {
+            items: components["schemas"]["AIAuditEntry"][];
+        };
+        AIConfigResponse: {
+            cascade: components["schemas"]["AIRoutingEntry"][];
+            configVersion: number;
+            deadlineMs: number;
+            providers: components["schemas"]["AIProvider"][];
+            schemaVersion: number;
+            /** @enum {string} */
+            source: "legacy" | "runtime";
+        };
+        AIModelsResponse: {
+            available: boolean;
+            cached: boolean;
+            /** Format: date-time */
+            cachedAt: string;
+            items: string[];
+            nextOffset: number | null;
+            offset: number;
+            total: number;
+        };
+        AIProvider: {
+            allowPrivateNetwork: boolean;
+            /** @enum {string} */
+            auth: "none" | "bearer";
+            baseUrl?: string | null;
+            enabled: boolean;
+            id: string;
+            kind: components["schemas"]["AIProviderKind"];
+            modelIds: string[];
+            name: string;
+            secretConfigured: boolean;
+            /** @enum {string} */
+            secretSource: "env" | "runtime" | "none";
+            /** @enum {string} */
+            source: "env" | "runtime" | "none";
+            timeoutMs: number;
+        };
+        AIProviderInput: {
+            allowPrivateNetwork?: boolean;
+            /** @enum {string} */
+            auth?: "none" | "bearer";
+            baseUrl?: string | null;
+            enabled?: boolean;
+            id?: string;
+            kind: components["schemas"]["AIProviderKind"];
+            modelIds: string[];
+            name: string;
+            secret?: components["schemas"]["AISecret"];
+            timeoutMs?: number;
+        };
+        /** @enum {string} */
+        AIProviderKind: "groq" | "openrouter" | "gemini" | "openai_compatible";
+        AIProviderTestRequest: {
+            /** @enum {string} */
+            mode: "models" | "generation";
+            provider?: components["schemas"]["AIProviderInput"];
+            providerId?: string;
+        };
+        AIProviderTestResult: {
+            code?: string | null;
+            message?: string;
+            models?: string[];
+            ok: boolean;
+            text?: string;
+        };
+        AIProviderWriteRequest: {
+            expectedVersion?: number;
+            provider: components["schemas"]["AIProviderInput"];
+        };
+        AIRoutingEntry: {
+            modelId: string;
+            providerId: string;
+        };
+        AIRoutingRequest: {
+            cascade: components["schemas"]["AIRoutingEntry"][];
+            expectedVersion: number;
+        };
+        AISecret: {
+            /** @enum {string} */
+            action: "set" | "clear";
+            value?: string;
         };
         /** @description Auditoría sin texto de consulta ni contenido de mensajes; retención de 180 días. */
         AssistantToolAuditRecord: {
@@ -1101,6 +1346,273 @@ export interface operations {
             409: components["responses"]["409"];
             410: components["responses"]["410"];
             422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    getAiAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Auditoría saneada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIAuditResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    getAiConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configuración IA efectiva. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIConfigResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    testAiProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIProviderTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Resultado acotado de la prueba. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProviderTestResult"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    createAiProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIProviderWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Configuración tras el alta. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIConfigResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    deleteAiProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configuración tras el borrado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIConfigResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            409: components["responses"]["409"];
+            503: components["responses"]["503"];
+        };
+    };
+    updateAiProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIProviderWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Configuración tras la edición. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIConfigResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    listAiProviderModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de modelos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelsResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    refreshAiProviderModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Modelos redescubiertos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelsResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            503: components["responses"]["503"];
+        };
+    };
+    setAiRouting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIRoutingRequest"];
+            };
+        };
+        responses: {
+            /** @description Cascada actualizada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIConfigResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    reimportAiRouting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cascada legacy reimportada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIConfigResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
             503: components["responses"]["503"];
         };
     };
