@@ -183,3 +183,24 @@ def test_no_environment_secret_leaks_into_public_dto(monkeypatch):
     dto = store_public_config(store.legacy_data())
     assert dto["providers"][0]["source"] == "env"
     assert "env-secret" not in json.dumps(dto)
+
+
+def test_mutations_return_the_same_contract_shape_as_reads(tmp_path):
+    """Regresión: las mutaciones devolvían un DTO sin deadlineMs.
+
+    El contrato AIConfigResponse exige deadlineMs; sin él el Gateway rechazaba
+    la respuesta (503) aunque la mutación sí se aplicara en disco.
+    """
+    active = _store(tmp_path)
+    created = active.create_provider({
+        "id": "custom-1", "kind": "openai_compatible", "name": "Custom",
+        "baseUrl": "https://openrouter.ai/api/v1", "auth": "none",
+        "modelIds": ["model-a"], "timeoutMs": 25000, "enabled": True,
+        "allowPrivateNetwork": False,
+    }, "actor", "req-1")
+
+    for payload in (created, active.config()):
+        assert payload["deadlineMs"] == store.deadline_ms()
+        assert set(payload) == {
+            "schemaVersion", "configVersion", "source", "deadlineMs", "providers", "cascade",
+        }

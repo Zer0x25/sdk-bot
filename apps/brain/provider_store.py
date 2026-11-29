@@ -33,6 +33,12 @@ from config import (
 )
 from runtime_paths import BRAIN_STATE_DIR
 
+# Deadline total de una cascada. El registro (provider_registry) lo usa para
+# construir snapshots; aquí se replica para que TODA respuesta de la API de
+# configuración (lecturas y mutaciones) cumpla el mismo contrato AIConfigResponse.
+DEFAULT_DEADLINE_MS = 85_000
+MAX_DEADLINE_MS = 85_000  # El Gateway corta el trabajo a los 90 s.
+
 SCHEMA_VERSION = 1
 MAX_PROVIDERS = 20
 MAX_CASCADE = 10
@@ -264,11 +270,20 @@ def public_provider(provider: dict) -> dict:
     }
 
 
+def deadline_ms() -> int:
+    try:
+        configured = int(os.getenv("BRAIN_PROVIDER_DEADLINE_MS", str(DEFAULT_DEADLINE_MS)))
+    except ValueError:
+        configured = DEFAULT_DEADLINE_MS
+    return max(1000, min(configured, MAX_DEADLINE_MS))
+
+
 def public_config(data: dict) -> dict:
     return {
         "schemaVersion": data["schemaVersion"],
         "configVersion": data["configVersion"],
         "source": "runtime",
+        "deadlineMs": deadline_ms(),
         "providers": [public_provider(provider) for provider in data["providers"]],
         "cascade": [dict(entry) for entry in data["cascade"]],
     }

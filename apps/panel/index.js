@@ -30,8 +30,11 @@ const { BoundaryError, sendError } = require('../gateway/lib/httpBoundary');
 const { GATEWAY_STATE_DIR } = require('../gateway/lib/repoPaths');
 
 // Carga gateway/panel/.env (no versionado) si existe. No sobreescribe env ya definidas.
+// En tests (SDK_BOT_TEST=1) no se carga: el .env local del despliegue (OAuth,
+// PANEL_DEV_ACTOR, grants) contaminaría el proceso de test y alteraría el
+// comportamiento que cada prueba quiere verificar.
 const DOTENV = path.join(GATEWAY_STATE_DIR, 'panel', '.env');
-if (fs.existsSync(DOTENV)) {
+if (process.env.SDK_BOT_TEST !== '1' && fs.existsSync(DOTENV)) {
     for (const line of fs.readFileSync(DOTENV, 'utf8').split('\n')) {
         const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
         if (m && process.env[m[1]] === undefined) {
