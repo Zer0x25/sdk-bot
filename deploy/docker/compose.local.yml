@@ -1,0 +1,23 @@
+# Override local de desarrollo/uso personal en el host.
+#
+# El compose de producción deja el panel solo en la red interna de Caddy
+# (proxy_net) y no publica puertos. Este override publica el panel en
+# 127.0.0.1:5201 para poder abrirlo desde el navegador del mismo equipo, y
+# desactiva OAuth porque no hay credenciales de Google configuradas: con
+# PANEL_REQUIRE_AUTH=false el panel queda abierto solo en localhost.
+#
+# NO usar este archivo en un servidor expuesto: allí el panel debe ir detrás
+# de Caddy con OAuth real (gateway/panel/.env con PANEL_GOOGLE_CLIENT_ID).
+services:
+  panel:
+    environment:
+      NODE_ENV: development
+      ADMIN_WEB_PORT: 3005
+      ADMIN_WEB_HOST: 0.0.0.0
+      PANEL_CONVERSATIONS_UI_ENABLED: "true"
+      PANEL_REQUIRE_AUTH: "false"
+      PANEL_DEV_ACTOR: "true"
+      PANEL_PUBLIC_URL: http://127.0.0.1:5201
+      PANEL_ACTOR_GRANTS: '{"dev:local":["conversations:read","messages:send","control:write","conversations:write","admin:write"]}'
+    ports:
+      - "127.0.0.1:5201:3005"

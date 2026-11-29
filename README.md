@@ -274,6 +274,22 @@ El panel queda en `http://127.0.0.1:5201`. El estado de WhatsApp, las DB, la
 memoria y las colas viven en volúmenes Docker; `docker compose down -v` los
 borra y es un reset destructivo. El detalle está en `deploy/docker/README.md`.
 
+**Linux — despliegue con un solo comando (sin `sudo`):**
+```bash
+bash deploy/linux/deploy.sh up        # levanta brain, stt, gateway y panel
+bash deploy/linux/deploy.sh status    # salud de los 4 servicios
+bash deploy/linux/deploy.sh down      # detiene sin borrar el estado
+bash deploy/linux/deploy.sh restart   # rebuild + up -d
+```
+
+El script no pide contraseña de administrador: usa el daemon de Docker como
+usuario normal (el usuario debe estar en el grupo `docker`). Crea `brain/.env`
+y `gateway/panel/.env` con secretos locales aleatorios si faltan, detiene el
+stack de desarrollo para no duplicar la sesión de WhatsApp, y publica el
+panel solo en `127.0.0.1:5201` mediante `deploy/docker/compose.local.yml`.
+En un servidor expuesto hay que usar el compose de producción sin ese
+override, con OAuth de Google real y Caddy delante.
+
 **Termux — todo en un comando:**
 ```bash
 pkg install -y python nodejs-lts git rust runit

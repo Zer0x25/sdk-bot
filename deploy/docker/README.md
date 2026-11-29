@@ -50,3 +50,18 @@ filtros, envío o control humano.
 
 El modo desarrollo no usa Compose: arranca brain, gateway y panel con
 `bash deploy/linux/dev.sh up all` (o por componente `up brain`, `up gateway panel`).
+
+## Despliegue local sin `sudo`
+
+`bash deploy/linux/deploy.sh up` hace el mismo trabajo que el Compose manual
+pero sin pedir contraseña de administrador: comprueba el acceso al daemon de
+Docker como usuario normal, crea `brain/.env` y `gateway/panel/.env` con
+secretos aleatorios locales si faltan, extrae `SDK_PANEL_GATEWAY_SECRET` a un
+archivo privado fuera del repositorio (`~/.config/sdk-bot/compose.env`) y
+detiene el stack de desarrollo para no duplicar la sesión de WhatsApp.
+
+Añade `deploy/docker/compose.local.yml` como override: publica el panel solo en
+`127.0.0.1:5201` y desactiva OAuth, que requiere credenciales de Google. En
+un servidor expuesto usa el compose de producción sin ese override: el panel
+debe quedar solo en la red interna de Caddy, con `PANEL_GOOGLE_CLIENT_ID` y
+`PANEL_GOOGLE_CLIENT_SECRET` reales.
