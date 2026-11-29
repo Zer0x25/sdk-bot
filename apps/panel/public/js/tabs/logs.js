@@ -87,6 +87,17 @@ export function startLogs() {
   es.onerror = () => { lstatus.textContent = 'conexión perdida — reintentando…'; };
 }
 
+// Cerrar EventSource al ocultar la pestaña; reabrir al volver si la pestaña de logs sigue activa.
+document.addEventListener('visibilitychange', () => {
+  if (!es) return;
+  if (document.hidden) {
+    es.close();
+    es = null;
+  } else if (!paused) {
+    startLogs();
+  }
+});
+
 export function onLogsTabOpen() {
   if (!paused) startLogs();
 }

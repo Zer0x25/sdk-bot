@@ -81,17 +81,38 @@ function init() {
     showPage(location.hash.replace('#', ''));
   });
 
-  // Polling de dashboard (cada 10s)
+  // Polling de dashboard (cada 10s) — pausa cuando la pestaña está oculta.
   refresh();
-  setInterval(refresh, 10000);
+  let dashboardInterval = setInterval(refresh, 10000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearInterval(dashboardInterval);
+      dashboardInterval = null;
+    } else if (!dashboardInterval) {
+      refresh();
+      dashboardInterval = setInterval(refresh, 10000);
+    }
+  });
 
-  // Polling auxiliar de pairing (cada 15s) cuando la pestaña está activa
-  setInterval(() => {
-    if (currentPage === 'pairing') {
+  // Polling auxiliar de pairing (cada 15s) — pausa cuando la pestaña está oculta.
+  let pairingInterval = setInterval(() => {
+    if (!document.hidden && currentPage === 'pairing') {
       refreshSession();
       refreshPairingState();
     }
   }, 15000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearInterval(pairingInterval);
+    } else {
+      pairingInterval = setInterval(() => {
+        if (currentPage === 'pairing') {
+          refreshSession();
+          refreshPairingState();
+        }
+      }, 15000);
+    }
+  });
 
   // Abrir la pestaña inicial según el hash
   showPage((location.hash || '').replace('#', ''));

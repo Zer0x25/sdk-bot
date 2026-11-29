@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Archive, CircleHelp, MessageCircle, Search, Send, UsersRound } from 'lucide-react';
 import { PanelApiError, type Account, type Channel, type Conversation } from './api';
@@ -34,13 +34,15 @@ const channelLabel: Record<Channel, string> = {
   telegram: 'Telegram'
 };
 
+const activityFormatter = new Intl.DateTimeFormat('es-MX', {
+  month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+});
+
 function activityLabel(timestamp: string | null) {
   if (!timestamp) return 'Sin actividad registrada';
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return 'Actividad reciente';
-  return new Intl.DateTimeFormat('es-MX', {
-    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-  }).format(date);
+  return activityFormatter.format(date);
 }
 
 function modeLabel(mode: Conversation['control']['automationMode']) {
@@ -49,7 +51,7 @@ function modeLabel(mode: Conversation['control']['automationMode']) {
   return 'Atención IA';
 }
 
-export function ConversationList(props: Props) {
+function ConversationListComponent(props: Props) {
   const {
     conversationId, conversations, accounts, loading, error, moreError, hasMore, loadingMore,
     filter, channel, search, onFilterChange, onChannelChange, onSearchChange,
@@ -184,3 +186,5 @@ export function ConversationList(props: Props) {
     </section>
   );
 }
+
+export const ConversationList = memo(ConversationListComponent);

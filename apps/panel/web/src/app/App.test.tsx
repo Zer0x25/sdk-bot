@@ -718,7 +718,7 @@ describe('inbox shell and real API integration', () => {
     const user = userEvent.setup();
     renderApp('/inbox/contacts');
     expect(screen.getByRole('link', { name: 'Contactos' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { name: 'Contactos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Contactos' })).toBeInTheDocument();
 
     await user.tab();
     expect(screen.getByRole('link', { name: 'Saltar al contenido' })).toHaveFocus();

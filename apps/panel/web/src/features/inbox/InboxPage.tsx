@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { ConversationDetails } from './ConversationDetails';
@@ -51,7 +51,6 @@ export function InboxPage() {
   const [search, setSearch] = useState('');
   const [messageSearchInput, setMessageSearchInput] = useState('');
   const [messageSearchTerm, setMessageSearchTerm] = useState('');
-  const [draft, setDraft] = useState('');
   const [optimisticMessages, setOptimisticMessages] = useState<Message[]>([]);
   const [uncertainSends, setUncertainSends] = useState<Array<{
     conversationId: string; text: string; clientMessageId: string; state: 'in_progress' | 'delivery_unknown';
@@ -182,24 +181,28 @@ export function InboxPage() {
     staleTime: 0
   });
 
-  const conversations = conversationsQuery.data?.pages.flatMap(page => page.items) ?? [];
-  const messagePages = messagesQuery.data?.pages ?? [];
-  const messageSearchHits: MessageSearchHit[] = messageSearchQuery.data?.pages.flatMap(page => page.items) ?? [];
+  const conversations = useMemo(() => conversationsQuery.data?.pages.flatMap(page => page.items) ?? [], [conversationsQuery.data]);
+  const messagePages = useMemo(() => messagesQuery.data?.pages ?? [], [messagesQuery.data]);
+  const messageSearchHits: MessageSearchHit[] = useMemo(() => messageSearchQuery.data?.pages.flatMap(page => page.items) ?? [], [messageSearchQuery.data]);
   const liveMessagesQuery = useQuery({
     queryKey: ['inbox', 'live-messages', conversationId],
     queryFn: ({ signal }) => getMessages(conversationId!, {}, signal),
     enabled: false
   });
   // Live refreshes only fetch the newest page; older paged history stays cached.
-  const archivedMessages = [...messagePages].reverse().flatMap(page => page.items);
-  const messages = [...new Map([...archivedMessages, ...(liveMessagesQuery.data?.items ?? [])]
-    .map(message => [message.id, message] as const)).values()]
-    .sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id));
-  const confirmedClientMessageIds = new Set(messages.map(message => message.clientMessageId).filter((id): id is string => Boolean(id)));
-  const visibleOptimisticMessages = optimisticMessages.filter(message => message.conversationId === conversationId
-    && !confirmedClientMessageIds.has(message.clientMessageId || ''));
-  const visibleMessages = [...messages, ...visibleOptimisticMessages]
-    .sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id));
+  const messages = useMemo(() => {
+    const archivedMessages = [...messagePages].reverse().flatMap(page => page.items);
+    return [...new Map([...archivedMessages, ...(liveMessagesQuery.data?.items ?? [])]
+      .map(message => [message.id, message] as const)).values()]
+      .sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id));
+  }, [messagePages, liveMessagesQuery.data]);
+  const visibleMessages = useMemo(() => {
+    const confirmedClientMessageIds = new Set(messages.map(message => message.clientMessageId).filter((id): id is string => Boolean(id)));
+    const visibleOptimisticMessages = optimisticMessages.filter(message => message.conversationId === conversationId
+      && !confirmedClientMessageIds.has(message.clientMessageId || ''));
+    return [...messages, ...visibleOptimisticMessages]
+      .sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id));
+  }, [messages, optimisticMessages, conversationId]);
   async function focusAssistanceReference(messageId: string) {
     const targetConversationId = conversationId;
     if (!targetConversationId) return;
@@ -228,7 +231,7 @@ export function InboxPage() {
     target.focus({ preventScroll: true });
   }
   const selectedConversation = conversationQuery.data?.conversation;
-  const accounts = accountsQuery.data?.items ?? [];
+  const accounts = useMemo(() => accountsQuery.data?.items ?? [], [accountsQuery.data]);
   const selectedAccount = accounts.find(account => account.id === selectedConversation?.accountId);
   const assistanceMutation = useMutation<ConversationAssistanceResponse, Error, {
     conversationId: string;
@@ -261,7 +264,6 @@ export function InboxPage() {
       setControlNotice(null);
       return;
     }
-    setDraft('');
     setPendingTakeoverId(null);
     setControlNotice(null);
     setReleaseOptionsOpen(false);
@@ -451,7 +453,6 @@ export function InboxPage() {
       setOptimisticMessages(previous => [...previous.filter(message => message.clientMessageId !== variables.clientMessageId), optimistic]);
     },
     onSuccess: (_result, variables) => {
-      if (activeConversationId.current === variables.conversationId) setDraft(current => current === variables.text ? '' : current);
       setUncertainSends(previous => previous.filter(item => item.clientMessageId !== variables.clientMessageId
         || item.conversationId !== variables.conversationId));
       setOptimisticMessages(previous => previous.map(message => message.clientMessageId === variables.clientMessageId
@@ -503,10 +504,9 @@ export function InboxPage() {
     const delivered = uncertainSends.filter(item => item.conversationId === conversationId && confirmed.has(item.clientMessageId));
     if (!delivered.length) return;
     setUncertainSends(previous => previous.filter(item => item.conversationId !== conversationId || !confirmed.has(item.clientMessageId)));
-    if (delivered.some(item => item.text === draft)) setDraft('');
-  }, [messages, conversationId, uncertainSends, draft]);
+  }, [messages, conversationId, uncertainSends]);
 
-  function submitMessage(text = draft, clientMessageId: string = crypto.randomUUID(), retryConfirmed = false) {
+  function submitMessage(text: string, clientMessageId: string = crypto.randomUUID(), retryConfirmed = false) {
     if (!conversationId || !selectedConversation || !text.trim()
       || sendMutation.isPending && sendMutation.variables?.conversationId === conversationId) return;
     if (uncertainSends.some(item => item.conversationId === conversationId) && !retryConfirmed) return;
@@ -535,11 +535,116 @@ export function InboxPage() {
     } });
   }
 
-  function useAssistedDraft(text: string) {
-    if (draft.trim() && draft !== text
-      && !window.confirm('Esto reemplazará el borrador actual del compositor. ¿Quieres continuar?')) return;
-    setDraft(text);
-  }
+  // Stable callbacks via refs: the ref always points to the latest closure,
+  // but the useCallback identity never changes, so React.memo stays effective.
+  const runControlActionRef = useRef(runControlAction);
+  runControlActionRef.current = runControlAction;
+  const submitMessageRef = useRef(submitMessage);
+  submitMessageRef.current = submitMessage;
+  const retryUncertainSendRef = useRef(retryUncertainSend);
+  retryUncertainSendRef.current = retryUncertainSend;
+  const openReleaseOptionsRef = useRef(openReleaseOptions);
+  openReleaseOptionsRef.current = openReleaseOptions;
+  const choosePendingResumeRef = useRef(choosePendingResume);
+  choosePendingResumeRef.current = choosePendingResume;
+  const openReconciliationPanelRef = useRef(openReconciliationPanel);
+  openReconciliationPanelRef.current = openReconciliationPanel;
+  const closeReconciliationPanelRef = useRef(closeReconciliationPanel);
+  closeReconciliationPanelRef.current = closeReconciliationPanel;
+  const reconcileOutboundRef = useRef(reconcileOutbound);
+  reconcileOutboundRef.current = reconcileOutbound;
+  const releaseFutureOnlyRef = useRef(releaseFutureOnly);
+  releaseFutureOnlyRef.current = releaseFutureOnly;
+  const releaseSelectedPendingRef = useRef(releaseSelectedPending);
+  releaseSelectedPendingRef.current = releaseSelectedPending;
+
+  const handleResolve = useCallback(() => runControlActionRef.current('resolve'), []);
+  const handleReopen = useCallback(() => runControlActionRef.current('reopen'), []);
+  const handleTakeover = useCallback(() => runControlActionRef.current('takeover'), []);
+  const handleSubmitMessage = useCallback((text: string) => submitMessageRef.current(text), []);
+  const handleRestoreDraft = useCallback((_text: string) => {}, []);
+  const handleRetryUncertainSend = useCallback(() => retryUncertainSendRef.current(), []);
+  const handleOpenReleaseOptions = useCallback(() => openReleaseOptionsRef.current(), []);
+  const handleChoosePendingResume = useCallback(() => choosePendingResumeRef.current(), []);
+  const handleOpenReconciliations = useCallback(() => openReconciliationPanelRef.current(), []);
+  const handleCloseReconciliations = useCallback(() => closeReconciliationPanelRef.current(), []);
+  const handleReconcileOutbound = useCallback(
+    (item: OutboundReconciliationItem, decision: 'accepted' | 'rejected', note: string, providerMessageId?: string) =>
+      reconcileOutboundRef.current(item, decision, note, providerMessageId), []);
+  const handleReleaseFutureOnly = useCallback(() => releaseFutureOnlyRef.current(), []);
+  const handleReleaseSelectedPending = useCallback(() => releaseSelectedPendingRef.current(), []);
+  const handleCancelReleaseOptions = useCallback(() => { setReleaseOptionsOpen(false); setShowPendingResume(false); setReconciliationOpen(false); setSelectedPendingIds([]); }, []);
+  const handleTogglePendingResume = useCallback((messageId: string) => setSelectedPendingIds(previous => previous.includes(messageId)
+    ? previous.filter(id => id !== messageId) : [...previous, messageId]), []);
+
+  const conversationsQueryRef = useRef(conversationsQuery);
+  conversationsQueryRef.current = conversationsQuery;
+  const outboundReconciliationQueryRef = useRef(outboundReconciliationQuery);
+  outboundReconciliationQueryRef.current = outboundReconciliationQuery;
+  const moreErrorRef = useRef(moreError);
+  moreErrorRef.current = moreError;
+
+  const handleLoadMoreConversations = useCallback(() => { void conversationsQueryRef.current.fetchNextPage(); }, []);
+  const handleRetryConversations = useCallback(() => { void conversationsQueryRef.current.refetch(); }, []);
+  const handleRetryMoreConversations = useCallback(() => {
+    if (moreErrorRef.current instanceof PanelApiError && (moreErrorRef.current.code === 'CURSOR_EXPIRED' || moreErrorRef.current.code === 'DATA_EPOCH_MISMATCH')) {
+      void conversationsQueryRef.current.refetch();
+    } else {
+      void conversationsQueryRef.current.fetchNextPage();
+    }
+  }, []);
+  const handleLoadMoreReconciliations = useCallback(() => { void outboundReconciliationQueryRef.current.fetchNextPage(); }, []);
+
+  // Refs for thread props that close over changing values.
+  const messagesQueryRef = useRef(messagesQuery);
+  messagesQueryRef.current = messagesQuery;
+  const conversationQueryRef = useRef(conversationQuery);
+  conversationQueryRef.current = conversationQuery;
+  const messageSearchQueryRef = useRef(messageSearchQuery);
+  messageSearchQueryRef.current = messageSearchQuery;
+  const queryClientRef = useRef(queryClient);
+  queryClientRef.current = queryClient;
+  const conversationIdRef = useRef(conversationId);
+  conversationIdRef.current = conversationId;
+  const messageSearchTermRef = useRef(messageSearchTerm);
+  messageSearchTermRef.current = messageSearchTerm;
+  const focusAssistanceReferenceRef = useRef(focusAssistanceReference);
+  focusAssistanceReferenceRef.current = focusAssistanceReference;
+  const sendReadCursorRef = useRef(sendReadCursor);
+  sendReadCursorRef.current = sendReadCursor;
+  const prepareAssistanceRef = useRef(prepareAssistance);
+  prepareAssistanceRef.current = prepareAssistance;
+
+  const handleLoadOlder = useCallback(() => messagesQueryRef.current.fetchNextPage(), []);
+  const handleFocusAssistanceReference = useCallback((id: string) => focusAssistanceReferenceRef.current(id), []);
+  const handleRetryDetail = useCallback(() => { void conversationQueryRef.current.refetch(); }, []);
+  const handleRetryMessages = useCallback(() => {
+    void messagesQueryRef.current.refetch();
+    const cid = conversationIdRef.current;
+    if (cid) {
+      void queryClientRef.current.fetchQuery({
+        queryKey: ['inbox', 'live-messages', cid],
+        queryFn: () => getMessages(cid, {}),
+        staleTime: 0
+      }).catch(() => undefined);
+    }
+  }, []);
+  const handleLoadMoreMessageSearch = useCallback(() => messageSearchQueryRef.current.fetchNextPage(), []);
+  const handleRetryMessageSearch = useCallback(() => {
+    const error = messageSearchQueryRef.current.error;
+    const cid = conversationIdRef.current;
+    const term = messageSearchTermRef.current;
+    if (error instanceof PanelApiError && (error.code === 'CURSOR_EXPIRED' || error.code === 'DATA_EPOCH_MISMATCH')) {
+      void queryClientRef.current.resetQueries({ queryKey: ['inbox', 'message-search', cid, term] });
+    } else {
+      void messageSearchQueryRef.current.refetch();
+    }
+  }, []);
+  const handleRetryRead = useCallback(() => sendReadCursorRef.current(), []);
+  const handlePrepareAssistance = useCallback(() => prepareAssistanceRef.current(), []);
+  const clearNewMessagesRef = useRef(live.clearNewMessages);
+  clearNewMessagesRef.current = live.clearNewMessages;
+  const handleMessagesSeen = useCallback(() => clearNewMessagesRef.current(), []);
 
   const actor = sessionQuery.data?.actor;
   const control = selectedConversation?.control;
@@ -580,7 +685,7 @@ export function InboxPage() {
     && storedAssistance.snapshot.seq === conversationQuery.data?.snapshot.seq
     ? storedAssistance : undefined;
   const currentUncertainSend = uncertainSends.find(item => item.conversationId === conversationId) ?? null;
-  const outboundReconciliations: OutboundReconciliationItem[] = outboundReconciliationQuery.data?.pages.flatMap(page => page.items) ?? [];
+  const outboundReconciliations: OutboundReconciliationItem[] = useMemo(() => outboundReconciliationQuery.data?.pages.flatMap(page => page.items) ?? [], [outboundReconciliationQuery.data]);
   const currentReconciliationError = outboundReconciliationQuery.isError
     ? asError(outboundReconciliationQuery.error)
     : reconcileOutboundMutation.isError && reconcileOutboundMutation.variables?.conversationId === conversationId
@@ -609,15 +714,9 @@ export function InboxPage() {
         onFilterChange={setFilter}
         onChannelChange={setChannel}
         onSearchChange={setSearchInput}
-        onLoadMore={() => { void conversationsQuery.fetchNextPage(); }}
-        onRetry={() => { void conversationsQuery.refetch(); }}
-        onRetryMore={() => {
-          if (moreError instanceof PanelApiError && (moreError.code === 'CURSOR_EXPIRED' || moreError.code === 'DATA_EPOCH_MISMATCH')) {
-            void conversationsQuery.refetch();
-          } else {
-            void conversationsQuery.fetchNextPage();
-          }
-        }}
+        onLoadMore={handleLoadMoreConversations}
+        onRetry={handleRetryConversations}
+        onRetryMore={handleRetryMoreConversations}
         streamStatus={live.status}
       />
       <ConversationThread
@@ -640,32 +739,16 @@ export function InboxPage() {
         loadingOlder={messagesQuery.isFetchingNextPage}
         readError={readError}
         newMessagesCount={live.newMessageCount}
-        onMessagesSeen={live.clearNewMessages}
+        onMessagesSeen={handleMessagesSeen}
         onAtLatestChange={setIsAtLatest}
-        onLoadOlder={() => messagesQuery.fetchNextPage()}
-        onFocusAssistanceReference={focusAssistanceReference}
-        onRetryDetail={() => { void conversationQuery.refetch(); }}
-        onRetryMessages={() => {
-          void messagesQuery.refetch();
-          if (conversationId) {
-            void queryClient.fetchQuery({
-              queryKey: ['inbox', 'live-messages', conversationId],
-              queryFn: () => getMessages(conversationId, {}),
-              staleTime: 0
-            }).catch(() => undefined);
-          }
-        }}
+        onLoadOlder={handleLoadOlder}
+        onFocusAssistanceReference={handleFocusAssistanceReference}
+        onRetryDetail={handleRetryDetail}
+        onRetryMessages={handleRetryMessages}
         onMessageSearchInputChange={setMessageSearchInput}
-        onLoadMoreMessageSearch={() => messageSearchQuery.fetchNextPage()}
-        onRetryMessageSearch={() => {
-          const error = messageSearchQuery.error;
-          if (error instanceof PanelApiError && (error.code === 'CURSOR_EXPIRED' || error.code === 'DATA_EPOCH_MISMATCH')) {
-            void queryClient.resetQueries({ queryKey: ['inbox', 'message-search', conversationId, messageSearchTerm] });
-          } else {
-            void messageSearchQuery.refetch();
-          }
-        }}
-        onRetryRead={sendReadCursor}
+        onLoadMoreMessageSearch={handleLoadMoreMessageSearch}
+        onRetryMessageSearch={handleRetryMessageSearch}
+        onRetryRead={handleRetryRead}
         actor={actor}
         account={selectedAccount}
         canTakeover={canTakeover}
@@ -677,8 +760,8 @@ export function InboxPage() {
         assistance={currentAssistance}
         assistanceLoading={currentAssistanceBusy}
         assistanceError={currentAssistanceError}
-        onPrepareAssistance={prepareAssistance}
-        onUseAssistedDraft={useAssistedDraft}
+        onPrepareAssistance={handlePrepareAssistance}
+        onUseAssistedDraft={handleRestoreDraft}
         controlBusy={currentControlBusy || Boolean(pendingTakeoverId)}
         controlError={currentControlError}
         controlNotice={controlNotice}
@@ -694,28 +777,25 @@ export function InboxPage() {
         reconciliationError={currentReconciliationError}
         reconcilingIntentId={currentReconcilingIntentId}
         reconciliationHasMore={Boolean(outboundReconciliationQuery.hasNextPage)}
-        onOpenReconciliations={openReconciliationPanel}
-        onCloseReconciliations={closeReconciliationPanel}
-        onLoadMoreReconciliations={() => { void outboundReconciliationQuery.fetchNextPage(); }}
-        onReconcileOutbound={reconcileOutbound}
-        onTakeover={() => runControlAction('takeover')}
-        onRelease={openReleaseOptions}
-        onOpenPendingResume={choosePendingResume}
-        onTogglePendingResume={messageId => setSelectedPendingIds(previous => previous.includes(messageId)
-          ? previous.filter(id => id !== messageId) : [...previous, messageId])}
-        onReleaseFutureOnly={releaseFutureOnly}
-        onReleaseSelectedPending={releaseSelectedPending}
-        onCancelReleaseOptions={() => { setReleaseOptionsOpen(false); setShowPendingResume(false); setReconciliationOpen(false); setSelectedPendingIds([]); }}
-        onResolve={() => runControlAction('resolve')}
-        onReopen={() => runControlAction('reopen')}
-        draft={draft}
-        onDraftChange={setDraft}
+        onOpenReconciliations={handleOpenReconciliations}
+        onCloseReconciliations={handleCloseReconciliations}
+        onLoadMoreReconciliations={handleLoadMoreReconciliations}
+        onReconcileOutbound={handleReconcileOutbound}
+        onTakeover={handleTakeover}
+        onRelease={handleOpenReleaseOptions}
+        onOpenPendingResume={handleChoosePendingResume}
+        onTogglePendingResume={handleTogglePendingResume}
+        onReleaseFutureOnly={handleReleaseFutureOnly}
+        onReleaseSelectedPending={handleReleaseSelectedPending}
+        onCancelReleaseOptions={handleCancelReleaseOptions}
+        onResolve={handleResolve}
+        onReopen={handleReopen}
         sendBusy={currentSendPending}
         sendError={sendError}
         uncertainSend={currentUncertainSend}
-        onSubmitMessage={() => submitMessage()}
-        onRetryUncertainSend={retryUncertainSend}
-        onRestoreUncertainDraft={() => { if (currentUncertainSend) setDraft(currentUncertainSend.text); }}
+        onSubmitMessage={handleSubmitMessage}
+        onRetryUncertainSend={handleRetryUncertainSend}
+        onRestoreUncertainDraft={handleRestoreDraft}
       />
       <ConversationDetails
         conversation={selectedConversation}

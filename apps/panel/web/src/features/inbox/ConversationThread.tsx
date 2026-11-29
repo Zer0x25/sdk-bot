@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Bell, Bot, Info, MessageSquareText, Search, SendHorizontal, Sparkles, UserRound, X } from 'lucide-react';
@@ -77,14 +77,12 @@ interface Props {
   onReconcileOutbound(item: OutboundReconciliationItem, decision: 'accepted' | 'rejected', note: string, providerMessageId?: string): void;
   onResolve(): void;
   onReopen(): void;
-  draft: string;
-  onDraftChange(value: string): void;
   sendBusy: boolean;
   sendError: Error | null;
   uncertainSend: { text: string; clientMessageId: string; state: 'in_progress' | 'delivery_unknown' } | null;
-  onSubmitMessage(): void;
+  onSubmitMessage(text: string): void;
   onRetryUncertainSend(): void;
-  onRestoreUncertainDraft(): void;
+  onRestoreUncertainDraft(text: string): void;
 }
 
 const authorNames: Record<Message['authorKind'], string> = {
@@ -115,16 +113,19 @@ function messageBody(content: Message['content']) {
   return `${mediaNames[content.type]} recibido`;
 }
 
+const timeFormatter = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit' });
+const searchTimeFormatter = new Intl.DateTimeFormat('es-CL', { dateStyle: 'short', timeStyle: 'short' });
+
 function formatTime(timestamp: string) {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit' }).format(date);
+  return timeFormatter.format(date);
 }
 
 function formatSearchTime(timestamp: string) {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat('es-CL', { dateStyle: 'short', timeStyle: 'short' }).format(date);
+  return searchTimeFormatter.format(date);
 }
 
 function deliveryLabel(message: Message) {
@@ -148,7 +149,7 @@ function ErrorPanel({ error, onRetry, title }: { error: Error; onRetry(): void; 
   );
 }
 
-export function ConversationThread(props: Props) {
+function ConversationThreadComponent(props: Props) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [reconciliationDrafts, setReconciliationDrafts] = useState<Record<string, { note: string; providerMessageId: string }>>({});
@@ -163,7 +164,7 @@ export function ConversationThread(props: Props) {
     assistanceLoading, assistanceError, onPrepareAssistance, onUseAssistedDraft, controlBusy, controlError,
     controlNotice, releaseOptionsOpen, pendingResume, pendingResumeLoading, pendingResumeError, selectedPendingIds,
     onTakeover, onRelease, onOpenPendingResume, onTogglePendingResume, onReleaseFutureOnly,
-    onReleaseSelectedPending, onCancelReleaseOptions, onResolve, onReopen, draft, onDraftChange, sendBusy, sendError,
+    onReleaseSelectedPending, onCancelReleaseOptions, onResolve, onReopen, sendBusy, sendError,
     uncertainSend, onSubmitMessage, onRetryUncertainSend, onRestoreUncertainDraft, canReconcile, reconciliationOpen,
     outboundReconciliations, reconciliationLoading, reconciliationError, reconcilingIntentId, reconciliationHasMore,
     onOpenReconciliations, onCloseReconciliations, onLoadMoreReconciliations, onReconcileOutbound
@@ -177,6 +178,7 @@ export function ConversationThread(props: Props) {
   const olderLoadPending = useRef(false);
   const atLatestRef = useRef(true);
   const previousScroll = useRef({ height: 0, top: 0 });
+  const [draft, setDraft] = useState('');
 
   // Drawer: Escape cierra, focus trap, retorno de foco al disparador.
   useEffect(() => {
@@ -277,9 +279,14 @@ export function ConversationThread(props: Props) {
   function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      onSubmitMessage();
+      onSubmitMessage(draft);
     }
   }
+
+  // Reset draft when switching conversations.
+  useEffect(() => {
+    setDraft('');
+  }, [conversationId]);
 
   const control = conversation?.control;
   const controlLabel = control?.status === 'taking_control' ? 'Tomando control…'
@@ -469,7 +476,7 @@ export function ConversationThread(props: Props) {
                     </button>
                   ))}
                 </div>
-                <button className="thread-control-button is-primary" type="button" onClick={() => onUseAssistedDraft(assistance.draft)}>
+                <button className="thread-control-button is-primary" type="button" onClick={() => { setDraft(assistance.draft); onUseAssistedDraft(assistance.draft); }}>
                   Usar borrador en el compositor
                 </button>
               </div>
@@ -691,12 +698,12 @@ export function ConversationThread(props: Props) {
             )}
           </div>
           <footer className="composer-preview" aria-label="Compositor de mensajes">
-            <form className="composer-form" onSubmit={event => { event.preventDefault(); onSubmitMessage(); }}>
+            <form className="composer-form" onSubmit={event => { event.preventDefault(); onSubmitMessage(draft); }}>
               <textarea
                 aria-label="Escribir mensaje"
                 placeholder={composerStatus || 'Escribe una respuesta…'}
                 value={draft}
-                onChange={event => onDraftChange(event.target.value)}
+                onChange={event => setDraft(event.target.value)}
                 onKeyDown={handleComposerKeyDown}
                 maxLength={4096}
                 disabled={!canSend || sendBusy}
@@ -723,7 +730,7 @@ export function ConversationThread(props: Props) {
                 {uncertainSend.state === 'delivery_unknown' && !uncertainSameDraft && actor?.capabilities.includes('conversations:read') && (
                   <>
                     <button className="text-button" type="button" onClick={onOpenReconciliations}>Conciliar antes de enviar otra vez</button>
-                    <button className="text-button" type="button" onClick={onRestoreUncertainDraft}>Restaurar borrador pendiente</button>
+                    <button className="text-button" type="button" onClick={() => { setDraft(uncertainSend.text); onRestoreUncertainDraft(uncertainSend.text); }}>Restaurar borrador pendiente</button>
                   </>
                 )}
               </div>
@@ -757,3 +764,5 @@ export function ConversationThread(props: Props) {
     </section>
   );
 }
+
+export const ConversationThread = memo(ConversationThreadComponent);

@@ -49,3 +49,13 @@ npx playwright test --config web/playwright.config.ts --project=1440-dark
 - **768/1024 en axe**: los breakpoints CSS son 1160/760/380; 390 cubre móvil y 1440 escritorio. Intermedios sin valor de axe distinto.
 - **system en axe**: resuelve a light/dark; ya cubierto por projects explícitos.
 - **Capturas en 390/768/1024**: 320 y 1440 son los extremos; intermedios sin evidencia adicional.
+
+## U3 — Medición de rendimiento (INP/CLS/LCP)
+
+`perf.spec.ts` mide Core Web Vitals con datos sembrados (50 conversaciones vía `page.route`):
+
+- **LCP**: `PerformanceObserver` type `largest-contentful-paint` (buffered). Valor observado: ~268–732 ms (meta ≤2500 ms ✅).
+- **CLS**: `PerformanceObserver` type `layout-shift` (buffered, filtrando `hadRecentInput`). Valor observado: 0 (meta ≤0.1 ✅).
+- **INP**: `web-vitals` `onINP` con interacción real (clic + teclado). En Chromium headless, Event Timing API no emite entries INP, por lo que el valor se declara como **cota inferior** (`LOWER_BOUND`). Método exacto en la salida: `no INP entry in headless (LOWER_BOUND)`. No se afirma INP medido; la meta ≤200 ms queda pendiente de verificación en un navegador con Event Timing habilitado.
+
+El spec corre solo en el project `a11y-keyboard` (viewport ≥1000px) para evitar duplicación.
