@@ -24,6 +24,9 @@ function capabilityFor(method, pathname) {
     if (method === 'POST' && /^\/v1\/conversations\/[^/]+\/outbound-intents\/[^/]+\/reconcile$/.test(pathname)) return 'messages:send';
     if (method === 'POST' && /^\/v1\/conversations\/[^/]+\/read$/.test(pathname)) return 'conversations:read';
     if (method === 'PATCH' && /^\/v1\/conversations\/[^/]+$/.test(pathname)) return 'conversations:write';
+    if (method === 'GET' && pathname === '/v1/config') return 'admin:write';
+    if (method === 'PATCH' && pathname === '/v1/config') return 'admin:write';
+    if (method === 'GET' && pathname === '/v1/config/audit') return 'admin:write';
     return null;
 }
 
@@ -597,6 +600,38 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
         if (!capability) throw new BoundaryError(404, 'NOT_FOUND', 'Ruta no disponible.');
         requireCapability(context.actor, capability);
         try {
+            if (req.method === 'GET' && pathname === '/v1/config') {
+                rejectQuery(req);
+                const { getConfig } = require('./configRegistry');
+                return send(res, 200, getConfig(), context.requestId);
+            }
+            if (req.method === 'PATCH' && pathname === '/v1/config') {
+                rejectQuery(req);
+                const { patchConfig } = require('./configRegistry');
+                let input;
+                try {
+                    input = JSON.parse(requestBody.toString('utf8'));
+                } catch {
+                    throw invalid('JSON inválido.');
+                }
+                try {
+                    const result = patchConfig(input, { actorId: context.actor.id, requestId: context.requestId });
+                    return send(res, 200, result, context.requestId);
+                } catch (e) {
+                    const err = /** @type {any} */ (e);
+                    if (err.code === 'VERSION_CONFLICT') throw new BoundaryError(409, 'VERSION_CONFLICT', `Versión obsoleta. Actual: ${err.currentVersion}.`);
+                    if (err.message === 'UNKNOWN_KEY') throw invalid('Clave desconocida.');
+                    if (err.message === 'INVALID_VALUE') throw invalid('Valor inválido.');
+                    if (err.message === 'VALUE_TOO_LOW') throw invalid('Valor por debajo del mínimo.');
+                    if (err.message === 'VALUE_TOO_HIGH') throw invalid('Valor por encima del máximo.');
+                    throw invalid('Configuración inválida.');
+                }
+            }
+            if (req.method === 'GET' && pathname === '/v1/config/audit') {
+                rejectQuery(req);
+                const { getAuditLog } = require('./configRegistry');
+                return send(res, 200, getAuditLog(), context.requestId);
+            }
             if (req.method === 'GET' && pathname === '/v1/session') {
                 rejectQuery(req);
                 const snapshot = await archive.snapshot();

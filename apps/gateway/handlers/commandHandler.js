@@ -5,7 +5,7 @@ const log = cat("COMANDO");
 const logError = cat("ERROR");
 const { createRateLimiter } = require('../services/rateLimit');
 const { extractPhoneFromQuoted, chunkAdminText } = require('./commandHelpers');
-const { num } = require('../tuning');
+const { getEffectiveSnapshot } = require('../services/configRegistry');
 
 /**
  * 🧩 Definición de un comando admin en la tabla de registro
@@ -47,9 +47,11 @@ for (const def of COMMANDS) {
 }
 
 // ⏱️ S2 — Límite de comandos admin: máx N/min por admin (ventana deslizante).
-// Tunable vía GATEWAY_ADMIN_CMD_MAX_PER_MIN en .env.tuning (default 20).
-const ADMIN_CMD_MAX_PER_MIN = num('GATEWAY_ADMIN_CMD_MAX_PER_MIN', 20);
-const adminCommandLimiter = createRateLimiter(ADMIN_CMD_MAX_PER_MIN, 60 * 1000);
+// El tope se resuelve con la config efectiva de cada comando (default 20).
+const adminCommandLimiter = createRateLimiter(
+    () => getEffectiveSnapshot().GATEWAY_ADMIN_CMD_MAX_PER_MIN ?? 20,
+    60 * 1000,
+);
 
 // 📊 Métricas para GET /status (F4-P3)
 /** @type {{adminCommands: number, lastCommandAt: string|null}} */
@@ -71,10 +73,12 @@ function getCommandStats() {
 async function handleAdminCommand(textMessage, remoteJid, adapter, metadata, rawMsg = null, targetAdapter = null) {
     commandStats.adminCommands += 1;
     commandStats.lastCommandAt = new Date().toISOString();
+    const snap = getEffectiveSnapshot();
+    const adminCmdMaxPerMin = snap.GATEWAY_ADMIN_CMD_MAX_PER_MIN ?? 20;
 
     // ⏱️ S2 — Rate limit de comandos admin (protege de spam accidental de comandos)
-    if (adminCommandLimiter(remoteJid)) {
-        log.warn(`⏱️ [RATE LIMIT ADMIN] Límite de ${ADMIN_CMD_MAX_PER_MIN} comandos/min excedido.`);
+    if (adminCommandLimiter(remoteJid, adminCmdMaxPerMin)) {
+        log.warn(`⏱️ [RATE LIMIT ADMIN] Límite de ${adminCmdMaxPerMin} comandos/min excedido.`);
         await adapter.sendMessage(remoteJid, "⏱️ *Demasiados comandos por minuto.* Espera unos segundos e inténtalo de nuevo.");
         return;
     }

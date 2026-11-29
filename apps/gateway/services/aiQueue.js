@@ -1,17 +1,18 @@
 // @ts-check
 const { cat } = require('./logger');
-const { num } = require('../tuning');
+const { getEffectiveSnapshot } = require('./configRegistry');
 
 const log = cat('AI');
+
+const _snap = getEffectiveSnapshot();
+const MAX_CONCURRENCY = _snap.GATEWAY_AI_MAX_CONCURRENCY ?? 3;
 
 /**
  * 🎯 Pool de concurrencia global (B6/R7).
  * Máximo MAX_CONCURRENCY llamadas a la IA a la vez; el resto espera en cola FIFO.
  * Evita saturar a los proveedores (Groq/OpenRouter/Gemini) con clientes simultáneos.
- * Tunable vía GATEWAY_AI_MAX_CONCURRENCY en .env.tuning.
+ * Tunable vía GATEWAY_AI_MAX_CONCURRENCY en .env.tuning / runtime config.
  */
-
-const MAX_CONCURRENCY = num('GATEWAY_AI_MAX_CONCURRENCY', 3);
 let active = 0;
 const queue = [];
 

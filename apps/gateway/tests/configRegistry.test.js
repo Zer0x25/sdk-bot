@@ -1,0 +1,341 @@
+process.env.SDK_BOT_TEST = '1';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const {
+    SUPPORTED_KEYS,
+    MIN_PRESENCE_CLEANUP_INTERVAL_MS,
+    getConfig,
+    getEffectiveSnapshot,
+    patchConfig,
+    getAuditLog,
+    _reset,
+    _getEffective,
+} = require('../services/configRegistry');
+const { getAdaptiveDebounceMs } = require('../services/pipeline');
+const { splitIntoHumanBubbles } = require('../services/humanSim');
+const { resolveCleanupIntervalMs } = require('../handlers/messageHandler');
+const { createSessionApi } = require('../services/sessionApi');
+
+const adminActor = { id: randomUUID(), capabilities: ['admin:write'] };
+const readOnlyActor = { id: randomUUID(), capabilities: ['conversations:read'] };
+const ctx = () => ({ actorId: adminActor.id, requestId: randomUUID() });
+
+test.beforeEach(() => { _reset(); });
+
+test('GET /config returns the 48 supported keys with source and version', () => {
+    const config = getConfig();
+    assert.equal(config.configVersion, 1);
+    // La lista blanca real es 48 claves GATEWAY_*/STT_*, no 57.
+    assert.equal(SUPPORTED_KEYS.length, 48);
+    assert.equal(config.items.length, 48);
+    for (const item of config.items) {
+        assert.ok(item.key.startsWith('GATEWAY_') || item.key.startsWith('STT_'));
+        assert.ok(['env', 'runtime', 'tuning', 'default'].includes(item.source));
+        assert.equal(typeof item.restartRequired, 'boolean');
+    }
+});
+
+test('PATCH /config updates runtime values and increments version', () => {
+    const result = patchConfig({
+        expectedVersion: 1,
+        updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.5 }],
+    }, ctx());
+
+    assert.equal(result.configVersion, 2);
+    const afk = result.items.find(i => i.key === 'GATEWAY_AFK_PROB');
+    assert.equal(afk.value, 0.5);
+    assert.equal(afk.source, 'runtime');
+});
+
+test('PATCH /config with wrong expectedVersion returns 409', () => {
+    assert.throws(() => {
+        patchConfig({
+            expectedVersion: 999,
+            updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.5 }],
+        }, ctx());
+    }, (err) => err.code === 'VERSION_CONFLICT');
+});
+
+test('PATCH /config with unknown key returns error', () => {
+    assert.throws(() => {
+        patchConfig({
+            expectedVersion: 1,
+            updates: [{ key: 'GATEWAY_UNKNOWN_KEY', value: 1 }],
+        }, ctx());
+    }, /UNKNOWN_KEY/);
+});
+
+test('PATCH /config with invalid value returns error', () => {
+    assert.throws(() => {
+        patchConfig({
+            expectedVersion: 1,
+            updates: [{ key: 'GATEWAY_AFK_PROB', value: 'not-a-number' }],
+        }, ctx());
+    }, /INVALID_VALUE/);
+});
+
+test('PATCH /config with value below minimum returns error', () => {
+    assert.throws(() => {
+        patchConfig({
+            expectedVersion: 1,
+            updates: [{ key: 'GATEWAY_AI_MAX_CONCURRENCY', value: 0 }],
+        }, ctx());
+    }, /VALUE_TOO_LOW/);
+});
+
+test('GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS: unsafe values rejected, minimum accepted', () => {
+    assert.equal(MIN_PRESENCE_CLEANUP_INTERVAL_MS, 1000);
+    const def = SUPPORTED_KEYS.find(k => k.key === 'GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS');
+    assert.equal(def.min, MIN_PRESENCE_CLEANUP_INTERVAL_MS);
+
+    for (const value of [0, -1, 999]) {
+        assert.throws(() => patchConfig({
+            expectedVersion: 1,
+            updates: [{ key: 'GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS', value }],
+        }, ctx()), /VALUE_TOO_LOW/, `debe rechazar ${value}`);
+    }
+
+    const ok = patchConfig({
+        expectedVersion: 1,
+        updates: [{ key: 'GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS', value: MIN_PRESENCE_CLEANUP_INTERVAL_MS }],
+    }, ctx());
+    const item = ok.items.find(i => i.key === 'GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS');
+    assert.equal(item.value, 1000);
+    assert.equal(item.source, 'runtime');
+});
+
+test('PATCH /config is idempotent: no version bump and no duplicate audit', () => {
+    const request = { expectedVersion: 1, updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.3 }] };
+    const r1 = patchConfig(request, ctx());
+    assert.equal(r1.configVersion, 2);
+    const r2 = patchConfig({ expectedVersion: 2, updates: request.updates }, ctx());
+    assert.equal(r2.configVersion, 2);
+    assert.equal(getAuditLog().items.length, 1);
+});
+
+test('audit log records changes', () => {
+    patchConfig({
+        expectedVersion: 1,
+        updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.7 }],
+    }, { actorId: adminActor.id, requestId: 'req-1' });
+
+    const audit = getAuditLog();
+    assert.equal(audit.items.length, 1);
+    assert.equal(audit.items[0].key, 'GATEWAY_AFK_PROB');
+    assert.equal(audit.items[0].newValue, 0.7);
+    assert.equal(audit.items[0].actorId, adminActor.id);
+});
+
+test('numeric and string keys absent from .env.tuning fall back to the default', () => {
+    // Estas claves no existen en .env.tuning: antes, tuningStr(key,'') devolvía
+    // '' y se parseaba como 0 (numérico) o '' (string) con source 'tuning'.
+    SUPPORTED_KEYS.push(
+        { key: 'GATEWAY_TEST_ABSENT_NUM', type: 'number', default: 7, restartRequired: false, min: 0 },
+        { key: 'GATEWAY_TEST_ABSENT_STR', type: 'string', default: 'por-defecto', restartRequired: false },
+    );
+    try {
+        assert.deepStrictEqual(_getEffective('GATEWAY_TEST_ABSENT_NUM'), { value: 7, source: 'default' });
+        assert.deepStrictEqual(_getEffective('GATEWAY_TEST_ABSENT_STR'), { value: 'por-defecto', source: 'default' });
+    } finally {
+        SUPPORTED_KEYS.pop();
+        SUPPORTED_KEYS.pop();
+    }
+});
+
+test('full precedence: process.env > runtime > tuning > default', () => {
+    SUPPORTED_KEYS.push({ key: 'GATEWAY_TEST_PRECEDENCE', type: 'number', default: 1, restartRequired: false, min: 0 });
+    try {
+        // 4. default (clave ausente en .env.tuning)
+        assert.deepStrictEqual(_getEffective('GATEWAY_TEST_PRECEDENCE'), { value: 1, source: 'default' });
+        // 3. tuning — GATEWAY_AFK_PROB=0.03 en .env.tuning, default 0.05
+        assert.deepStrictEqual(_getEffective('GATEWAY_AFK_PROB'), { value: 0.03, source: 'tuning' });
+        // 2. runtime
+        patchConfig({ expectedVersion: 1, updates: [{ key: 'GATEWAY_TEST_PRECEDENCE', value: 2 }] }, ctx());
+        assert.deepStrictEqual(_getEffective('GATEWAY_TEST_PRECEDENCE'), { value: 2, source: 'runtime' });
+        // 1. env gana sobre runtime
+        process.env.GATEWAY_TEST_PRECEDENCE = '42';
+        assert.deepStrictEqual(_getEffective('GATEWAY_TEST_PRECEDENCE'), { value: 42, source: 'env' });
+    } finally {
+        delete process.env.GATEWAY_TEST_PRECEDENCE;
+        SUPPORTED_KEYS.pop();
+    }
+});
+
+test('getEffectiveSnapshot is frozen and keeps the values captured for a job', () => {
+    const snap = getEffectiveSnapshot();
+    assert.ok(Object.isFrozen(snap));
+    const before = snap.GATEWAY_AFK_PROB;
+    patchConfig({ expectedVersion: 1, updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.9 }] }, ctx());
+    assert.equal(snap.GATEWAY_AFK_PROB, before);
+    assert.equal(getEffectiveSnapshot().GATEWAY_AFK_PROB, 0.9);
+});
+
+test('PATCH signals when process.env overrides the patched key', () => {
+    process.env.GATEWAY_AFK_PROB = '0.7';
+    try {
+        const result = patchConfig({
+            expectedVersion: 1,
+            updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.9 }],
+        }, ctx());
+        assert.deepStrictEqual(result.envOverrides, [
+            { key: 'GATEWAY_AFK_PROB', value: 0.7, source: 'env' },
+        ]);
+        const afk = result.items.find(i => i.key === 'GATEWAY_AFK_PROB');
+        assert.equal(afk.source, 'env');
+        assert.equal(afk.value, 0.7);
+    } finally {
+        delete process.env.GATEWAY_AFK_PROB;
+    }
+});
+
+// ---------------------------------------------------------------------------
+// Consumidores reales: PATCH cambia el comportamiento sin reiniciar
+// ---------------------------------------------------------------------------
+
+test('PATCH changes pipeline debounce for the next job without restart', () => {
+    // .env.tuning: AFK_PROB=0.03, BUSY_PROB=0.10 -> roll 0.5 cae en normal corto.
+    assert.ok(getAdaptiveDebounceMs(['hola'], () => 0.5) >= 5000);
+    patchConfig({ expectedVersion: 1, updates: [{ key: 'GATEWAY_AFK_PROB', value: 1 }] }, ctx());
+    // Con AFK_PROB=1 el mismo roll entra en AFK (180000..240000 ms).
+    assert.equal(getAdaptiveDebounceMs(['hola'], () => 0.5), 210000);
+});
+
+test('PATCH changes humanSim bubbles for the next job without restart', () => {
+    const texto = 'Párrafo uno.\n\nPárrafo dos.';
+    assert.equal(splitIntoHumanBubbles(texto).length, 1);
+    patchConfig({ expectedVersion: 1, updates: [{ key: 'GATEWAY_BUBBLE_MAX_CHARS', value: 10 }] }, ctx());
+    assert.equal(splitIntoHumanBubbles(texto).length, 2);
+});
+
+test('cleanup timer clamps unsafe values coming from process.env', () => {
+    assert.equal(resolveCleanupIntervalMs({}), 600000);
+    assert.equal(resolveCleanupIntervalMs({ GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS: 0 }), 1000);
+    assert.equal(resolveCleanupIntervalMs({ GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS: 250 }), 1000);
+    assert.equal(resolveCleanupIntervalMs({ GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS: 1000 }), 1000);
+    assert.equal(resolveCleanupIntervalMs({ GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS: 600000 }), 600000);
+
+    process.env.GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS = '0';
+    try {
+        assert.equal(getEffectiveSnapshot().GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS, 0);
+        assert.equal(resolveCleanupIntervalMs(getEffectiveSnapshot()), 1000);
+    } finally {
+        delete process.env.GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS;
+    }
+});
+
+// ---------------------------------------------------------------------------
+// Integration tests via sessionApi
+// ---------------------------------------------------------------------------
+
+function makeRoute() {
+    return createSessionApi(
+        () => ({ globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' }),
+        { snapshot: async () => ({ dataEpoch: 'x', seq: '1' }) },
+    );
+}
+
+async function callRoute(route, method, pathname, actor, body) {
+    const req = { method, url: pathname, headers: {} };
+    let status = 200;
+    let respBody;
+    const res = { writeHead(v) { status = v; }, end(v) { respBody = JSON.parse(v); } };
+    try {
+        const payload = typeof body === 'string' ? Buffer.from(body) : Buffer.from(JSON.stringify(body ?? {}));
+        await route(req, res, { actor, requestId: randomUUID() }, pathname, payload);
+    } catch (e) {
+        status = e.status || 500;
+        respBody = { error: { code: e.code || 'INTERNAL' } };
+    }
+    return { status, body: respBody };
+}
+
+test('INTEGRATION: GET /v1/config returns config with admin:write', async () => {
+    const route = makeRoute();
+    const { status, body } = await callRoute(route, 'GET', '/v1/config', adminActor);
+    assert.equal(status, 200);
+    assert.ok(body.items.length > 0);
+    assert.equal(body.configVersion, 1);
+});
+
+test('INTEGRATION: PATCH /v1/config returns 200 with valid update', async () => {
+    const route = makeRoute();
+    const { status, body } = await callRoute(route, 'PATCH', '/v1/config', adminActor, {
+        expectedVersion: 1,
+        updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.8 }],
+    });
+    assert.equal(status, 200);
+    assert.equal(body.configVersion, 2);
+    assert.ok(Array.isArray(body.envOverrides));
+});
+
+test('INTEGRATION: PATCH /v1/config returns 409 on version conflict', async () => {
+    const route = makeRoute();
+    const { status } = await callRoute(route, 'PATCH', '/v1/config', adminActor, {
+        expectedVersion: 999,
+        updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.8 }],
+    });
+    assert.equal(status, 409);
+});
+
+test('INTEGRATION: PATCH /v1/config returns 422 on invalid value', async () => {
+    const route = makeRoute();
+    const { status } = await callRoute(route, 'PATCH', '/v1/config', adminActor, {
+        expectedVersion: 1,
+        updates: [{ key: 'GATEWAY_AFK_PROB', value: 'bad' }],
+    });
+    assert.equal(status, 422);
+});
+
+test('INTEGRATION: PATCH /v1/config returns 422 on unknown key', async () => {
+    const route = makeRoute();
+    const { status } = await callRoute(route, 'PATCH', '/v1/config', adminActor, {
+        expectedVersion: 1,
+        updates: [{ key: 'GATEWAY_FAKE', value: 1 }],
+    });
+    assert.equal(status, 422);
+});
+
+test('INTEGRATION: PATCH /v1/config returns 422 for unsafe cleanup interval (0)', async () => {
+    const route = makeRoute();
+    const { status, body } = await callRoute(route, 'PATCH', '/v1/config', adminActor, {
+        expectedVersion: 1,
+        updates: [{ key: 'GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS', value: 0 }],
+    });
+    assert.equal(status, 422);
+    assert.equal(body.error.code, 'VALIDATION_ERROR');
+});
+
+test('INTEGRATION: PATCH /v1/config returns 422 on malformed JSON', async () => {
+    const route = makeRoute();
+    const { status, body } = await callRoute(route, 'PATCH', '/v1/config', adminActor, '{no es json');
+    assert.equal(status, 422);
+    assert.equal(body.error.code, 'VALIDATION_ERROR');
+});
+
+test('INTEGRATION: config routes return 403 without admin:write', async () => {
+    const route = makeRoute();
+    for (const [method, pathname] of [
+        ['GET', '/v1/config'],
+        ['PATCH', '/v1/config'],
+        ['GET', '/v1/config/audit'],
+    ]) {
+        const { status } = await callRoute(route, method, pathname, readOnlyActor, {
+            expectedVersion: 1,
+            updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.8 }],
+        });
+        assert.equal(status, 403, `${method} ${pathname}`);
+    }
+});
+
+test('INTEGRATION: GET /v1/config/audit returns audit log', async () => {
+    const route = makeRoute();
+    await callRoute(route, 'PATCH', '/v1/config', adminActor, {
+        expectedVersion: 1,
+        updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.9 }],
+    });
+    const { status, body } = await callRoute(route, 'GET', '/v1/config/audit', adminActor);
+    assert.equal(status, 200);
+    assert.equal(body.items.length, 1);
+    assert.equal(body.items[0].key, 'GATEWAY_AFK_PROB');
+});

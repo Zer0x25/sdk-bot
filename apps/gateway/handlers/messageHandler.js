@@ -13,6 +13,7 @@ const { tryCleanConfirm } = require('../services/resetCleanFlow');
 const { cat, safeErrorLabel } = require('../services/logger');
 const chatStore = require('../store/chatStore'); // Opción C: store RAM de mensajes de Baileys (precarga web-like)
 const { num, str } = require('../tuning');
+const { getEffectiveSnapshot, MIN_PRESENCE_CLEANUP_INTERVAL_MS } = require('../services/configRegistry');
 const { getChatHistory } = require('../services/brainService');
 
 // 📢 Logging por categoría ([AI], [DEBOUNCE], [PRESENCIA], [COMANDO], [ERROR])
@@ -29,7 +30,11 @@ const chatInFlight = new Set();      // JIDs con una llamada de IA en curso (ser
 const conversationByRemote = new Map();
 const drainWaiters = new Map();
 const activeGenerationControllers = new Map();
-const TYPING_TTL_MS = num('GATEWAY_TYPING_TTL_MS', 5000);           // 5.0 segundos: el estado de tecleo expira si el teclado queda inactivo (tunable vía .env.tuning)
+// 5.0 segundos: el estado de tecleo expira si el evento paused no llega.
+// Se lee del snapshot vigente en cada evento de presencia (sin caché al cargar).
+function typingTtlMs(snap = getEffectiveSnapshot()) {
+    return snap.GATEWAY_TYPING_TTL_MS ?? 5000;
+}
 
 function workKeyForRemote(remoteJid) {
     return conversationByRemote.get(remoteJid) || remoteJid;
@@ -113,16 +118,16 @@ function preloadHistory(remoteJid) {
 // 📊 Contadores y métricas para GET /status (F4-P3)
 const runtimeStats = { receivedMessages: 0, aiMessages: 0, adminCommands: 0 };
 
-// 🧹 Limpieza automática de RAM para evitar memory leaks en activePresences y messageBuffers
-const PRESENCE_CLEANUP_INTERVAL_MS = num('GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS', 10 * 60 * 1000); // 10 minutos (tunable vía .env.tuning)
-const PRESENCE_MAX_AGE_MS = num('GATEWAY_PRESENCE_MAX_AGE_MS', 15 * 60 * 1000); // 15 minutos (tunable vía .env.tuning)
-const BUFFER_MAX_AGE_MS = num('GATEWAY_BUFFER_MAX_AGE_MS', 15 * 60 * 1000); // 15 minutos: buffer huérfano se descarta (tunable vía .env.tuning)
-
-setInterval(() => {
+// 🧹 Limpieza automática de RAM para evitar memory leaks en activePresences y messageBuffers.
+// Cada pasada es un trabajo: toma su snapshot inmutable y se reprograma con el
+// intervalo leído de ese mismo snapshot (un PATCH afecta a la próxima pasada).
+function runRamCleanup(snap) {
+    const presenceMaxAgeMs = snap.GATEWAY_PRESENCE_MAX_AGE_MS ?? 15 * 60 * 1000;
+    const bufferMaxAgeMs = snap.GATEWAY_BUFFER_MAX_AGE_MS ?? 15 * 60 * 1000;
     const now = Date.now();
     let cleaned = 0;
     for (const [key, value] of activePresences.entries()) {
-        if (now - value.time > PRESENCE_MAX_AGE_MS) {
+        if (now - value.time > presenceMaxAgeMs) {
             activePresences.delete(key);
             cleaned++;
         }
@@ -133,7 +138,7 @@ setInterval(() => {
     let cleanedBuffers = 0;
     for (const [jid, buf] of messageBuffers.entries()) {
         if (chatInFlight.has(jid)) continue; // No tocar chats con IA en curso
-        if (now - buf.lastActivity > BUFFER_MAX_AGE_MS) {
+        if (now - buf.lastActivity > bufferMaxAgeMs) {
             if (buf.timer) clearTimeout(buf.timer);
             if (buf.typingExpiryTimer) clearTimeout(buf.typingExpiryTimer);
             messageBuffers.delete(jid);
@@ -141,7 +146,23 @@ setInterval(() => {
         }
     }
     if (cleanedBuffers > 0) log.info(`🧹 [LIMPIEZA RAM] Descartados ${cleanedBuffers} buffers de mensajes huérfanos.`);
-}, PRESENCE_CLEANUP_INTERVAL_MS).unref();
+}
+
+// process.env y .env.tuning no pasan por la validación de PATCH: blindamos
+// también al consumidor para que un 0 externo no provoque un bucle caliente.
+function resolveCleanupIntervalMs(snap) {
+    return Math.max(snap.GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS ?? 10 * 60 * 1000, MIN_PRESENCE_CLEANUP_INTERVAL_MS);
+}
+
+function scheduleRamCleanup(intervalMs) {
+    const timer = setTimeout(() => {
+        const snap = getEffectiveSnapshot();
+        runRamCleanup(snap);
+        scheduleRamCleanup(resolveCleanupIntervalMs(snap));
+    }, intervalMs);
+    timer.unref();
+}
+scheduleRamCleanup(resolveCleanupIntervalMs(getEffectiveSnapshot()));
 
 /**
  * ⌨️ GESTIÓN DE PRESENCIA DE BAILEYS (composing / recording / paused / available)
@@ -149,7 +170,8 @@ setInterval(() => {
  */
 function handlePresenceUpdate(id, presences) {
     if (!id || !presences) return;
-    
+    const snap = getEffectiveSnapshot();
+
     const userPresence = presences[id] || Object.values(presences)[0];
     if (!userPresence) return;
 
@@ -201,7 +223,7 @@ function handlePresenceUpdate(id, presences) {
                             buffer.timer = setTimeout(buffer.onTimeout, delayMs);
                         }
                     }
-                }, TYPING_TTL_MS);
+                }, typingTtlMs(snap));
 
             } else if (isPaused) {
                 buffer.isTyping = false;
@@ -504,7 +526,7 @@ function createBufferTimeout(bufferKey, fallbackMetadata, fallbackAdapter) {
             }
         }
 
-        const isTypingLocal = (latestPresence && (latestPresence.state === 'composing' || latestPresence.state === 'recording') && (Date.now() - latestPresence.time < TYPING_TTL_MS)) || buf.isTyping;
+        const isTypingLocal = (latestPresence && (latestPresence.state === 'composing' || latestPresence.state === 'recording') && (Date.now() - latestPresence.time < typingTtlMs())) || buf.isTyping;
 
         if (isTypingLocal) {
             const delayMs = getAdaptiveDebounceMs(buf.messages);
@@ -705,5 +727,6 @@ module.exports = {
     handlePresenceUpdate,
     drainConversation,
     drainAllConversations,
-    getRuntimeStats
+    getRuntimeStats,
+    resolveCleanupIntervalMs
 };

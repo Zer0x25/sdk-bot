@@ -4,24 +4,12 @@ const { getContactsDB } = require('./db');
 const { getGlobalMode } = require('../handlers/commandHelpers');
 const { isHandoffActive } = require('./contactsRepository');
 const { cat } = require('./logger');
-const { num } = require('../tuning');
+const { getEffectiveSnapshot } = require('./configRegistry');
 const log = cat('DEBOUNCE');
 
-// 🎲 Distracción/Ocupación humana (AFK) — TUNABLE vía .env.tuning.
-// Capa 1: ~AFK_PROB de estar "muy ocupado/AFK" (espera AFK_MIN..AFK_MAX).
-// Capa 2: ~BUSY_PROB de estar "ocupado breve" (espera BUSY_MIN..BUSY_MAX).
-// Capa 3 (resto): adaptativo normal según longitud del mensaje.
-const AFK_PROB = num('GATEWAY_AFK_PROB', 0.05);
-const AFK_MIN_MS = num('GATEWAY_AFK_MIN_MS', 180000);
-const AFK_MAX_MS = num('GATEWAY_AFK_MAX_MS', 240000);
-const BUSY_PROB = num('GATEWAY_BUSY_PROB', 0.12);
-const BUSY_MIN_MS = num('GATEWAY_BUSY_MIN_MS', 60000);
-const BUSY_MAX_MS = num('GATEWAY_BUSY_MAX_MS', 120000);
-const NORMAL_SHORT_MIN_MS = num('GATEWAY_NORMAL_SHORT_MIN_MS', 5000);
-const NORMAL_SHORT_MAX_MS = num('GATEWAY_NORMAL_SHORT_MAX_MS', 7000);
-const NORMAL_SHORT_MAX_LEN = num('GATEWAY_NORMAL_SHORT_MAX_LEN', 20);
-const NORMAL_LONG_MIN_MS = num('GATEWAY_NORMAL_LONG_MIN_MS', 7500);
-const NORMAL_LONG_MAX_MS = num('GATEWAY_NORMAL_LONG_MAX_MS', 12000);
+// 🎲 Distracción/Ocupación humana (AFK) — TUNABLE vía .env.tuning / runtime config.
+// Sin constantes cacheadas: cada decisión toma su propio snapshot inmutable al
+// empezar, de modo que un PATCH afecta al siguiente trabajo sin reiniciar.
 
 /**
  * 🧠 PIPELINE DE DECISIÓN DE MENSAJES (F3-P3)
@@ -50,6 +38,19 @@ const NORMAL_LONG_MAX_MS = num('GATEWAY_NORMAL_LONG_MAX_MS', 12000);
  * @param {Function} [rng] - generador de aleatorio inyectable para tests (default: Math.random)
  */
 function getAdaptiveDebounceMs(messagesArray = [], rng = Math.random) {
+    const snap = getEffectiveSnapshot();
+    const AFK_PROB = snap.GATEWAY_AFK_PROB ?? 0.05;
+    const AFK_MIN_MS = snap.GATEWAY_AFK_MIN_MS ?? 180000;
+    const AFK_MAX_MS = snap.GATEWAY_AFK_MAX_MS ?? 240000;
+    const BUSY_PROB = snap.GATEWAY_BUSY_PROB ?? 0.12;
+    const BUSY_MIN_MS = snap.GATEWAY_BUSY_MIN_MS ?? 60000;
+    const BUSY_MAX_MS = snap.GATEWAY_BUSY_MAX_MS ?? 120000;
+    const NORMAL_SHORT_MIN_MS = snap.GATEWAY_NORMAL_SHORT_MIN_MS ?? 5000;
+    const NORMAL_SHORT_MAX_MS = snap.GATEWAY_NORMAL_SHORT_MAX_MS ?? 7000;
+    const NORMAL_SHORT_MAX_LEN = snap.GATEWAY_NORMAL_SHORT_MAX_LEN ?? 20;
+    const NORMAL_LONG_MIN_MS = snap.GATEWAY_NORMAL_LONG_MIN_MS ?? 7500;
+    const NORMAL_LONG_MAX_MS = snap.GATEWAY_NORMAL_LONG_MAX_MS ?? 12000;
+
     const roll = rng(); // 0.0 a 1.0
 
     // 1. Probabilidad de estar muy ocupado / AFK (GATEWAY_AFK_MIN_MS - GATEWAY_AFK_MAX_MS)

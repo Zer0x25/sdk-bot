@@ -13,26 +13,11 @@
  *   GATEWAY_PAUSE_BETWEEN_BUBBLES_MIN_MS/_MAX_MS.
  */
 
-const { num } = require('../tuning');
+const { getEffectiveSnapshot } = require('./configRegistry');
 
-/** Tamaño objetivo máximo por globo (chars) */
-const BUBBLE_MAX_CHARS = num('GATEWAY_BUBBLE_MAX_CHARS', 220);
-
-/** Tiempo de lectura/pensamiento antes de teclear (ms). */
-const READ_DELAY_MIN_MS = num('GATEWAY_READ_DELAY_MIN_MS', 1000);
-const READ_DELAY_MAX_MS = num('GATEWAY_READ_DELAY_MAX_MS', 3000);
-const READ_DELAY_JITTER_MS = num('GATEWAY_READ_DELAY_JITTER_MS', 600); // ±300ms
-
-/** Velocidad de tecleo: ms por carácter (rango). */
-const TYPING_MS_PER_CHAR_MIN = num('GATEWAY_TYPING_MS_PER_CHAR_MIN', 100);
-const TYPING_MS_PER_CHAR_MAX = num('GATEWAY_TYPING_MS_PER_CHAR_MAX', 135);
-const TYPING_MIN_MS = num('GATEWAY_TYPING_MIN_MS', 1500);
-const TYPING_MAX_MS = num('GATEWAY_TYPING_MAX_MS', 16000);
-const TYPING_JITTER_MS = num('GATEWAY_TYPING_JITTER_MS', 1000); // ±500ms
-
-/** Pausa humana entre globos consecutivos (ms). */
-const PAUSE_BETWEEN_BUBBLES_MIN_MS = num('GATEWAY_PAUSE_BETWEEN_BUBBLES_MIN_MS', 1000);
-const PAUSE_BETWEEN_BUBBLES_MAX_MS = num('GATEWAY_PAUSE_BETWEEN_BUBBLES_MAX_MS', 2200);
+// Cada función toma su snapshot inmutable al iniciar el trabajo (una respuesta)
+// y lo usa íntegramente durante ese trabajo. Un PATCH sin reinicio se aplica
+// a la respuesta siguiente, sin valores cacheados al importar el módulo.
 
 /**
  * 🧩 Dividir respuestas largas de la IA en globos de chat naturales (Multi-Bubble)
@@ -42,9 +27,10 @@ const PAUSE_BETWEEN_BUBBLES_MAX_MS = num('GATEWAY_PAUSE_BETWEEN_BUBBLES_MAX_MS',
  * @returns {string[]}
  */
 function splitIntoHumanBubbles(text) {
+    const bubbleMaxChars = getEffectiveSnapshot().GATEWAY_BUBBLE_MAX_CHARS ?? 220;
     if (!text || typeof text !== 'string') return [text];
     const trimmed = text.trim();
-    if (trimmed.length <= BUBBLE_MAX_CHARS) return [trimmed];
+    if (trimmed.length <= bubbleMaxChars) return [trimmed];
 
     // 1. Separar por párrafos / saltos de línea
     const rawBlocks = trimmed.split(/\n+/).map(b => b.trim()).filter(Boolean);
@@ -61,7 +47,7 @@ function splitIntoHumanBubbles(text) {
             for (const s of sentences) {
                 if (!currentChunk) {
                     currentChunk = s;
-                } else if ((currentChunk.length + s.length + 1) <= BUBBLE_MAX_CHARS) {
+                } else if ((currentChunk.length + s.length + 1) <= bubbleMaxChars) {
                     currentChunk += ' ' + s;
                 } else {
                     chunks.push(currentChunk);
@@ -79,7 +65,7 @@ function splitIntoHumanBubbles(text) {
     for (const chunk of chunks) {
         if (!currentBubble) {
             currentBubble = chunk;
-        } else if ((currentBubble.length + chunk.length + 1) <= BUBBLE_MAX_CHARS) {
+        } else if ((currentBubble.length + chunk.length + 1) <= bubbleMaxChars) {
             currentBubble += ' ' + chunk;
         } else {
             finalBubbles.push(currentBubble);
@@ -97,10 +83,14 @@ function splitIntoHumanBubbles(text) {
  * @returns {number} ms (800..~3300)
  */
 function calculateReadDelay(incomingText) {
+    const snap = getEffectiveSnapshot();
+    const readDelayMinMs = snap.GATEWAY_READ_DELAY_MIN_MS ?? 1000;
+    const readDelayMaxMs = snap.GATEWAY_READ_DELAY_MAX_MS ?? 3000;
+    const readDelayJitterMs = snap.GATEWAY_READ_DELAY_JITTER_MS ?? 600;
     const len = (incomingText || '').length;
-    const baseReadMs = Math.min(Math.max(len * 15, READ_DELAY_MIN_MS), READ_DELAY_MAX_MS);
-    const readJitter = (Math.random() - 0.5) * READ_DELAY_JITTER_MS; // ±(JITTER/2) de varianza
-    return Math.max(Math.round(baseReadMs + readJitter), READ_DELAY_MIN_MS);
+    const baseReadMs = Math.min(Math.max(len * 15, readDelayMinMs), readDelayMaxMs);
+    const readJitter = (Math.random() - 0.5) * readDelayJitterMs; // ±(JITTER/2) de varianza
+    return Math.max(Math.round(baseReadMs + readJitter), readDelayMinMs);
 }
 
 /**
@@ -110,11 +100,17 @@ function calculateReadDelay(incomingText) {
  * @returns {number} ms (TYPING_MIN_MS..TYPING_MAX_MS)
  */
 function calculateTypingDelay(bubbleText) {
+    const snap = getEffectiveSnapshot();
+    const typingMsPerCharMin = snap.GATEWAY_TYPING_MS_PER_CHAR_MIN ?? 100;
+    const typingMsPerCharMax = snap.GATEWAY_TYPING_MS_PER_CHAR_MAX ?? 135;
+    const typingMinMs = snap.GATEWAY_TYPING_MIN_MS ?? 1500;
+    const typingMaxMs = snap.GATEWAY_TYPING_MAX_MS ?? 16000;
+    const typingJitterMs = snap.GATEWAY_TYPING_JITTER_MS ?? 1000;
     const len = (bubbleText || '').length;
-    const msPerChar = TYPING_MS_PER_CHAR_MIN + Math.random() * (TYPING_MS_PER_CHAR_MAX - TYPING_MS_PER_CHAR_MIN);
+    const msPerChar = typingMsPerCharMin + Math.random() * (typingMsPerCharMax - typingMsPerCharMin);
     const baseTypingMs = len * msPerChar;
-    const typingJitter = (Math.random() - 0.5) * TYPING_JITTER_MS; // ±(JITTER/2) de ruido estocástico
-    return Math.min(Math.max(Math.round(baseTypingMs + typingJitter), TYPING_MIN_MS), TYPING_MAX_MS);
+    const typingJitter = (Math.random() - 0.5) * typingJitterMs; // ±(JITTER/2) de ruido estocástico
+    return Math.min(Math.max(Math.round(baseTypingMs + typingJitter), typingMinMs), typingMaxMs);
 }
 
 /**
@@ -122,11 +118,13 @@ function calculateTypingDelay(bubbleText) {
  * @returns {number} ms
  */
 function calculatePauseBetweenBubbles() {
-    return PAUSE_BETWEEN_BUBBLES_MIN_MS + Math.floor(Math.random() * (PAUSE_BETWEEN_BUBBLES_MAX_MS - PAUSE_BETWEEN_BUBBLES_MIN_MS));
+    const snap = getEffectiveSnapshot();
+    const pauseMinMs = snap.GATEWAY_PAUSE_BETWEEN_BUBBLES_MIN_MS ?? 1000;
+    const pauseMaxMs = snap.GATEWAY_PAUSE_BETWEEN_BUBBLES_MAX_MS ?? 2200;
+    return pauseMinMs + Math.floor(Math.random() * (pauseMaxMs - pauseMinMs));
 }
 
 module.exports = {
-    BUBBLE_MAX_CHARS,
     splitIntoHumanBubbles,
     calculateReadDelay,
     calculateTypingDelay,

@@ -4,7 +4,7 @@ const fsPromises = require('fs/promises');
 const { SETTINGS_FILE_PATH, CONTACTS_FILE_PATH, state } = require('../config');
 const { isWiping } = require('./factoryReset');
 const { cat, safeErrorLabel } = require("./logger");
-const { num } = require('../tuning');
+const { getEffectiveSnapshot } = require('./configRegistry');
 const { createJsonSettingsRepository } = require('./repositories/jsonSettingsRepository');
 const log = cat("STORAGE");
 const logError = cat("ERROR");
@@ -36,7 +36,10 @@ let saveContactsTimer = null;
 /** @type {NodeJS.Timeout|null} */
 let saveSettingsTimer = null;
 
-const SAVE_DELAY_MS = num('GATEWAY_SAVE_DELAY_MS', 2000); // 2 segundos de debounce (tunable vía .env.tuning)
+// Debounce de guardado: se lee del snapshot vigente al programar cada guardado.
+function saveDelayMs(snap = getEffectiveSnapshot()) {
+    return snap.GATEWAY_SAVE_DELAY_MS ?? 2000;
+}
 
 // Suscriptores del cambio de caché de contactos (los índices RAM del
 // contactsRepository se reconstruyen cuando la caché se reemplaza)
@@ -129,7 +132,7 @@ function saveSettingsDB(settings) {
         } catch (e) {
             logError.error(`Error al guardar settings_db.json (${safeErrorLabel(e)}).`);
         }
-    }, SAVE_DELAY_MS);
+    }, saveDelayMs());
     saveSettingsTimer.unref?.();
     return true;
 }
@@ -156,7 +159,7 @@ function saveContactsDB(db) {
         } catch (e) {
             logError.error(`Error al guardar contacts_db.json (${safeErrorLabel(e)}).`);
         }
-    }, SAVE_DELAY_MS);
+    }, saveDelayMs());
     saveContactsTimer.unref?.();
     return true;
 }

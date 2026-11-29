@@ -15,7 +15,7 @@
 const { BRAIN_API_BASE, BRAIN_API_URL, BRAIN_API_KEY, state, registerSentMessage } = require('../config');
 const { createHash, randomUUID } = require('node:crypto');
 const { cat, errMsg, safeErrorLabel } = require("../services/logger");
-const { num } = require('../tuning');
+const { getEffectiveSnapshot } = require('./configRegistry');
 const { enqueue, scheduleFlush } = require("./messageQueue");
 const {
     splitIntoHumanBubbles, calculateReadDelay, calculateTypingDelay, calculatePauseBetweenBubbles
@@ -32,7 +32,8 @@ function authHeaders(extra = {}) {
 // Caché en memoria de perfiles SOUL disponibles en el brain
 let cachedProfiles = null;
 let cachedProfilesAt = 0;
-const PROFILES_CACHE_TTL_MS = num('GATEWAY_PROFILES_CACHE_TTL_MS', 60 * 1000); // 1 minuto: refresco para ver perfiles nuevos sin reiniciar (tunable vía .env.tuning)
+// TTL de caché de perfiles y throttle de alertas: se leen del snapshot vigente
+// al iniciar cada trabajo, no al importar el módulo.
 
 // 📊 Métricas de llamadas a la IA para GET /status (F4-P3)
 /** @type {{aiCalls: number, retries: number, lastAiAt: string|null, lastOkAt: string|null, lastErrorAt: string|null, lastErrorMsg: string|null}} */
@@ -375,7 +376,6 @@ function hasOutboundAttempt(error) {
 
 // ⏱️ Alerta al admin como máximo cada 15 minutos (F4-P4: evita spam de mensajes
 // "cerebro apagado" si el brain está caído mucho tiempo y llegan muchos clientes).
-const BRAIN_ALERT_THROTTLE_MS = num('GATEWAY_BRAIN_ALERT_THROTTLE_MS', 15 * 60 * 1000);
 let lastBrainAlertAt = 0;
 
 /**
@@ -387,6 +387,7 @@ async function handleBrainFailure(error, textMessage, remoteJid, metadata, adapt
     const transitory = !err.status || err.status >= 500;
     const msg = errMsg(error);
     const now = Date.now();
+    const brainAlertThrottleMs = getEffectiveSnapshot().GATEWAY_BRAIN_ALERT_THROTTLE_MS ?? 15 * 60 * 1000;
 
     if (opts.fromQueue) {
         // El flush reintentará o descartará según attempts; solo loguear aquí.
@@ -402,7 +403,7 @@ async function handleBrainFailure(error, textMessage, remoteJid, metadata, adapt
         scheduleFlush();
     }
 
-    if (now - lastBrainAlertAt < BRAIN_ALERT_THROTTLE_MS) {
+    if (now - lastBrainAlertAt < brainAlertThrottleMs) {
         log.warn(`⏳ [COLA] Alerta al admin omitida (throttle 15 min). Mensaje ${queued ? 'ENCOLADO' : 'fallido'}.`);
         return;
     }
@@ -438,7 +439,8 @@ async function clearAIMemory(userJid) {
  * (el comando /perfil informará que no puede listarlos).
  */
 async function getAvailableProfiles() {
-    if (cachedProfiles && (Date.now() - cachedProfilesAt < PROFILES_CACHE_TTL_MS)) return cachedProfiles;
+    const profilesCacheTtlMs = getEffectiveSnapshot().GATEWAY_PROFILES_CACHE_TTL_MS ?? 60 * 1000;
+    if (cachedProfiles && (Date.now() - cachedProfilesAt < profilesCacheTtlMs)) return cachedProfiles;
     try {
         const profilesUrl = `${BRAIN_API_BASE}/profiles`;
         const response = await fetch(profilesUrl, {

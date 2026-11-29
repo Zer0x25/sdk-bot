@@ -1,11 +1,14 @@
 // @ts-check
 /**
  * ⏱️ Rate limiter con ventana deslizante por clave (Fase 2, S2).
- * createRateLimiter(max, windowMs) → fn(key) devuelve true si EXCEDE el límite.
- * La tabla se poda cuando crece (memoria contenida; los 0 hits expiran solos).
+ * createRateLimiter(max, windowMs) → fn(key[, maxOverride]) devuelve true si
+ * EXCEDE el límite. `max` puede ser una función para resolverlo en cada trabajo
+ * (config efectiva sin reinicio); `maxOverride` permite usar un snapshot ya
+ * tomado por el llamador. La tabla se poda cuando crece (memoria contenida).
  */
 function createRateLimiter(maxCalls, windowMs) {
     const hits = new Map(); // key -> [timestamps]
+    const limitOf = typeof maxCalls === 'function' ? maxCalls : () => maxCalls;
 
     function prune(now) {
         if (hits.size <= 10000) return;
@@ -16,11 +19,12 @@ function createRateLimiter(maxCalls, windowMs) {
         }
     }
 
-    const isLimited = function isLimited(key) {
+    const isLimited = function isLimited(key, maxOverride) {
         const now = Date.now();
         prune(now);
         const arr = (hits.get(key) || []).filter(t => now - t < windowMs);
-        if (arr.length >= maxCalls) {
+        const max = maxOverride ?? limitOf();
+        if (arr.length >= max) {
             hits.set(key, arr);
             return true;
         }
@@ -30,7 +34,7 @@ function createRateLimiter(maxCalls, windowMs) {
     };
 
     // 📊 Métricas para GET /status (F4-P3)
-    isLimited.stats = () => ({ keys_tracked: hits.size, max_per_window: maxCalls, window_ms: windowMs });
+    isLimited.stats = () => ({ keys_tracked: hits.size, max_per_window: limitOf(), window_ms: windowMs });
 
     return isLimited;
 }

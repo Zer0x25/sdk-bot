@@ -2,7 +2,7 @@
 const { state } = require('../config');
 const { getContactsDB } = require('./db');
 const { upsertContactMetadata, findExistingKey } = require('./contactsRepository');
-const { num } = require('../tuning');
+const { getEffectiveSnapshot } = require('./configRegistry');
 
 /**
  * 🧾 Metadata normalizada de un usuario (salida de extractUserMetadata)
@@ -24,7 +24,7 @@ const { num } = require('../tuning');
  * @property {string[]} candidateIds
  */
 
-const TTL_ENRICHMENT_MS = num('GATEWAY_TTL_ENRICHMENT_MS', 24 * 60 * 60 * 1000); // 24 Horas de TTL para refresco de foto/bio (tunable vía .env.tuning)
+// 24 Horas de TTL para refresco de foto/bio: se lee del snapshot de cada enriquecimiento.
 
 const COUNTRY_CODES = [
     // --- América del Sur ---
@@ -178,6 +178,7 @@ function extractUserMetadata(msg) {
 
 async function enrichContactExtraData(sock, jid, metadata, forceRefresh = false) {
     if (!sock || !jid || jid.endsWith('@g.us')) return;
+    const ttlEnrichmentMs = getEffectiveSnapshot().GATEWAY_TTL_ENRICHMENT_MS ?? 24 * 60 * 60 * 1000;
 
     try {
         const db = getContactsDB();
@@ -188,7 +189,7 @@ async function enrichContactExtraData(sock, jid, metadata, forceRefresh = false)
         if (record && !forceRefresh) {
             const lastEnriched = record.lastEnrichedAt ? new Date(record.lastEnrichedAt).getTime() : 0;
             const ageMs = Date.now() - lastEnriched;
-            if (ageMs < TTL_ENRICHMENT_MS && record.profilePicUrl && record.bio) {
+            if (ageMs < ttlEnrichmentMs && record.profilePicUrl && record.bio) {
                 return; // Omitir red, datos frescos en caché
             }
         }

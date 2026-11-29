@@ -1,0 +1,266 @@
+// @ts-check
+/**
+ * U4a — Registro de configuración del Gateway.
+ *
+ * Expone los tunables de forma validada, versionada y auditable.
+ * Precedencia: process.env > runtime > .env.tuning > defaults.
+ *
+ * Solo 48 claves de lista blanca (GATEWAY_* / STT_*). Nunca secretos (API keys).
+ * Los cambios en runtime aplican a trabajos nuevos: cada consumidor toma un
+ * snapshot inmutable con getEffectiveSnapshot() al iniciar su trabajo y lo
+ * conserva durante todo ese trabajo. Las claves con restartRequired: true
+ * se leen al arrancar el proceso y solo cambian tras reinicio.
+ */
+
+const { str: tuningStr } = require('../tuning');
+
+// Un intervalo de limpieza de 0 (o de pocos ms) reprograma setTimeout en un
+// bucle caliente que recorre todas las presencias y buffers sin descanso.
+// 1 s es el mínimo que evita la saturación y permite ajustes agresivos.
+const MIN_PRESENCE_CLEANUP_INTERVAL_MS = 1000;
+
+// ---------------------------------------------------------------------------
+// Lista blanca de claves soportadas con sus metadatos.
+// ---------------------------------------------------------------------------
+/** @type {Array<{key: string, type: 'number'|'boolean'|'string', default: any, restartRequired: boolean, min?: number, max?: number}>} */
+const SUPPORTED_KEYS = [
+    // Human simulation — pipeline
+    { key: 'GATEWAY_AFK_PROB', type: 'number', default: 0.05, restartRequired: false, min: 0, max: 1 },
+    { key: 'GATEWAY_AFK_MIN_MS', type: 'number', default: 180000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_AFK_MAX_MS', type: 'number', default: 240000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_BUSY_PROB', type: 'number', default: 0.12, restartRequired: false, min: 0, max: 1 },
+    { key: 'GATEWAY_BUSY_MIN_MS', type: 'number', default: 60000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_BUSY_MAX_MS', type: 'number', default: 120000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_NORMAL_SHORT_MIN_MS', type: 'number', default: 5000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_NORMAL_SHORT_MAX_MS', type: 'number', default: 7000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_NORMAL_SHORT_MAX_LEN', type: 'number', default: 20, restartRequired: false, min: 1 },
+    { key: 'GATEWAY_NORMAL_LONG_MIN_MS', type: 'number', default: 7500, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_NORMAL_LONG_MAX_MS', type: 'number', default: 12000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_BUBBLE_MAX_CHARS', type: 'number', default: 220, restartRequired: false, min: 1 },
+    { key: 'GATEWAY_PAUSE_BETWEEN_BUBBLES_MIN_MS', type: 'number', default: 1000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_PAUSE_BETWEEN_BUBBLES_MAX_MS', type: 'number', default: 2200, restartRequired: false, min: 0 },
+    // Read/typing delays
+    { key: 'GATEWAY_READ_DELAY_MIN_MS', type: 'number', default: 1000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_READ_DELAY_MAX_MS', type: 'number', default: 3000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_READ_DELAY_JITTER_MS', type: 'number', default: 600, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_TYPING_MS_PER_CHAR_MIN', type: 'number', default: 100, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_TYPING_MS_PER_CHAR_MAX', type: 'number', default: 135, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_TYPING_MIN_MS', type: 'number', default: 1500, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_TYPING_MAX_MS', type: 'number', default: 16000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_TYPING_JITTER_MS', type: 'number', default: 1000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_TYPING_TTL_MS', type: 'number', default: 5000, restartRequired: false, min: 0 },
+    // AI concurrency
+    { key: 'GATEWAY_AI_MAX_CONCURRENCY', type: 'number', default: 3, restartRequired: true, min: 1 },
+    // Preload
+    { key: 'GATEWAY_PRELOAD_ENABLED', type: 'boolean', default: false, restartRequired: true },
+    { key: 'GATEWAY_PRELOAD_TTL_MS', type: 'number', default: 180000, restartRequired: true, min: 0 },
+    { key: 'GATEWAY_PRELOAD_ONLY_DIRECT', type: 'boolean', default: true, restartRequired: true },
+    { key: 'GATEWAY_PRELOAD_SOURCE', type: 'string', default: 'baileys', restartRequired: true },
+    { key: 'GATEWAY_PRELOAD_MAX_MESSAGES', type: 'number', default: 25, restartRequired: true, min: 1 },
+    { key: 'GATEWAY_PRELOAD_MAX_TOKENS', type: 'number', default: 0, restartRequired: true, min: 0 },
+    { key: 'GATEWAY_PRELOAD_MAX_PER_CHAT', type: 'number', default: 200, restartRequired: true, min: 1 },
+    { key: 'GATEWAY_PRELOAD_CHAT_TTL_MS', type: 'number', default: 1800000, restartRequired: true, min: 0 },
+    { key: 'GATEWAY_PRELOAD_CLEANUP_MS', type: 'number', default: 600000, restartRequired: true, min: 0 },
+    // Presence / buffer
+    { key: 'GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS', type: 'number', default: 600000, restartRequired: false, min: MIN_PRESENCE_CLEANUP_INTERVAL_MS },
+    { key: 'GATEWAY_PRESENCE_MAX_AGE_MS', type: 'number', default: 900000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_BUFFER_MAX_AGE_MS', type: 'number', default: 900000, restartRequired: false, min: 0 },
+    // QR / pairing
+    { key: 'GATEWAY_QR_TTL_MS', type: 'number', default: 140000, restartRequired: true, min: 0 },
+    { key: 'GATEWAY_PAIRING_CODE_TTL_MS', type: 'number', default: 180000, restartRequired: true, min: 0 },
+    { key: 'GATEWAY_PAIRING_CODE_TIMEOUT_MS', type: 'number', default: 20000, restartRequired: true, min: 0 },
+    // Admin / misc
+    { key: 'GATEWAY_ADMIN_CMD_MAX_PER_MIN', type: 'number', default: 20, restartRequired: false, min: 1 },
+    { key: 'GATEWAY_SAVE_DELAY_MS', type: 'number', default: 2000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_TTL_ENRICHMENT_MS', type: 'number', default: 86400000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_PROFILES_CACHE_TTL_MS', type: 'number', default: 60000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_BRAIN_ALERT_THROTTLE_MS', type: 'number', default: 900000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_BROADCAST_CONFIRMATION_TTL_MS', type: 'number', default: 60000, restartRequired: false, min: 0 },
+    // STT
+    { key: 'STT_TIMEOUT_MS', type: 'number', default: 60000, restartRequired: true, min: 0 },
+    { key: 'STT_MAX_SECONDS', type: 'number', default: 120, restartRequired: true, min: 1 },
+    { key: 'STT_MAX_UPLOAD_BYTES', type: 'number', default: 5242880, restartRequired: true, min: 1 },
+];
+
+// ---------------------------------------------------------------------------
+// Estado interno: runtime overrides + version + auditoría.
+// ---------------------------------------------------------------------------
+/** @type {Map<string, {value: any, actorId: string, timestamp: string}>} */
+const _runtime = new Map();
+let _configVersion = 1;
+/** @type {Array<{actorId: string, action: string, key: string, oldValue: any, newValue: any, timestamp: string, requestId: string}>} */
+const _auditLog = [];
+
+// ---------------------------------------------------------------------------
+// Lectura de valores
+// ---------------------------------------------------------------------------
+
+function _readTuning(key) {
+    // Returns undefined when the key is absent from .env.tuning (sentinel),
+    // so _getEffective falls through to the default instead of ''→0.
+    const val = tuningStr(key, '');
+    return val === '' ? undefined : val;
+}
+
+function _parseValue(key, rawValue) {
+    const def = SUPPORTED_KEYS.find(k => k.key === key);
+    if (!def) return undefined;
+    if (def.type === 'number') {
+        const n = Number(rawValue);
+        return Number.isFinite(n) ? n : undefined;
+    }
+    if (def.type === 'boolean') {
+        if (rawValue === 'true' || rawValue === '1') return true;
+        if (rawValue === 'false' || rawValue === '0') return false;
+        return undefined;
+    }
+    return String(rawValue);
+}
+
+function _getEffective(key) {
+    const def = SUPPORTED_KEYS.find(k => k.key === key);
+    if (!def) return { value: undefined, source: 'default' };
+
+    // 1. process.env
+    if (process.env[key] !== undefined) {
+        const parsed = _parseValue(key, process.env[key]);
+        if (parsed !== undefined) return { value: parsed, source: 'env' };
+    }
+    // 2. runtime
+    const rt = _runtime.get(key);
+    if (rt) {
+        return { value: rt.value, source: 'runtime' };
+    }
+    // 3. .env.tuning
+    const tuning = _readTuning(key);
+    if (tuning !== undefined) {
+        const parsed = _parseValue(key, tuning);
+        if (parsed !== undefined) return { value: parsed, source: 'tuning' };
+    }
+    // 4. default
+    return { value: def.default, source: 'default' };
+}
+
+// ---------------------------------------------------------------------------
+// API pública
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /api/v1/config — devuelve todas las claves soportadas con valor efectivo y origen.
+ */
+function getConfig() {
+    const items = SUPPORTED_KEYS.map(def => {
+        const { value, source } = _getEffective(def.key);
+        return {
+            key: def.key,
+            value,
+            source,
+            restartRequired: def.restartRequired,
+        };
+    });
+    return {
+        items,
+        configVersion: _configVersion,
+    };
+}
+
+/**
+ * Snapshot inmutable de la config efectiva para un trabajo nuevo.
+ * Los consumidores deben llamar esto al iniciar cada trabajo, no al importar el módulo.
+ * @returns {Record<string, any>}
+ */
+function getEffectiveSnapshot() {
+    const snap = {};
+    for (const def of SUPPORTED_KEYS) {
+        snap[def.key] = _getEffective(def.key).value;
+    }
+    return Object.freeze(snap);
+}
+
+/**
+ * PATCH /api/v1/config — actualiza claves en runtime.
+ * La respuesta incluye `envOverrides`: claves parcheadas que process.env
+ * anula por precedencia, para que el cliente sepa que el cambio no surte efecto.
+ * @param {{expectedVersion: number, updates: Array<{key: string, value: any}>}} input
+ * @param {{actorId: string, requestId: string}} ctx
+ */
+function patchConfig(input, ctx) {
+    if (!input || typeof input !== 'object') throw new Error('INVALID_BODY');
+    if (!Number.isSafeInteger(input.expectedVersion)) throw new Error('INVALID_VERSION');
+    if (!Array.isArray(input.updates) || input.updates.length === 0) throw new Error('INVALID_UPDATES');
+
+    if (input.expectedVersion !== _configVersion) {
+        const err = /** @type {any} */ (new Error('VERSION_CONFLICT'));
+        err.code = 'VERSION_CONFLICT';
+        err.currentVersion = _configVersion;
+        throw err;
+    }
+
+    // Validate all updates first (atomic).
+    const validated = [];
+    for (const update of input.updates) {
+        if (!update || typeof update.key !== 'string') throw new Error('INVALID_KEY');
+        const def = SUPPORTED_KEYS.find(k => k.key === update.key);
+        if (!def) throw new Error('UNKNOWN_KEY');
+        const parsed = _parseValue(update.key, String(update.value));
+        if (parsed === undefined) throw new Error('INVALID_VALUE');
+        if (def.min !== undefined && typeof parsed === 'number' && parsed < def.min) throw new Error('VALUE_TOO_LOW');
+        if (def.max !== undefined && typeof parsed === 'number' && parsed > def.max) throw new Error('VALUE_TOO_HIGH');
+        validated.push({ key: update.key, value: parsed, def });
+    }
+
+    // Apply only changed values (idempotency: no version bump / audit for identical).
+    let changed = false;
+    for (const { key, value } of validated) {
+        const old = _runtime.get(key)?.value ?? _getEffective(key).value;
+        if (old === value) continue;
+        _runtime.set(key, { value, actorId: ctx.actorId, timestamp: new Date().toISOString() });
+        _auditLog.push({
+            actorId: ctx.actorId,
+            action: 'update',
+            key,
+            oldValue: old,
+            newValue: value,
+            timestamp: new Date().toISOString(),
+            requestId: ctx.requestId,
+        });
+        changed = true;
+    }
+
+    if (changed) _configVersion += 1;
+
+    // process.env gana sobre runtime: avisamos de las claves cuyo cambio quedó
+    // anulado para que la UI pueda mostrar la señal en vez de un falso éxito.
+    const envOverrides = validated
+        .filter(({ key }) => process.env[key] !== undefined)
+        .map(({ key }) => ({ key, value: _parseValue(key, process.env[key]), source: 'env' }));
+
+    return { ...getConfig(), envOverrides };
+}
+
+/**
+ * GET /api/v1/config/audit — devuelve el log de auditoría.
+ */
+function getAuditLog() {
+    return { items: [..._auditLog] };
+}
+
+/**
+ * Reset runtime overrides (para tests).
+ */
+function _reset() {
+    _runtime.clear();
+    _configVersion = 1;
+    _auditLog.length = 0;
+}
+
+module.exports = {
+    SUPPORTED_KEYS,
+    MIN_PRESENCE_CLEANUP_INTERVAL_MS,
+    getConfig,
+    getEffectiveSnapshot,
+    patchConfig,
+    getAuditLog,
+    _reset,
+    _getEffective,
+};

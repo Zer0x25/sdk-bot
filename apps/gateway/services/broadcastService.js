@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const { state, registerSentMessage } = require('../config');
 const { getContactsDB } = require('./db');
 const { cat, safeErrorLabel } = require('./logger');
-const { num } = require('../tuning');
+const { getEffectiveSnapshot } = require('./configRegistry');
 const { GATEWAY_STATE_DIR } = require('../lib/repoPaths');
 const { createJsonBroadcastRepository } = require('./repositories/jsonBroadcastRepository');
 
@@ -31,7 +31,7 @@ const repository = createJsonBroadcastRepository(
     process.env.SDK_BROADCAST_DB_PATH || path.join(GATEWAY_STATE_DIR, 'broadcast_db.json')
 );
 const DAILY_LIMIT = Number(process.env.SDK_BROADCAST_DAILY_LIMIT || 2);
-const CONFIRMATION_TTL_MS = num('GATEWAY_BROADCAST_CONFIRMATION_TTL_MS', 60000); // 1 minuto para confirmar con "si" (tunable vía .env.tuning)
+// 1 minuto para confirmar con "si": se lee del snapshot al crear cada confirmación.
 
 /**
  * @typedef {Object} BroadcastEntry
@@ -466,7 +466,8 @@ async function notifyAdmin(text) {
 let pendingConfirmation = null;
 
 function requestConfirmation(text, scheduledAt) {
-    pendingConfirmation = { text, scheduledAt, expiresAt: Date.now() + CONFIRMATION_TTL_MS };
+    const confirmationTtlMs = getEffectiveSnapshot().GATEWAY_BROADCAST_CONFIRMATION_TTL_MS ?? 60000;
+    pendingConfirmation = { text, scheduledAt, expiresAt: Date.now() + confirmationTtlMs };
 }
 
 function hasPendingConfirmation() {
