@@ -46,6 +46,10 @@ apps/brain/logs/
 Thumbs.db
 .DS_Store
 
+# Playwright / test artifacts
+apps/panel/test-results/
+apps/panel/web/playwright-report/
+
 # IDE / Editor
 .vscode/
 .idea/

@@ -15,6 +15,8 @@ export default defineConfig({
     setupFiles: ['./src/vitestSetup.ts'],
     globals: true,
     restoreMocks: true,
-    clearMocks: true
+    clearMocks: true,
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    exclude: ['tests/e2e/**', 'node_modules/**', 'dist/**']
   }
 });

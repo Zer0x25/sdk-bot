@@ -17,6 +17,7 @@ import {
   Settings2,
   UsersRound
 } from 'lucide-react';
+import { ThemeToggle } from '../shared/ThemeToggle';
 
 const AssistantDraftGuardContext = createContext<Dispatch<SetStateAction<boolean>>>(() => {});
 
@@ -76,6 +77,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Settings2 aria-hidden="true" size={21} strokeWidth={1.9} />
             <span className="rail-link-label">Sistema</span>
           </NavLink>
+          <ThemeToggle />
         </nav>
         <div className="rail-footer">
           <NavLink
