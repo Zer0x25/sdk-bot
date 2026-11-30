@@ -343,12 +343,7 @@ cd apps/gateway
 npm run reset          # interactivo: pide confirmación y luego genera QR
 npm run reset -- --yes # no interactivo: borra la sesión y sale (el gateway ya corriendo regenera el QR)
 ```
-`npm run clean -- --yes` hace un reset de fábrica: borra todo el estado runtime,
-incluido el archivo de conversaciones, y conserva `brain/profiles/`. Antes hay
-que detener supervisores y evitar arranques concurrentes. El CLI rechaza servicios
-supervisados detectados o una parada no verificable; `--yes` no omite esa guarda.
-Tras un reset correcto sale sin relanzar procesos. En Windows/Termux detén las
-instancias antes de usarlo. Alcance y límites: [reset seguro](docs/RESET-SEGURO-F2B1.md).
+`npm run clean` está temporalmente deshabilitado por seguridad; el rechazo no borra datos. El reset de sesión sigue disponible y borra credenciales de WhatsApp.
 
 ---
 
@@ -385,3 +380,6 @@ Envía estos comandos desde tu chat de WhatsApp ("Mensaje a ti mismo") o directa
 ## 📄 Licencia
 
 Proyecto privado. Todos los derechos reservados.
+
+
+**Reset de fábrica suspendido:** temporalmente deshabilitado por seguridad en CLI, panel y self-chat; el rechazo no borra datos. El reset de sesión sigue disponible y borra credenciales de WhatsApp. Al solicitar reinicio, solo se delega a una unidad systemd cuya pertenencia y ámbito se comprobaron, sin pedir contraseña. Si no se puede demostrar o falla la solicitud, el gateway sale y su disponibilidad depende de la política del supervisor o de un arranque manual. Brain solo recibe una solicitud si su unidad se demuestra en el ámbito identificado; la solicitud no confirma el reinicio. Entornos Docker, Termux y cgroups no reconocidos pueden no tener reinicio delegado.

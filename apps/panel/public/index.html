@@ -84,7 +84,7 @@
       </div>
       <div id="resetmsg">Resetear: borra la sesión guardada y reinicia el gateway. Después tendrás que volver a vincular con QR o con número.</div>
       <div class="row" style="margin-top:12px">
-        <button class="btn danger" id="cleanbtn">🧨 Reset limpio (fábrica)</button>
+        <button class="btn danger" id="cleanbtn" disabled>🔒 Reset de fábrica deshabilitado</button><p>Deshabilitado temporalmente por seguridad. No se ha borrado ningún dato.</p>
       </div>
       <div id="cleanmsg">Reset limpio (F7): borra TODO el estado de runtime — sesión, agenda de contactos, configuración, broadcasts y cola, memoria del brain y logs — y reinicia. La app queda como recién instalada. Los perfiles SOUL se conservan. Doble confirmación con timer de lectura y escritura de la palabra.</div>
     </div>
@@ -95,7 +95,7 @@
 <div id="cleanmodal" hidden>
   <div class="modal-back">
     <div class="modal-card">
-      <h3>🧨 RESET LIMPIO (FÁBRICA)</h3>
+      <h3>🔒 RESET DE FÁBRICA DESHABILITADO TEMPORALMENTE POR SEGURIDAD</h3>
       <p class="hint">Se borrará <b>TODO</b> el estado de runtime:</p>
       <ul class="modal-list">
         <li>• Sesión de WhatsApp actual (habrá que vincular de nuevo)</li>

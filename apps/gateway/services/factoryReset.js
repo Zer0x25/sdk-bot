@@ -26,6 +26,8 @@ const { CONTACTS_FILE_PATH, SETTINGS_FILE_PATH } = require('../config');
 const { cat, safeErrorLabel } = require('./logger');
 const { statePaths: conversationPaths, attachmentDirectory } = require('./conversations/paths');
 const { GATEWAY_STATE_DIR, BRAIN_STATE_DIR } = require('../lib/repoPaths');
+const { gatewayUnit, brainUnit, systemdUnitAction, systemctlArgv } = require('../lib/systemdScope');
+const FACTORY_RESET_DISABLED = true;
 
 const logError = cat('ERROR');
 
@@ -100,6 +102,7 @@ function getStatePaths() {
  * @returns {{deleted: string[], missing: string[], errors: string[]}}
  */
 function performFactoryReset() {
+    if (FACTORY_RESET_DISABLED) throw Object.assign(new Error('Reset de fábrica deshabilitado por seguridad.'), { code: 'RESET_FACTORY_DISABLED' });
     const deleted = [];
     const missing = [];
     const errors = [];
@@ -135,35 +138,33 @@ function performFactoryReset() {
  * para que la respuesta HTTP/WhatsApp llegue antes de morir.
  * (SDK_RESET_NO_EXIT=1: solo tests — el proceso del runner no muere)
  */
-function restartGatewayProcess() {
+function restartGatewayProcess(deps = {}) {
+    const resolveAction = deps.resolveAction || systemdUnitAction;
+    const run = deps.exec || execFile;
+    const exit = deps.exit || process.exit;
     setTimeout(() => {
         if (process.env.SDK_RESET_NO_EXIT === '1') return;
-        if (process.env.SYSTEMD_EXEC_PID) {
-            execFile('systemctl', ['restart', process.env.SDK_GATEWAY_SERVICE || 'sdk-bot-gateway'], (e) => {
-                if (e) {
-                    logError.error(`🧹 systemctl restart del gateway falló (${safeErrorLabel(e)}); saliendo igualmente.`);
-                    process.exit(0);
-                }
-            });
-        } else {
-            process.exit(0);
-        }
+        const action = resolveAction(gatewayUnit(), { lockPath: lockFiles().gateway });
+        if (!action) return exit(0);
+        run('systemctl', systemctlArgv(action, 'restart'), (error) => {
+            if (error) {
+                logError.error(`systemctl restart del gateway falló (${safeErrorLabel(error)}); saliendo.`);
+                exit(0);
+            }
+        });
     }, 500);
 }
 
-/**
- * Reinicia el service del brain si estamos bajo systemd (misma máquina):
- * con el memory.db borrado y el proceso vivo, la memoria en RAM solo se
- * suelta con un reinicio; `systemctl restart` además recrea el .db vacío.
- * En manual no se puede: el llamador avisa que hay que reiniciarlo a mano.
- * @returns {boolean} true si se disparó el restart (bajo systemd)
- */
-function restartBrainIfSystemd() {
-    if (!process.env.SYSTEMD_EXEC_PID) return false;
-    execFile('systemctl', ['restart', process.env.SDK_BRAIN_SERVICE || 'sdk-bot-brain'], (e) => {
-        if (e) logError.error(`🧹 systemctl restart del brain falló (${safeErrorLabel(e)}).`);
+// Conserva el contrato booleano del código base: true indica solicitud, no confirmación.
+function restartBrainIfSystemd(deps = {}) {
+    const resolveAction = deps.resolveAction || systemdUnitAction;
+    const run = deps.exec || execFile;
+    const action = resolveAction(brainUnit(), { lockPath: lockFiles().brain });
+    if (!action) return false;
+    run('systemctl', systemctlArgv(action, 'restart'), error => {
+        if (error) logError.error(`systemctl restart del brain falló (${safeErrorLabel(error)}).`);
     });
     return true;
 }
 
-module.exports = { setBeforeReset, prepareFactoryReset, getStatePaths, performFactoryReset, setWiping, isWiping, lockFiles, restartGatewayProcess, restartBrainIfSystemd };
+module.exports = { FACTORY_RESET_DISABLED, setBeforeReset, prepareFactoryReset, getStatePaths, performFactoryReset, setWiping, isWiping, lockFiles, restartGatewayProcess, restartBrainIfSystemd };

@@ -281,7 +281,7 @@ function cleanCloseModal() {
   cleanword.disabled = true;
   cleanok.disabled = true;
   cleanerr.textContent = '';
-  cleanbtn.disabled = false;
+  cleanbtn.disabled = true;
 }
 
 function cleanStartRead() {

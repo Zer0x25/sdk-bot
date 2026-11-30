@@ -1,10 +1,10 @@
+const { assertInventory } = require('./helpers/resetSandbox');
 const { test, before, after } = require('node:test');
 const { TextDecoder } = require('util');
 const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { BRAIN_STATE_DIR } = require('../lib/repoPaths');
 
 // Auth dir temporal para el reset: DEBE setearse ANTES del require (SDK_AUTH_DIR
 // se resuelve en runtime, pero la disciplina evita apuntar al auth real).
@@ -28,6 +28,10 @@ const { withTempDbPaths } = require('./helpers/tmpPaths');
 
 const t = withTempDbPaths();
 
+const factory = require('../services/factoryReset');
+assertInventory([...factory.getStatePaths(), { path: process.env.BRAIN_MEMORY_DB + '-wal' }, { path: process.env.BRAIN_MEMORY_DB + '-shm' }]);
+let restartRequests = 0;
+factory.restartGatewayProcess = () => { restartRequests++; };
 const { startInternalBus, setSock, clearSock, handleConnectionUpdate, resetInProgressForTests, setQrTtlForTests, resetQrForTests, setPairingCodeRequester, setPairingCodeTimeoutForTests, setQrRefresh } = require('../services/internalBus');
 
 // Socket fake con las piezas que usa el panel (setSock/requestPairingCode)
@@ -437,55 +441,21 @@ test('POST /reset exige confirm:true y borra auth_info_baileys', async () => {
     resetInProgressForTests();
 });
 
-test('POST /reset con clean:true borra TODO el estado (factory reset F7)', async () => {
+test('POST /reset de fábrica devuelve 503 sin borrar el inventario temporal', async () => {
     resetInProgressForTests();
-    // Poblar todos los archivos de estado (apuntan a tmp por las env vars)
-    const paths = [
-        path.join(tmpAuthDir, 'creds.json'),
-        process.env.SDK_CONTACTS_DB_PATH,
-        process.env.SDK_SETTINGS_DB_PATH,
-        process.env.SDK_BROADCAST_DB_PATH,
-        process.env.SDK_MESSAGE_QUEUE_PATH,
-        process.env.BRAIN_MEMORY_DB,
-        path.join(process.env.SDK_ADMIN_WEB_LOG_GATEWAY, 'gateway.log'),
-        path.join(process.env.SDK_ADMIN_WEB_LOG_BRAIN, 'brain.log'),
-        process.env.SDK_GATEWAY_LOCK_PATH,
-        process.env.SDK_BRAIN_LOCK_PATH
-    ];
-    for (const p of paths) {
-        fs.mkdirSync(path.dirname(p), { recursive: true });
-        fs.writeFileSync(p, 'x');
+    const before = restartRequests;
+    const { getStatePaths } = require('../services/factoryReset');
+    for (const entry of getStatePaths()) {
+        assert.ok(entry.path.startsWith(os.tmpdir() + path.sep));
+        fs.mkdirSync(path.dirname(entry.path), { recursive: true });
+        if (entry.kind === 'dir') fs.mkdirSync(entry.path, { recursive: true });
+        else fs.writeFileSync(entry.path, 'fixture');
     }
-
-    // Sin confirmación → 400
-    const noConfirm = await fetch(`http://127.0.0.1:${port}/reset`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirm: false, clean: true })
+    const response = await fetch(`http://127.0.0.1:${port}/reset`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true, clean: true })
     });
-    assert.strictEqual(noConfirm.status, 400);
-
-    // Con confirmación + clean:true → wipe total (SDK_RESET_NO_EXIT evita el exit)
-    const ok = await fetch(`http://127.0.0.1:${port}/reset`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirm: true, clean: true })
-    });
-    assert.strictEqual(ok.status, 200);
-    const d = await ok.json();
-    assert.strictEqual(d.success, true);
-    assert.match(d.message, /Reset limpio/);
-    for (const p of paths) assert.ok(!fs.existsSync(p), `borrado: ${p}`);
-
-    // Los perfiles SOUL jamás se tocan
-    assert.ok(fs.existsSync(path.join(BRAIN_STATE_DIR, 'profiles', 'default.md')), 'perfil SOUL intacto');
-
-    // Reset en curso → el segundo intento queda bloqueado
-    const again = await (await fetch(`http://127.0.0.1:${port}/reset`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirm: true, clean: true })
-    })).json();
-    assert.strictEqual(again.success, false);
-    resetInProgressForTests();
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).code, 'RESET_FACTORY_DISABLED');
+    assert.equal(restartRequests, before);
+    for (const entry of getStatePaths()) assert.ok(fs.existsSync(entry.path), entry.path);
 });

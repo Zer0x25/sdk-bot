@@ -15,7 +15,7 @@
  * Al confirmar: performFactoryReset + reinicio del gateway (y del brain si
  * es service de systemd).
  */
-const { prepareFactoryReset, performFactoryReset, setWiping, isWiping, restartGatewayProcess, restartBrainIfSystemd } = require('./factoryReset');
+const { FACTORY_RESET_DISABLED, prepareFactoryReset, performFactoryReset, setWiping, isWiping, restartGatewayProcess, restartBrainIfSystemd } = require('./factoryReset');
 const { cat } = require('./logger');
 
 const log = cat('CORE');
@@ -64,6 +64,7 @@ function hasPendingCleanReset() {
  * @returns {string}
  */
 function requestCleanReset(sock, remoteJid) {
+    if (FACTORY_RESET_DISABLED) return '🔒 Reset de fábrica temporalmente deshabilitado por seguridad. No se ha borrado ningún dato.';
     if (executed || isWiping()) {
         return '🧨 *Reset limpio ya en curso* — el gateway se está reiniciando. Espera a que la página/chat vuelva en ~15s.';
     }
@@ -96,6 +97,7 @@ function requestCleanReset(sock, remoteJid) {
  * @returns {Promise<boolean>}
  */
 async function tryCleanConfirm(text, activeSock, remoteJid) {
+    if (FACTORY_RESET_DISABLED) return false;
     if (executed) return true; // ya confirmado: consumir todo hasta morir
     if (!hasPendingCleanReset() || !pending) return false;
     const norm = String(text).trim().toLowerCase();

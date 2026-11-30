@@ -244,6 +244,9 @@ export function SystemPage() {
       }
     },
     onError: value => {
+      if (value instanceof SystemApiError && value.code === 'RESET_FACTORY_DISABLED') {
+        setFactoryStep('closed'); setFactoryWord(''); setFeedback(value.message); setFeedbackError(true); return;
+      }
       setFactoryStep('uncertain');
       setFactoryWord('');
       setFeedback(value instanceof Error
@@ -593,9 +596,9 @@ export function SystemPage() {
               </article>
               <article className="system-maintenance-card is-destructive">
                 <h3>Reset limpio de fábrica</h3>
-                <p>Borra el estado operativo, incluido el historial SQLite, las colas y la memoria. Los perfiles Markdown se conservan.</p>
-                <button className="system-danger-button" type="button" onClick={openFactoryReset} disabled={factoryMutation.isPending || factoryStep !== 'closed'}>
-                  <Trash2 aria-hidden="true" size={14} /> Abrir doble confirmación
+                <p>Deshabilitado temporalmente por seguridad. No se ha borrado ningún dato.</p>
+                <button className="system-danger-button" type="button" onClick={openFactoryReset} disabled={true}>
+                  <Trash2 aria-hidden="true" size={14} /> Reset de fábrica deshabilitado
                 </button>
               </article>
             </div>

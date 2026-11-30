@@ -1,9 +1,9 @@
+const { assertInventory } = require('./helpers/resetSandbox');
 const { test, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { BRAIN_STATE_DIR } = require('../lib/repoPaths');
 
 // Env vars de TODAS las rutas de estado apuntando a temporales: el wipe
 // debe tocar exactamente esos archivos y NINGÚN otro (perfiles, otros).
@@ -29,33 +29,9 @@ const {
     setWiping,
     isWiping
 } = require('../services/factoryReset');
+assertInventory([...getStatePaths(), { path: process.env.BRAIN_MEMORY_DB + '-wal' }, { path: process.env.BRAIN_MEMORY_DB + '-shm' }]);
 
-// Directorios de LOGS que el fix recrea vacíos (label incluye "Logs"):
-// gateway logs/ y brain logs/. Los demás dirs (auth_info_baileys) sí se borran.
-const LOG_DIRS = new Set(getStatePaths().filter(e => /Logs/.test(e.label)).map(e => e.path));
-
-after(() => {
-    fs.rmSync(tmp, { recursive: true, force: true });
-    for (const k of [
-        'SDK_CONVERSATIONS_DB_PATH', 'SDK_ATTACHMENT_DIR', 'SDK_AUTH_DIR', 'SDK_CONTACTS_DB_PATH', 'SDK_SETTINGS_DB_PATH',
-        'SDK_BROADCAST_DB_PATH', 'SDK_MESSAGE_QUEUE_PATH', 'BRAIN_MEMORY_DB',
-        'SDK_ADMIN_WEB_LOG_GATEWAY', 'SDK_ADMIN_WEB_LOG_BRAIN',
-        'SDK_GATEWAY_LOCK_PATH', 'SDK_BRAIN_LOCK_PATH'
-    ]) delete process.env[k];
-});
-
-// Crea todos los archivos del inventario (dirs incluidos) + un "extranjero".
-function populate() {
-    const created = [];
-    for (const entry of getStatePaths()) {
-        fs.mkdirSync(path.dirname(entry.path), { recursive: true });
-        fs.writeFileSync(entry.path, 'x');
-        created.push(entry.path);
-    }
-    const stranger = path.join(tmp, 'no-tocar.txt');
-    fs.writeFileSync(stranger, 'x');
-    return { created, stranger };
-}
+after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 test('getStatePaths resuelve todas las rutas con las env vars (temporales)', () => {
     const paths = getStatePaths();
@@ -70,37 +46,15 @@ test('getStatePaths resuelve todas las rutas con las env vars (temporales)', () 
     assert.strictEqual(locks.brain, path.join(tmp, '.brain.lock'));
 });
 
-test('performFactoryReset borra TODO el estado y reporta lo que no existía', () => {
-    const { created } = populate();
-    const report = performFactoryReset();
-
-    assert.strictEqual(report.errors.length, 0, JSON.stringify(report.errors));
-    assert.ok(report.deleted.length >= 10, `todos borrados (${report.deleted.length})`);
-    assert.strictEqual(report.missing.length, 0, 'nada faltante: todo existía');
-
-    // Los dirs de logs se recrean vacíos por el fix (F7 fix); no deben contar
-    // como "borrados ausentes". Las otras 13 rutas sí desaparecen.
-    for (const p of created) {
-        if (LOG_DIRS.has(p)) {
-            assert.ok(fs.existsSync(p), `dir de logs recreado: ${p}`);
-        } else {
-            assert.ok(!fs.existsSync(p), `borrado: ${p}`);
-        }
+test('el reset de fábrica se rechaza antes de borrar cualquier entrada', () => {
+    for (const entry of getStatePaths()) {
+        fs.mkdirSync(path.dirname(entry.path), { recursive: true });
+        if (entry.kind === 'dir') fs.mkdirSync(entry.path, { recursive: true });
+        else fs.writeFileSync(entry.path, 'fixture');
     }
-});
-
-test('performFactoryReset recrea los dirs de logs y reporta como missing el resto', () => {
-    // Tras el wipe anterior, los 2 dirs de logs se recrean vacíos (F7 fix);
-    // el resto del estado no existe → missing (13 entradas fuera de los 2 dirs de logs).
-    const report = performFactoryReset();
-    assert.strictEqual(report.deleted.length, 2, `solo los dirs de logs recreados (${report.deleted.length})`);
-    assert.equal(report.missing.length, 13, `missing del resto (${report.missing.length})`);
-    assert.strictEqual(report.errors.length, 0);
-
-    const stranger = path.join(tmp, 'no-tocar.txt');
-    fs.writeFileSync(stranger, 'x');
-    assert.ok(fs.existsSync(stranger), 'archivo ajeno intacto');
-    assert.ok(fs.existsSync(path.join(BRAIN_STATE_DIR, 'profiles', 'default.md')), 'perfil SOUL intacto');
+    const before = getStatePaths().map(entry => [entry.path, fs.existsSync(entry.path)]);
+    assert.throws(() => performFactoryReset(), { code: 'RESET_FACTORY_DISABLED' });
+    for (const [entry, existed] of before) assert.equal(fs.existsSync(entry), existed);
 });
 
 test('flag wiping: setWiping/isWiping controlados (los flushes lo consultan)', () => {

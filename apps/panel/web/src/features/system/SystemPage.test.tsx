@@ -189,34 +189,14 @@ describe('system operations', () => {
     ]);
   });
 
-  it('requires the reading timer and exact factory word before one destructive request', async () => {
+  it('muestra el reset de fábrica bloqueado sin borrar ni enviar solicitudes', async () => {
     const { calls } = installSystemApi({ canManage: true });
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderSystem();
-    await screen.findByRole('button', { name: 'Abrir doble confirmación' });
-
-    vi.useFakeTimers();
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir doble confirmación' }));
-    expect(screen.getByText(/Podrás escribir la palabra en 10 s/)).toBeInTheDocument();
-    for (let second = 0; second < 10; second += 1) {
-      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-    }
-    const input = screen.getByRole('textbox', { name: /BORRAR-TODO/ });
-    expect(input).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Ejecutar reset limpio' })).toBeDisabled();
-    fireEvent.change(input, { target: { value: 'NO' } });
-    expect(screen.getByRole('button', { name: 'Ejecutar reset limpio' })).toBeDisabled();
-
-    fireEvent.change(input, { target: { value: 'BORRAR-TODO' } });
-    vi.useRealTimers();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Ejecutar reset limpio' }));
-      for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
-    });
-    expect(await screen.findByText('Reset limpio completado. El gateway se está reiniciando.')).toBeInTheDocument();
-    expect(calls.filter(call => call.path === '/api/reset')).toEqual([
-      { path: '/api/reset', method: 'POST', body: { confirm: true, clean: true } }
-    ]);
+    const button = await screen.findByRole('button', { name: 'Reset de fábrica deshabilitado' });
+    expect(button).toBeDisabled();
+    expect(screen.getByText(/Deshabilitado temporalmente por seguridad\. No se ha borrado ningún dato/)).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(calls.some(call => call.path === '/api/reset')).toBe(false);
   });
 
   it('confirms a gateway restart without sending a reset request', async () => {
