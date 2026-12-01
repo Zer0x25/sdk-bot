@@ -1,3 +1,4 @@
+import { usePanelSession } from '../../app/usePanelSession';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
@@ -13,7 +14,6 @@ import {
   getOutboundReconciliations,
   reconcileOutboundIntent,
   getOperation,
-  getSession,
   markConversationRead,
   PanelApiError,
   releaseConversation,
@@ -62,11 +62,7 @@ export function InboxPage() {
   const [reconciliationOpen, setReconciliationOpen] = useState(false);
   const [selectedPendingIds, setSelectedPendingIds] = useState<string[]>([]);
 
-  const sessionQuery = useQuery({
-    queryKey: ['inbox', 'session'],
-    queryFn: ({ signal }) => getSession(signal),
-    staleTime: 30_000
-  });
+  const sessionQuery = usePanelSession();
 
   const pendingTakeoverQuery = useQuery({
     queryKey: ['inbox', 'operation', pendingTakeoverId],

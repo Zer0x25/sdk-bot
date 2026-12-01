@@ -5,10 +5,14 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const { randomUUID } = require('node:crypto');
+const { assertValid } = require('@sdk-bot/contracts');
+const { signContext } = require('../lib/panelContext');
 const { createResetJournal } = require('../services/resetJournal');
 
 const gateway = path.resolve(__dirname, '..');
 const entry = path.join(gateway, 'index.js');
+const secret = 'j3-synthetic-panel-boundary-secret';
 
 const probe = `
 const path = require('node:path');
@@ -20,9 +24,16 @@ const state = process.env.FIXTURE_GATEWAY_STATE_DIR;
 const loaded = () => Object.keys(require.cache).filter(file => file.startsWith(root + '/'))
     .map(file => path.relative(root, file)).sort();
 const originalListen = http.Server.prototype.listen;
+let listeners = 0;
+const ports = [];
 http.Server.prototype.listen = function (...args) {
-    this.once('listening', () => process.send({ outcome: 'recovery', port: this.address().port,
-        loaded: loaded(), sqlite: process.moduleLoadList.some(name => name.includes('sqlite')) }));
+    const listener = listeners++;
+    this.once('listening', () => {
+        ports[listener] = this.address().port;
+        if (!ports[0] || !ports[1]) return;
+        process.send({ outcome: 'recovery', port: ports[0], bus: ports[1],
+            loaded: loaded(), sqlite: process.moduleLoadList.some(name => name.includes('sqlite')) });
+    });
     return originalListen.apply(this, args);
 };
 const unlink = fs.unlinkSync;
@@ -50,9 +61,9 @@ Module._load = function (request, parent) {
         return { createResolvedResetJournal: opts => value.createResolvedResetJournal({ ...opts, dockerStateDir: state }) };
     if (filename === path.join(root, 'runtime.js')) {
         return { ...value, start() {
-            process.send({ outcome: 'runtime', loaded: loaded(), pid: fs.readFileSync(process.env.SDK_GATEWAY_LOCK_PATH, 'utf8') });
             process.on('message', () => process.exit(0));
             process.on('SIGTERM', () => process.exit(0));
+            process.send({ outcome: 'runtime', loaded: loaded(), pid: fs.readFileSync(process.env.SDK_GATEWAY_LOCK_PATH, 'utf8') });
         } };
     }
     return value;
@@ -78,7 +89,8 @@ function fixture(t) {
         SDK_GATEWAY_LOCK_PATH: lock, SDK_RESET_JOURNAL_PATH: journalPath,
         SDK_TEST_LOG_PATH: path.join(root, 'runtime.log'), SDK_AUTH_DIR: path.join(root, 'auth'),
         SDK_CONVERSATIONS_DB_PATH: path.join(root, 'archive.db'), SDK_ATTACHMENT_DIR: path.join(root, 'attachments'),
-        STATUS_HOST: '127.0.0.1', STATUS_PORT: '0' };
+        STATUS_HOST: '127.0.0.1', STATUS_PORT: '0', INTERNAL_BUS_HOST: '127.0.0.1', INTERNAL_BUS_PORT: '0',
+        SDK_PANEL_GATEWAY_SECRET: secret };
     const writes = {};
     for (const [name, body] of Object.entries(canaries)) {
         const file = env[name] = path.join(root, name);
@@ -150,7 +162,7 @@ function assertRecovery(result) {
     assert.equal(result.outcome, 'recovery');
     assert.equal(result.sqlite, false);
     assert.deepEqual(result.loaded, [
-        'index.js', 'lib/gatewayInstance.js', 'lib/repoPaths.js', 'services/resetJournal.js',
+        'index.js', 'lib/gatewayInstance.js', 'lib/httpBoundary.js', 'lib/panelContext.js', 'lib/repoPaths.js', 'services/resetJournal.js',
         'services/resetJournalDirectory.js', 'services/resetJournalPaths.js', 'services/resetLifecycle.js',
         'services/resetProcessGuard.js', 'services/resetRecoveryServer.js', 'services/resolvedResetJournal.js'
     ]);
@@ -209,7 +221,7 @@ test('a complete restart_pending finalizes once and the next process starts norm
     }
 });
 
-test('failed finalization stays in recovery and serves only the recovery health boundary', { timeout: 10000 }, async t => {
+test('failed finalization stays in recovery and exposes liveness separately from readiness', { timeout: 10000 }, async t => {
     const f = fixture(t);
     setPhase(f.state, 'restart_pending');
     const journal = fs.readFileSync(f.journalPath, 'utf8');
@@ -302,4 +314,79 @@ test('explicit restart hands the guard to a verified replacement bootstrap', { t
     assert.equal(fs.readFileSync(f.lock, 'utf8'), String(next.child.pid));
     await next.stop();
     f.assertCanaries();
+});
+
+
+test('recovery bus verifies signatures and capabilities and admits only diagnostic reads', { timeout: 10000 }, async t => {
+    const f = fixture(t);
+    setPhase(f.state, 'purging');
+    const run = f.boot();
+    const result = await run.result();
+    assertRecovery(result);
+    const base = 'http://127.0.0.1:' + result.bus;
+    const reader = { id: randomUUID(), displayName: 'Operador de prueba', capabilities: ['conversations:read'] };
+    const admin = { ...reader, capabilities: ['conversations:read', 'admin:write'] };
+    const empty = { ...reader, capabilities: [] };
+    const diagnostic = { status: 'recovery', ready: false, code: 'RESET_RECOVERY_REQUIRED',
+        phase: 'purging', resetId: 'j2-fixture', purged: null };
+    const headersFor = (target, actor, method = 'GET', body = '') =>
+        signContext({ secret, actor, requestId: randomUUID(), target, method, body: Buffer.from(body) });
+    const get = (target, headers) => fetch(base + target, { headers, signal: AbortSignal.timeout(1500) });
+
+    for (const target of ['/status', '/v1/session']) {
+        const denied = await get(target);
+        assert.equal(denied.status, 401);
+        assert.equal(assertValid('ErrorResponse', await denied.json()).error.code, 'UNAUTHENTICATED');
+    }
+    const mismatched = await get('/v1/session', headersFor('/status', admin));
+    assert.equal(mismatched.status, 401);
+    const badHeaders = headersFor('/v1/session', reader);
+    badHeaders['x-sdkbot-signature'] = 'A'.repeat(43);
+    assert.equal((await get('/v1/session', badHeaders)).status, 401);
+    assert.equal((await get('/v1/session', headersFor('/v1/session', empty))).status, 403);
+    assert.equal((await get('/status', headersFor('/status', reader))).status, 403);
+
+    const status = await get('/status', headersFor('/status', admin));
+    assert.equal(status.status, 200);
+    assert.deepEqual(assertValid('ResetRecoveryStatus', await status.json()), diagnostic);
+    const headers = headersFor('/v1/session', reader);
+    const session = await get('/v1/session', headers);
+    assert.equal(session.status, 200);
+    const value = assertValid('SessionResponse', await session.json());
+    assert.deepEqual(value.actor, reader);
+    assert.deepEqual(value.policy, { globalMode: 'ignored_all', globalPaused: true, policyVersion: '1' });
+    assert.equal(value.snapshot.seq, '0');
+    assert.deepEqual(value.recovery, diagnostic);
+    assert.equal((await get('/v1/session', headers)).status, 401);
+    const refreshed = await get('/v1/session', headersFor('/v1/session', admin));
+    assert.deepEqual((await refreshed.json()).snapshot, value.snapshot);
+
+    for (const [method, target] of [
+        ['GET', '/v1/events'], ['GET', '/logs'], ['GET', '/qr'], ['GET', '/contacts'],
+        ['POST', '/command'], ['POST', '/pairing'], ['POST', '/reset'], ['POST', '/restart'],
+        ['POST', '/brain/start'], ['DELETE', '/logs'], ['PATCH', '/v1/config'],
+        ['POST', '/v1/conversations/test/messages'], ['POST', '/v1/session'],
+        ['GET', '/v1/session?extra=1'], ['GET', '/health']
+    ]) {
+        const body = method === 'GET' ? undefined : '{}';
+        const response = await fetch(base + target, { method, headers: headersFor(target, admin, method, body),
+            body, signal: AbortSignal.timeout(1500) });
+        assert.equal(response.status, 503, method + ' ' + target);
+        assert.equal(assertValid('ErrorResponse', await response.json()).error.code, 'RESET_RECOVERY_REQUIRED');
+    }
+    f.assertCanaries();
+    await run.stop();
+});
+
+test('recovery can report health while the signing secret is unavailable', { timeout: 10000 }, async t => {
+    const f = fixture(t);
+    setPhase(f.state, 'purging');
+    const run = f.boot({ SDK_PANEL_GATEWAY_SECRET: '' });
+    const result = await run.result();
+    assertRecovery(result);
+    assert.equal((await fetch('http://127.0.0.1:' + result.port + '/health', { signal: AbortSignal.timeout(1500) })).status, 200);
+    const response = await fetch('http://127.0.0.1:' + result.bus + '/status', { signal: AbortSignal.timeout(1500) });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error.code, 'SERVICE_UNAVAILABLE');
+    await run.stop();
 });

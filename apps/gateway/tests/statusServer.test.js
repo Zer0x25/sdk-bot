@@ -6,10 +6,11 @@ const { safeErrorLabel } = require('../services/logger');
 
 let server;
 let port;
+let ready = false;
 
 function startTestServer() {
     return new Promise(resolve => {
-        server = startStatusServer({ port: 0 });
+        server = startStatusServer({ port: 0, isReady: () => ready });
         server.once('listening', () => {
             port = server.address().port;
             resolve();
@@ -65,6 +66,17 @@ test('GET /health es un healthcheck simple', async () => {
     const data = await res.json();
     assert.strictEqual(data.status, 'ok');
     assert.strictEqual(typeof data.uptime_seconds, 'number');
+});
+
+test('/ready solo devuelve 200 después de inicializar el runtime', async () => {
+    const url = 'http://127.0.0.1:' + port + '/ready';
+    const pending = await fetch(url);
+    assert.strictEqual(pending.status, 503);
+    assert.deepStrictEqual(await pending.json(), { status: 'starting', ready: false });
+    ready = true;
+    const running = await fetch(url);
+    assert.strictEqual(running.status, 200);
+    assert.deepStrictEqual(await running.json(), { status: 'ok', ready: true });
 });
 
 test('métricas omiten identidades directas y limitan motivos de desconexión a códigos conocidos', () => {

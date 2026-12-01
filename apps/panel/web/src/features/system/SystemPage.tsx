@@ -1,10 +1,10 @@
+import { usePanelSession } from '../../app/usePanelSession';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity, Database, Download, HardDrive, Pause, Play, Power, RefreshCw,
   RotateCcw, ScrollText, Server, ShieldAlert, Terminal, Trash2, X
 } from 'lucide-react';
-import { getSession } from '../inbox/api';
 import {
   clearSystemLogs,
   getSystemStatus,
@@ -149,11 +149,7 @@ export function SystemPage() {
   const [factoryWord, setFactoryWord] = useState('');
   const factoryWordInput = useRef<HTMLInputElement>(null);
 
-  const sessionQuery = useQuery({
-    queryKey: ['system', 'session'],
-    queryFn: ({ signal }) => getSession(signal),
-    staleTime: 30_000
-  });
+  const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const statusQuery = useQuery({
     queryKey: ['system', 'status'],

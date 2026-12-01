@@ -321,6 +321,14 @@ function cleanStartWrite() {
   cleanTimer = setInterval(tick, 1000);
 }
 
+export function stopWhatsAppTab() {
+  qrEs?.close();
+  qrEs = null;
+  stopQrTimer();
+  stopCodeAgeTicker();
+  clearInterval(cleanTimer);
+}
+
 export function onWhatsAppTabOpen() {
   refreshSession();
   refreshPairingState();

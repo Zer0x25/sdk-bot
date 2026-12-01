@@ -303,12 +303,13 @@ async function handleExit(exitCode = 0) {
 function start() {
     process.on('SIGINT', () => { void handleExit(); });
     process.on('SIGTERM', () => { void handleExit(); });
-    startGateway().catch(() => {
+    let ready = false;
+    startGateway().then(() => { ready = !exiting; }).catch(() => {
         log.error('No se pudo iniciar el gateway/archivo; se cierra sin admitir canales.');
         void handleExit(1);
     });
 
-    startStatusServer();
+    startStatusServer({ isReady: () => ready && !exiting });
     require('./services/brainService').startBrainHealthWatch();
     // Compatibilidad: estas colas asumen WhatsApp por ahora.
     setInterval(() => messageQueue.scheduleFlush(), 30 * 1000).unref();

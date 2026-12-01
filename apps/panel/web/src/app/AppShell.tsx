@@ -35,7 +35,7 @@ const navigation = [
   { to: '/settings', label: 'Ajustes', icon: SlidersHorizontal }
 ];
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, recovery = false }: { children: ReactNode; recovery?: boolean }) {
   const [assistantDraftDirty, setAssistantDraftDirty] = useState(false);
   function guardNavigation(event: MouseEvent<HTMLAnchorElement>) {
     if (!assistantDraftDirty || new URL(event.currentTarget.href).pathname === window.location.pathname) return;
@@ -51,11 +51,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="app-frame">
       <a className="skip-link" href="#main-content">Saltar al contenido</a>
       <aside className="workspace-rail" aria-label="SDK-Bot">
-        <NavLink className="brand-mark" to="/" aria-label="SDK-Bot, ir a la bandeja" end onClick={guardNavigation}>
+        <NavLink className="brand-mark" to={recovery ? '/system' : '/'} aria-label={recovery ? 'SDK-Bot, ir a Sistema' : 'SDK-Bot, ir a la bandeja'} end onClick={guardNavigation}>
           <MessageCircleMore aria-hidden="true" size={23} strokeWidth={2.2} />
         </NavLink>
         <nav className="rail-navigation" aria-label="Navegación principal">
-          {navigation.map(({ to, label, icon: Icon, end }) => (
+          {!recovery && navigation.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               className={({ isActive }) => `rail-link${isActive ? ' is-active' : ''}`}

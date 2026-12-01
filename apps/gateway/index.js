@@ -9,15 +9,7 @@ module.exports.getAdapter = channel => runtime?.getAdapter(channel) ?? null;
 
 function recover(code, record) {
     const lifecycle = createResetLifecycle({ recovery: true });
-    console.error(JSON.stringify({
-        status: lifecycle.phase,
-        ready: false,
-        code,
-        phase: record?.phase ?? null,
-        resetId: record?.resetId ?? null,
-        purged: record?.purged ?? null
-    }));
-    require('./services/resetRecoveryServer').startResetRecoveryServer(lifecycle, code);
+    require('./services/resetRecoveryServer').startResetRecoveryServer(lifecycle, code, record);
 }
 
 async function bootstrap() {

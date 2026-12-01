@@ -1,9 +1,9 @@
+import { usePanelSession } from '../../app/usePanelSession';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Bot, RefreshCw, Save, ShieldAlert, Trash2 } from 'lucide-react';
 import { useAssistantDraftGuard } from '../../app/AppShell';
-import { getSession } from '../inbox/api';
 import * as api from './api';
 import type { AiConfig, AiProvider, AiProviderInput } from './api';
 
@@ -52,7 +52,7 @@ function toInput(draft: Draft): AiProviderInput {
 export function ProvidersPage() {
   const queryClient = useQueryClient();
   const setGuard = useAssistantDraftGuard();
-  const sessionQuery = useQuery({ queryKey: ['ai', 'session'], queryFn: ({ signal }) => getSession(signal), staleTime: 30_000 });
+  const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const configQuery = useQuery({ queryKey: ['ai', 'config'], queryFn: ({ signal }) => api.getAiConfig(signal), enabled: canManage });
   const [draft, setDraft] = useState<Draft>(emptyDraft());

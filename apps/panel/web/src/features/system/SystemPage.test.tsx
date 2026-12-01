@@ -28,7 +28,7 @@ function jsonResponse(value: unknown, statusCode = 200) {
   return new Response(JSON.stringify(value), { status: statusCode, headers: { 'content-type': 'application/json' } });
 }
 
-function installSystemApi(options: { canManage?: boolean; commandOk?: boolean } = {}) {
+function installSystemApi(options: { canManage?: boolean; commandOk?: boolean; recovery?: boolean } = {}) {
   const calls: Array<{ path: string; method: string; body: unknown }> = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://panel.local');
@@ -40,7 +40,10 @@ function installSystemApi(options: { canManage?: boolean; commandOk?: boolean } 
         id: actorId, displayName: 'Operador',
         capabilities: options.canManage ? ['conversations:read', 'admin:write'] : ['conversations:read']
       },
-      policy: { globalMode: 'ignored_all', globalPaused: false, policyVersion: '1' }, snapshot
+      policy: { globalMode: 'ignored_all', globalPaused: options.recovery === true, policyVersion: '1' },
+      snapshot: options.recovery ? { ...snapshot, seq: '0' } : snapshot,
+      ...(options.recovery ? { recovery: { status: 'recovery', ready: false, code: 'RESET_RECOVERY_REQUIRED',
+        phase: 'purging', resetId: 'recovery-fixture', purged: null } } : {})
     });
     if (url.pathname === '/api/status') return jsonResponse(status);
     if (url.pathname === '/api/command') return jsonResponse({
@@ -89,6 +92,29 @@ afterEach(() => {
 });
 
 describe('system operations', () => {
+  it('shows recovery on a normal deep link and only refreshes diagnostics by keyboard on request', async () => {
+    const user = userEvent.setup();
+    const { calls } = installSystemApi({ canManage: true, recovery: true });
+    vi.stubGlobal('EventSource', FakeEventSource);
+    window.history.replaceState({}, '', '/inbox/channels');
+    render(<App queryClient={createAppQueryClient()} />);
+
+    expect(await screen.findByRole('heading', { name: 'Gateway en recuperación' })).toBeVisible();
+    expect(screen.getByText('purging')).toBeVisible();
+    expect(screen.getByText('recovery-fixture')).toBeVisible();
+    expect(screen.getByText('Sin confirmar')).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Canales' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reiniciar gateway' })).not.toBeInTheDocument();
+    expect(FakeEventSource.instances).toHaveLength(0);
+    expect(calls.map(call => call.path)).toEqual(['/api/v1/session']);
+
+    const refresh = screen.getByRole('button', { name: 'Actualizar diagnóstico' });
+    for (let index = 0; index < 12 && document.activeElement !== refresh; index++) await user.tab();
+    expect(refresh).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(calls.map(call => call.path)).toEqual(['/api/v1/session', '/api/v1/session']));
+  });
+
   it('does not request diagnostics, logs, or legacy controls for a read-only session', async () => {
     const { calls } = installSystemApi();
     vi.stubGlobal('EventSource', FakeEventSource);

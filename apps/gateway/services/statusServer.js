@@ -108,13 +108,19 @@ function buildStatus() {
 }
 
 /**
- * @param {{port?: number}} opts
+ * @param {{port?: number, isReady?: () => boolean}} opts
  * @returns {http.Server}
  */
 function startStatusServer(opts = {}) {
     const port = opts.port ?? Number(process.env.STATUS_PORT || 5300);
     const server = http.createServer((req, res) => {
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        if (req.method === 'GET' && req.url === '/ready') {
+            const ready = opts.isReady?.() === true;
+            res.writeHead(ready ? 200 : 503, { 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify({ status: ready ? 'ok' : 'starting', ready }));
+            return;
+        }
         if (req.url === '/health') {
             res.end(JSON.stringify({ status: 'ok', uptime_seconds: Math.round(process.uptime()) }));
             return;
