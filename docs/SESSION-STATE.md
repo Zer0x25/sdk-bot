@@ -1803,3 +1803,28 @@ En el sandbox pasaron 87 pruebas focales, el lint de Gateway, el typecheck y `no
 El Gateway en recovery solo levanta el listener de salud y el bus de diagnóstico. La sesión firmada usa el actor verificado y un cursor vacío generado en memoria. El bus rechaza mutaciones, acciones de canales, comandos, logs y SSE con 503. La frontera de arranque sigue sin cargar SQLite, canales, Brain ni el runtime normal. Sistema y el Panel clásico muestran fase, ID del reset y estado de purga, ocultan las acciones y detienen sus consultas periódicas en recovery.
 
 La prueba Docker de J2 confirmó arranque normal con un volumen nuevo, persistencia de un mismo resetId al recrear el contenedor en `purging`, finalización de `restart_pending` y recovery ante un directorio sin el montaje esperado. J3 pasó 530 pruebas de Gateway, 19 de contratos y 68 de Panel, además del build de Vite y la prueba aislada de Chrome contra el Panel y el bus firmados a 320 y 1440 píxeles. La prueba verificó teclado, bloqueo de mutaciones, ausencia de desborde horizontal y pausa del sondeo. El build Docker aislado pasó una prueba del entrypoint y el proxy real de Panel con estado temporal, red deshabilitada y credenciales sintéticas. La matriz completa de crashes queda en J4. El coordinador permanece desconectado y el reset de fábrica deshabilitado.
+
+## Matriz de interrupciones y recreación J4
+
+La [matriz reproducible](../deploy/docker/README.md#matriz-aislada-de-recovery-j4)
+pasó los once escenarios con la imagen local del Gateway. Un proceso escritor
+recibió SIGKILL después de cada fase y dos contenedores nuevos reutilizaron su
+volumen de prueba. Las fases incompletas conservaron el resetId, el registro y
+el canario, sin crear el archivo SQLite. Solo el `restart_pending` completo y
+sin marcador pendiente permitió el arranque normal. Los cortes durante su
+finalización conservaron el recibo y recovery hasta el punto de confirmación.
+Un segundo arranque sobre el mismo volumen fue rechazado mientras el primero
+retenía la guarda de instancia.
+
+Un directorio sin montaje y un montaje `tmpfs` en la ruta esperada produjeron
+`RESET_JOURNAL_STORE_UNAVAILABLE`. La validación distingue los sistemas en
+memoria de un volumen apto y sigue requiriendo que el operador monte el mismo
+volumen al recrear el contenedor. Si el almacenamiento no permite abrir la
+guarda, solo queda el diagnóstico de recovery, sin admisión de trabajo.
+
+La prueba usó señales de proceso, volúmenes desechables y red deshabilitada.
+La revisión independiente verificó los puntos de corte y el alcance de la
+validación del montaje. También pasaron el lint y el typecheck del Gateway,
+529 pruebas de su suite y la prueba de servicio del Panel ejecutada después
+de construir Vite. No se simuló pérdida de alimentación o del host. El
+coordinador sigue desconectado y el reset de fábrica continúa deshabilitado.

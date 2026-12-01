@@ -8,6 +8,7 @@ const { GATEWAY_STATE_DIR } = require('../lib/repoPaths');
 const JOURNAL_BASENAME = '.reset-journal.json';
 const DOCKER_STATE_DIR = '/var/lib/sdk-bot';
 const MOUNT_INFO_PATH = '/proc/self/mountinfo';
+const VOLATILE_FILESYSTEMS = new Set(['tmpfs', 'ramfs']);
 
 function fail(code) {
     throw Object.assign(new Error(code), { code });
@@ -23,7 +24,8 @@ function parseMountPoints(mountInfo) {
         const separator = line.indexOf(' - ');
         if (separator < 0) continue;
         const fields = line.slice(0, separator).split(' ');
-        if (fields.length < 5 || !fields[4].startsWith('/')) continue;
+        const filesystem = line.slice(separator + 3).split(' ')[0];
+        if (fields.length < 5 || !fields[4].startsWith('/') || !filesystem || VOLATILE_FILESYSTEMS.has(filesystem)) continue;
         mountPoints.set(fields[0], decodeMountField(fields[4]));
     }
     return mountPoints;

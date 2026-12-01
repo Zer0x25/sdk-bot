@@ -139,6 +139,11 @@ test('production requires an exact mountpoint for the configured Docker state di
     const options = { env, dockerStateDir, dockerMode: true, mountInfoPath };
     assert.equal(resolveResetJournalPath(options), env.SDK_RESET_JOURNAL_PATH);
     const journal = createResolvedResetJournal(options);
+    for (const filesystem of ['tmpfs', 'ramfs']) {
+        fs.writeFileSync(mountInfoPath, mountInfoAt(dockerStateDir).replace(' - ext4 ', ` - ${filesystem} `));
+        assertCode(() => resolveResetJournalPath(options), 'RESET_JOURNAL_STORE_UNAVAILABLE');
+        assert.equal(journal.needsRecovery(), true);
+    }
     fs.writeFileSync(mountInfoPath, wrongMount);
     assert.equal(journal.needsRecovery(), true);
     assertCode(() => journal.begin('mount-lost'), 'RESET_JOURNAL_STORE_UNAVAILABLE');
