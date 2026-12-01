@@ -198,13 +198,13 @@ function clearCookie(secure) {
 }
 
 // ---------- Proxy al bus interno ----------
-function proxy(req, res, targetPath) {
+function proxy(req, res, targetPath, diagnosticActor) {
     const session = parseSession(req);
     // Identidad técnica legacy sin capacidades v1. Nunca se usa como fallback
     // del actor de conversaciones ni permite cambiar la ruta firmada.
     return proxyRequest(req, res, targetPath, {
         internal: INTERNAL, secret: process.env.SDK_PANEL_GATEWAY_SECRET || '',
-        actor: { id: actorId(`legacy:${session?.email || 'panel'}`), displayName: 'Panel legacy', capabilities: [] },
+        actor: diagnosticActor ?? { id: actorId(`legacy:${session?.email || 'panel'}`), displayName: 'Panel legacy', capabilities: [] },
         requestId: crypto.randomUUID(), sessionExpiresAt: session?.exp
     });
 }
@@ -219,11 +219,12 @@ function resolvePanelActor(session) {
 
 function requireLegacyAdmin(session, res) {
     try {
-        requireCapability(resolvePanelActor(session), 'admin:write');
-        return true;
+        const actor = resolvePanelActor(session);
+        requireCapability(actor, 'admin:write');
+        return actor;
     } catch (error) {
         sendError(res, error);
-        return false;
+        return null;
     }
 }
 
@@ -424,7 +425,11 @@ const server = http.createServer(async (req, res) => {
     if (!OAUTH_ENABLED) {
         if (pathname.startsWith('/api/')) {
             const busPath = (u.pathname + u.search).replace(/^\/api/, '') || '/';
-            return proxy(req, res, busPath);
+            let diagnosticActor;
+            if (req.method === 'GET' && busPath === '/status' && process.env.PANEL_DEV_ACTOR === 'true') {
+                try { diagnosticActor = resolvePanelActor(null); } catch { /* preserve legacy development access */ }
+            }
+            return proxy(req, res, busPath, diagnosticActor);
         }
         if (serveConversationsApp(res, pathname, { enabled: CONVERSATIONS_UI_ENABLED })) return;
         return serveStatic(req, res, pathname);
@@ -452,9 +457,10 @@ const server = http.createServer(async (req, res) => {
 
     // Autenticado:
     if (pathname.startsWith('/api/')) {
-        if (!requireLegacyAdmin(session, res)) return;
+        const actor = requireLegacyAdmin(session, res);
+        if (!actor) return;
         const busPath = (u.pathname + u.search).replace(/^\/api/, '') || '/';
-        return proxy(req, res, busPath);
+        return proxy(req, res, busPath, req.method === 'GET' && busPath === '/status' ? actor : undefined);
     }
     if (serveConversationsApp(res, pathname, { enabled: CONVERSATIONS_UI_ENABLED })) return;
     if (!requireLegacyAdmin(session, res)) return;

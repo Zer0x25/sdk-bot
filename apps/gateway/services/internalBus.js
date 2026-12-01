@@ -31,6 +31,7 @@ const fs = require('fs');
 const path = require('path');
 const { URL } = require('url');
 const { GATEWAY_STATE_DIR, BRAIN_STATE_DIR } = require('../lib/repoPaths');
+const { gatewayUnit, systemdUnitAction, systemctlArgv } = require('../lib/systemdScope');
 const { createVerifier } = require('../lib/panelContext');
 const { readBytes, sendError, BoundaryError } = require('../lib/httpBoundary');
 const { createSessionApi } = require('./sessionApi');
@@ -55,7 +56,7 @@ const { findKeyByDigits } = require('./contactsRepository');
 const { setNumberState, setContactProfile } = require('./stateService');
 const { num } = require('../tuning');
 const {
-    performFactoryReset, prepareFactoryReset, setWiping, restartGatewayProcess, restartBrainIfSystemd
+    FACTORY_RESET_DISABLED, lockFiles, performFactoryReset, prepareFactoryReset, setWiping, restartGatewayProcess, restartBrainIfSystemd
 } = require('./factoryReset');
 const { cat, errMsg, safeErrorLabel } = require('./logger');
 
@@ -432,15 +433,14 @@ async function handleConnectionUpdate(update, sourceSock = null) {
     broadcastQrState();
 }
 
-function isGatewayServiceActive() {
-    if (!process.env.SYSTEMD_EXEC_PID) return true;
+function isGatewayServiceActive(deps = {}) {
+    const resolveAction = deps.resolveAction || systemdUnitAction;
+    const action = resolveAction(gatewayUnit(), { lockPath: lockFiles().gateway });
+    if (!action) return true;
     try {
-        const { execFileSync } = require('child_process');
-        const out = execFileSync('systemctl', ['is-active', process.env.SDK_GATEWAY_SERVICE || 'sdk-bot-gateway'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
-        return out === 'active';
-    } catch (e) {
-        return true;
-    }
+        const execFileSync = deps.execFileSync || require('child_process').execFileSync;
+        return execFileSync('systemctl', systemctlArgv(action, 'is-active'), { stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).toString().trim() === 'active';
+    } catch { return true; }
 }
 
 function scheduleRestart() {
@@ -614,6 +614,7 @@ async function requestPairing(phone) {
 
 
 async function performReset(clean = false) {
+    if (clean && FACTORY_RESET_DISABLED) return { success: false, code: 'RESET_FACTORY_DISABLED', message: 'Reset de fábrica temporalmente deshabilitado por seguridad. No se ha borrado ningún dato.' };
     if (resetInProgress) return { success: false, message: 'Reset ya en curso…' };
     resetInProgress = true;
     if (clean) {
@@ -1047,7 +1048,7 @@ function routeApi(req, res, pathname, params) {
     if (pathname === '/reset' && req.method === 'POST') {
         readBody(req).then((b) => {
             if (b.confirm !== true) return sendJson(res, 400, { success: false, message: 'Se requiere confirm: true (el front pide confirmación antes de llamar)' });
-            performReset(!!b.clean).then((r) => sendJson(res, 200, r));
+            performReset(!!b.clean).then((r) => sendJson(res, r.code === 'RESET_FACTORY_DISABLED' ? 503 : 200, r));
         });
         return;
     }
@@ -1206,7 +1207,7 @@ module.exports = {
     setResetReconnect, setTelegramReloader, setTelegramChatIdResolver, setTelegramTestSender, requestPairing, runAdminCommand, performReset, performRestart, wsReadyState,
     qrPayload, resetInProgressForTests, setQrTtlForTests, resetQrForTests, setPairingCodeTimeoutForTests,
     isQrWindowOpen: () => qrWindowOpen && !!lastQrDataUrl && Date.now() < qrExpiresAt,
-    notifyAdmin
+    isGatewayServiceActiveForTests: isGatewayServiceActive, notifyAdmin
 };
 
 // --- Test Helpers ---

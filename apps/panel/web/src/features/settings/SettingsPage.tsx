@@ -1,7 +1,7 @@
+import { usePanelSession } from '../../app/usePanelSession';
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, RefreshCw, Save, ShieldAlert, SlidersHorizontal } from 'lucide-react';
-import { getSession } from '../inbox/api';
 import { ConfigApiError, getConfig, getConfigAudit, patchConfig, type ConfigItem, type ConfigValue } from './api';
 import { PRESETS, groupConfigItems, updatesForPreset, type PresetId } from './presets';
 
@@ -41,11 +41,7 @@ function ConfigField({ item, value, disabled, onChange }: {
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
-  const sessionQuery = useQuery({
-    queryKey: ['settings', 'session'],
-    queryFn: ({ signal }) => getSession(signal),
-    staleTime: 30_000
-  });
+  const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const configQuery = useQuery({
     queryKey: ['settings', 'config'],

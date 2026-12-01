@@ -1,3 +1,4 @@
+import { usePanelSession } from '../../app/usePanelSession';
 import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -6,7 +7,6 @@ import {
   getAutomationProfiles,
   getAccounts,
   getConversations,
-  getSession,
   PanelApiError,
   updateConversationSettings,
   type Channel,
@@ -43,11 +43,7 @@ export function ContactsPage() {
     return () => window.clearTimeout(timer);
   }, [searchText]);
 
-  const sessionQuery = useQuery({
-    queryKey: ['contacts', 'session'],
-    queryFn: ({ signal }) => getSession(signal),
-    staleTime: 30_000
-  });
+  const sessionQuery = usePanelSession();
   const profilesQuery = useQuery({
     queryKey: ['contacts', 'profiles'],
     queryFn: ({ signal }) => getAutomationProfiles(signal),

@@ -1,7 +1,8 @@
+import { usePanelSession } from '../../app/usePanelSession';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RadioTower, RefreshCw, ShieldCheck, Smartphone, Wifi, WifiOff } from 'lucide-react';
-import { getAccounts, getSession } from '../inbox/api';
+import { getAccounts } from '../inbox/api';
 import {
   accountStatusLabel,
   getPairingStatus,
@@ -47,11 +48,7 @@ export function ChannelsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const sessionQuery = useQuery({
-    queryKey: ['channels', 'session'],
-    queryFn: ({ signal }) => getSession(signal),
-    staleTime: 30_000
-  });
+  const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const accountsQuery = useQuery({
     queryKey: ['channels', 'accounts'],

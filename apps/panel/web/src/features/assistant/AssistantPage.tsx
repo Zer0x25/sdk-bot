@@ -1,8 +1,9 @@
+import { usePanelSession } from '../../app/usePanelSession';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, Download, Eye, FileUp, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { useAssistantDraftGuard } from '../../app/AppShell';
-import { getAutomationProfiles, getSession } from '../inbox/api';
+import { getAutomationProfiles } from '../inbox/api';
 import {
   deleteProfile,
   getCompiledProfile,
@@ -37,11 +38,7 @@ export function AssistantPage() {
   const [error, setError] = useState<string | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
 
-  const sessionQuery = useQuery({
-    queryKey: ['assistant', 'session'],
-    queryFn: ({ signal }) => getSession(signal),
-    staleTime: 30_000
-  });
+  const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const visibleProfilesQuery = useQuery({
     queryKey: ['assistant', 'visible-profiles'],

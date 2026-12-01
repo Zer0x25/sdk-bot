@@ -8,7 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const { spawn } = require('child_process');
-const { getStatePaths, performFactoryReset, lockFiles } = require('./services/factoryReset');
+const { FACTORY_RESET_DISABLED, getStatePaths, performFactoryReset, lockFiles } = require('./services/factoryReset');
 const { createResetGuard, ResetGuardError } = require('./services/resetProcessGuard');
 const { BRAIN_STATE_DIR } = require('./lib/repoPaths');
 
@@ -23,6 +23,7 @@ function processOwners() {
 }
 
 async function resetStoppedRuntime(processGuard = createResetGuard(processOwners())) {
+    if (FACTORY_RESET_DISABLED) throw Object.assign(new Error('Reset de fábrica deshabilitado por seguridad.'), { code: 'RESET_FACTORY_DISABLED' });
     const stopped = await processGuard.stop();
     // No await between the final check and deletion of the runtime inventory.
     processGuard.assertQuiescent();
@@ -56,6 +57,7 @@ function askConfirmation(question) {
 }
 
 async function main() {
+    if (FACTORY_RESET_DISABLED) { console.error('Reset de fábrica temporalmente deshabilitado por seguridad. No se ha borrado ningún dato.'); process.exitCode = 1; return; }
     console.log('\n===========================================================');
     console.log('🧨 RESET LIMPIO (FACTORY RESET) — la app queda como recién clonada');
     console.log('===========================================================\n');
@@ -118,4 +120,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { resetStoppedRuntime, processOwners };
+module.exports = { resetStoppedRuntime, processOwners, main };

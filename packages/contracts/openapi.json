@@ -23,7 +23,7 @@
         "operationId": "getSession",
         "responses": {
           "200": {
-            "description": "Sesión y capacidades verificadas por panel; no aceptar actor del cliente.",
+            "description": "Sesión y capacidades verificadas por Panel. En recovery incluye el diagnóstico y un cursor vacío del proceso.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1394,6 +1394,9 @@
       },
       "AssistantToolAuditRecord": {
         "$ref": "./schema.json#/$defs/AssistantToolAuditRecord"
+      },
+      "ResetRecoveryStatus": {
+        "$ref": "./schema.json#/$defs/ResetRecoveryStatus"
       },
       "SessionResponse": {
         "$ref": "./schema.json#/$defs/SessionResponse"

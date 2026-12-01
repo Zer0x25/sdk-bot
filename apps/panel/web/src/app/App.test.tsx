@@ -427,7 +427,7 @@ describe('inbox shell and real API integration', () => {
     const user = userEvent.setup();
     renderApp();
 
-    await user.click(screen.getByRole('button', { name: 'No leídas' }));
+    await user.click(await screen.findByRole('button', { name: 'No leídas' }));
     await waitFor(() => {
       expect(fetchMock.mock.calls.some(([input]) => new URL(String(input), 'http://panel.local').searchParams.get('unreadOnly') === 'true')).toBe(true);
     });

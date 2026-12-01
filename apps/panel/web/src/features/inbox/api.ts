@@ -144,7 +144,8 @@ async function postJson<T>(pathname: string, body: unknown, idempotencyKey?: str
 }
 
 export function getSession(signal?: AbortSignal) {
-  return getJson<SessionResponse>('/session', signal);
+  const deadline = AbortSignal.timeout(10_000);
+  return getJson<SessionResponse>('/session', signal ? AbortSignal.any([signal, deadline]) : deadline);
 }
 
 export function getAccounts(signal?: AbortSignal) {

@@ -532,6 +532,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .system-section { margin-top: 21px; }
 .system-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .system-section-heading h2 { margin: 5px 0 0; font-size: 16px; font-weight: 710; letter-spacing: -.025em; }
+.system-recovery-details { display: grid; gap: 10px; max-width: 650px; }
+.system-recovery-details > div { display: grid; grid-template-columns: minmax(95px, 1fr) minmax(0, 2fr); gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.system-recovery-details dt { color: var(--muted); }
+.system-recovery-details dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+#gateway-recovery-title { display: flex; align-items: center; gap: 8px; }
+#gateway-recovery-title svg { flex: 0 0 auto; color: var(--danger); }
 .system-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 11px; }
 .system-card, .system-maintenance-card { min-width: 0; border: 1px solid var(--line); border-radius: 11px; padding: 14px; background: var(--surface); box-shadow: var(--shadow-card); }
 .system-card h2 { margin: 0 0 8px; font-size: 12px; font-weight: 700; }

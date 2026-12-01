@@ -1,10 +1,10 @@
+import { usePanelSession } from '../../app/usePanelSession';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity, Database, Download, HardDrive, Pause, Play, Power, RefreshCw,
   RotateCcw, ScrollText, Server, ShieldAlert, Terminal, Trash2, X
 } from 'lucide-react';
-import { getSession } from '../inbox/api';
 import {
   clearSystemLogs,
   getSystemStatus,
@@ -149,11 +149,7 @@ export function SystemPage() {
   const [factoryWord, setFactoryWord] = useState('');
   const factoryWordInput = useRef<HTMLInputElement>(null);
 
-  const sessionQuery = useQuery({
-    queryKey: ['system', 'session'],
-    queryFn: ({ signal }) => getSession(signal),
-    staleTime: 30_000
-  });
+  const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const statusQuery = useQuery({
     queryKey: ['system', 'status'],
@@ -244,6 +240,9 @@ export function SystemPage() {
       }
     },
     onError: value => {
+      if (value instanceof SystemApiError && value.code === 'RESET_FACTORY_DISABLED') {
+        setFactoryStep('closed'); setFactoryWord(''); setFeedback(value.message); setFeedbackError(true); return;
+      }
       setFactoryStep('uncertain');
       setFactoryWord('');
       setFeedback(value instanceof Error
@@ -593,9 +592,9 @@ export function SystemPage() {
               </article>
               <article className="system-maintenance-card is-destructive">
                 <h3>Reset limpio de fábrica</h3>
-                <p>Borra el estado operativo, incluido el historial SQLite, las colas y la memoria. Los perfiles Markdown se conservan.</p>
-                <button className="system-danger-button" type="button" onClick={openFactoryReset} disabled={factoryMutation.isPending || factoryStep !== 'closed'}>
-                  <Trash2 aria-hidden="true" size={14} /> Abrir doble confirmación
+                <p>Deshabilitado temporalmente por seguridad. No se ha borrado ningún dato.</p>
+                <button className="system-danger-button" type="button" onClick={openFactoryReset} disabled={true}>
+                  <Trash2 aria-hidden="true" size={14} /> Reset de fábrica deshabilitado
                 </button>
               </article>
             </div>

@@ -29,7 +29,7 @@ COPY --from=panel-build /app/apps/gateway/node_modules /app/apps/gateway/node_mo
 COPY --from=panel-build /app/apps/panel/node_modules /app/apps/panel/node_modules
 COPY --from=panel-build /app/apps/panel/web/dist /app/apps/panel/web/dist
 COPY .env.tuning .env.tuning
-RUN mkdir -p /app/brain /app/gateway
+RUN command -v flock && mkdir -p /app/brain /app/gateway
 
 WORKDIR /app/apps/gateway
 CMD ["node", "index.js"]

@@ -28,7 +28,9 @@ async function fetchJson(url, options = {}) {
 }
 
 export async function getStatus() {
-  return fetchJson('/api/status');
+  const response = await fetch('/api/status', { headers: defaultHeaders(), signal: globalThis.AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error('No se pudo leer el estado del Gateway.');
+  return response.json();
 }
 
 export async function sendCommand(command) {

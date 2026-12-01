@@ -65,3 +65,21 @@ Añade `deploy/docker/compose.local.yml` como override: publica el panel solo en
 un servidor expuesto usa el compose de producción sin ese override: el panel
 debe quedar solo en la red interna de Caddy, con `PANEL_GOOGLE_CLIENT_ID` y
 `PANEL_GOOGLE_CLIENT_SECRET` reales.
+
+# Journal de reset
+
+Compose configura `SDK_RESET_JOURNAL_PATH=/var/lib/sdk-bot/.reset-journal.json` en el volumen `sdk_bot_state`. El bootstrap exige el montaje esperado y consulta el journal antes de cargar el Gateway. Si entra en recovery, `/health` responde con `status: recovery` y `ready: false`. El archivo `.gateway.lock.guard` permanece en el volumen para que todos los arranques compitan por el mismo lock del kernel. Si se cambia la ubicación del journal, hay que inventariar y reconciliar cualquier registro anterior antes de usar la nueva. El reset sigue deshabilitado.
+
+## Matriz aislada de recovery J4
+
+Desde la raíz, con Docker local y una imagen de prueba construida desde el repo:
+
+```bash
+docker build -f deploy/docker/gateway.Dockerfile -t sdk-bot-j4-test:local .
+SDK_J4_TEST_IMAGE=sdk-bot-j4-test:local node --test deploy/docker/tests/reset-journal.test.cjs
+```
+
+La matriz crea volúmenes y contenedores desechables con `--network none`. Usa
+el entrypoint real, un journal sintético y consultas locales firmadas. Comprueba
+la recreación tras cada transición, los cortes durante la finalización, el
+doble arranque y el rechazo de un directorio sin montaje o sobre `tmpfs`.

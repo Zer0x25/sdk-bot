@@ -23,7 +23,7 @@ export interface SystemActionResult {
 }
 
 export class SystemApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly code?: string) {
     super(message);
     this.name = 'SystemApiError';
   }
@@ -56,11 +56,13 @@ async function requestJson(pathname: string, init: RequestInit = {}, signal?: Ab
   }
 
   if (!response.ok) {
-    const message = response.status === 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.'
+    const code = isRecord(payload) && typeof payload.code === 'string' ? payload.code : undefined;
+    const message = code === 'RESET_FACTORY_DISABLED' ? 'Reset de fábrica deshabilitado por seguridad. No se ha borrado ningún dato.'
+      : response.status === 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.'
       : response.status === 403 ? 'Se requiere permiso de administración para acceder al sistema.'
         : response.status === 404 ? 'La función solicitada no está disponible.'
           : 'No se pudo completar la operación del sistema.';
-    throw new SystemApiError(response.status, message);
+    throw new SystemApiError(response.status, message, code);
   }
   if (!isRecord(payload)) throw new SystemApiError(502, 'El servicio devolvió una respuesta inválida.');
   return payload;

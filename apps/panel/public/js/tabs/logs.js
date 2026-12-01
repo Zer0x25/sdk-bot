@@ -72,6 +72,11 @@ function appendLine(d) {
   if (stick) logbox.scrollTop = logbox.scrollHeight;
 }
 
+export function stopLogs() {
+  es?.close();
+  es = null;
+}
+
 export function startLogs() {
   if (es) es.close();
   logbox.innerHTML = '';
@@ -91,8 +96,7 @@ export function startLogs() {
 document.addEventListener('visibilitychange', () => {
   if (!es) return;
   if (document.hidden) {
-    es.close();
-    es = null;
+    stopLogs();
   } else if (!paused) {
     startLogs();
   }

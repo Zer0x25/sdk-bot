@@ -1779,3 +1779,52 @@ prueba `preserve` (8 bytes), sin secretos; no hay copias ni historial Git que
 permitan recuperar un contenido anterior. No se modificó ni eliminó: mientras
 exista, Brain lo considera configuración corrupta y responde 503. Requiere
 decisión del usuario antes de retirarlo o reemplazarlo.
+
+## Journal de reset J0/J1 (trabajo desconectado)
+
+J1 añade un journal versionado con validación del almacenamiento. La finalización conserva el recibo en un lock sincronizado hasta que el borrado del journal es durable. Las operaciones se anclan al descriptor del directorio y verifican su identidad. Las pruebas aisladas cubren fallos de E/S y sustitución de ruta en subprocesos. El reset permanece deshabilitado y el bootstrap no integra recovery. Antes de J2 queda la revisión del contrato y de sus límites. La recreación del volumen en Docker se valida en J4. Ver `apps/gateway/RESET_WIPE_POLICY.md`.
+
+En el sandbox existente `/tmp/opencode/sdk-bot-r3-iso.sh`, la suite focal pasó 43/43, incluidos procesos que compiten por `begin`, interrupciones alrededor de rename/fsync y errores EACCES/EROFS inyectados; ESLint y `node --check` de los JavaScript tocados también pasaron. Los errores de permisos se inyectaron: no se creó un montaje de solo lectura ni se probó la recreación de un volumen. No se recrearon servicios ni se modificó `index.js`.
+
+En el worktree creado desde `9901952` se incluyeron los prototipos auxiliares desconectados necesarios para reproducir la unidad. Una copia limpia de ese worktree pasó 49/49 pruebas focales, ESLint y `node --check` en el mismo sandbox.
+
+El endurecimiento posterior pasó 65/65 pruebas focales, ESLint y `node --check` con Node 22.22.1 en el mismo sandbox. Los casos nuevos comprueban que otro proceso ve el recibo después de fallos y cortes durante la finalización, y que sustituir el directorio no redirige el borrado. Las pruebas de almacenamiento usan temporales, fallos inyectados y un fixture de `mountinfo`.
+
+La revisión de `b8459e8` reprodujo dos fallos. La finalización podía informar error después de retirar el último marcador y una lectura concurrente podía devolver ausencia mientras `begin()` publicaba el registro. El arreglo mueve la última validación antes del retiro del marcador y confirma la ausencia con una segunda lectura del journal. Las dos regresiones fallaron sobre `b8459e8` y pasaron con el arreglo. Suite focal 69/69, ESLint y `node --check` pasaron en el sandbox.
+
+## Arranque de Gateway con recovery J2
+
+`node index.js` toma la guarda de instancia y decide si puede cargar `runtime.js`. El único journal que puede finalizar en el arranque es un `restart_pending` completo y sin lock huérfano. Si se finaliza, la decisión se verifica otra vez sobre el mismo almacén. Los demás estados inician exclusivamente el listener de salud de recovery. El coordinador sigue desconectado de las rutas de reset.
+
+En el sandbox pasaron 87 pruebas focales, el lint de Gateway, el typecheck y `node --check` en los JavaScript modificados. Los subprocesos comprobaron los módulos cargados y el estado temporal antes y después de recovery, incluyendo fallo al finalizar, reemplazo del almacén y dos arranques simultáneos. Las pruebas de archivo en el camino normal usaron SQLite temporal y transportes simulados. J3 y la recreación de volumen en Docker quedan fuera de esta validación.
+
+## Diagnóstico de recovery en Panel J3
+
+El Gateway en recovery solo levanta el listener de salud y el bus de diagnóstico. La sesión firmada usa el actor verificado y un cursor vacío generado en memoria. El bus rechaza mutaciones, acciones de canales, comandos, logs y SSE con 503. La frontera de arranque sigue sin cargar SQLite, canales, Brain ni el runtime normal. Sistema y el Panel clásico muestran fase, ID del reset y estado de purga, ocultan las acciones y detienen sus consultas periódicas en recovery.
+
+La prueba Docker de J2 confirmó arranque normal con un volumen nuevo, persistencia de un mismo resetId al recrear el contenedor en `purging`, finalización de `restart_pending` y recovery ante un directorio sin el montaje esperado. J3 pasó 530 pruebas de Gateway, 19 de contratos y 68 de Panel, además del build de Vite y la prueba aislada de Chrome contra el Panel y el bus firmados a 320 y 1440 píxeles. La prueba verificó teclado, bloqueo de mutaciones, ausencia de desborde horizontal y pausa del sondeo. El build Docker aislado pasó una prueba del entrypoint y el proxy real de Panel con estado temporal, red deshabilitada y credenciales sintéticas. La matriz completa de crashes queda en J4. El coordinador permanece desconectado y el reset de fábrica deshabilitado.
+
+## Matriz de interrupciones y recreación J4
+
+La [matriz reproducible](../deploy/docker/README.md#matriz-aislada-de-recovery-j4)
+pasó los once escenarios con la imagen local del Gateway. Un proceso escritor
+recibió SIGKILL después de cada fase y dos contenedores nuevos reutilizaron su
+volumen de prueba. Las fases incompletas conservaron el resetId, el registro y
+el canario, sin crear el archivo SQLite. Solo el `restart_pending` completo y
+sin marcador pendiente permitió el arranque normal. Los cortes durante su
+finalización conservaron el recibo y recovery hasta el punto de confirmación.
+Un segundo arranque sobre el mismo volumen fue rechazado mientras el primero
+retenía la guarda de instancia.
+
+Un directorio sin montaje y un montaje `tmpfs` en la ruta esperada produjeron
+`RESET_JOURNAL_STORE_UNAVAILABLE`. La validación distingue los sistemas en
+memoria de un volumen apto y sigue requiriendo que el operador monte el mismo
+volumen al recrear el contenedor. Si el almacenamiento no permite abrir la
+guarda, solo queda el diagnóstico de recovery, sin admisión de trabajo.
+
+La prueba usó señales de proceso, volúmenes desechables y red deshabilitada.
+La revisión independiente verificó los puntos de corte y el alcance de la
+validación del montaje. También pasaron el lint y el typecheck del Gateway,
+529 pruebas de su suite y la prueba de servicio del Panel ejecutada después
+de construir Vite. No se simuló pérdida de alimentación o del host. El
+coordinador sigue desconectado y el reset de fábrica continúa deshabilitado.

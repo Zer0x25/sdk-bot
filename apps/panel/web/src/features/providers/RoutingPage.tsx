@@ -1,16 +1,16 @@
+import { usePanelSession } from '../../app/usePanelSession';
 import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Bot, RefreshCw, Save, ShieldAlert, Trash2 } from 'lucide-react';
 import { useAssistantDraftGuard } from '../../app/AppShell';
-import { getSession } from '../inbox/api';
 import * as api from './api';
 import type { AiConfig } from './api';
 
 export function RoutingPage() {
   const queryClient = useQueryClient();
   const setGuard = useAssistantDraftGuard();
-  const sessionQuery = useQuery({ queryKey: ['ai', 'session'], queryFn: ({ signal }) => getSession(signal), staleTime: 30_000 });
+  const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const configQuery = useQuery({ queryKey: ['ai', 'config'], queryFn: ({ signal }) => api.getAiConfig(signal), enabled: canManage });
   const auditQuery = useQuery({ queryKey: ['ai', 'audit'], queryFn: ({ signal }) => api.getAiAudit(signal), enabled: canManage });

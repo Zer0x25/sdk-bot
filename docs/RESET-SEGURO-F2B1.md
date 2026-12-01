@@ -1,5 +1,7 @@
 # F2B.1 — Parada segura antes del reset CLI
 
+**Estado actual:** el reset de fábrica está deshabilitado por seguridad en todas las interfaces. La descripción inferior es histórica; no ejecutar el procedimiento hasta que la barrera de trabajos y la protección de datos se hayan resuelto.
+
 Fecha: 2026-10-19. Unidad previa a captura WhatsApp F2B. El archivo SQLite sigue
 sin recibir tráfico de los adapters; F2B y F2 completa permanecen abiertas.
 

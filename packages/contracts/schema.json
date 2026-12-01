@@ -1077,6 +1077,30 @@
       "required": ["query"],
       "additionalProperties": false
     },
+    "ResetRecoveryStatus": {
+      "type": "object",
+      "properties": {
+        "status": { "const": "recovery" },
+        "ready": { "const": false },
+        "code": {
+          "enum": [
+            "RESET_JOURNAL_UNCONFIGURED",
+            "RESET_JOURNAL_STORE_UNAVAILABLE",
+            "RESET_JOURNAL_CORRUPT",
+            "RESET_RECOVERY_REQUIRED",
+            "GATEWAY_LOCK_UNAVAILABLE"
+          ]
+        },
+        "phase": {
+          "enum": ["quiescing", "purging", "closing", "wiping", "restart_pending",
+            "legacy", "unsupported", "corrupt", "unavailable", null]
+        },
+        "resetId": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{1,128}$" },
+        "purged": { "type": ["boolean", "null"] }
+      },
+      "required": ["status", "ready", "code", "phase", "resetId", "purged"],
+      "additionalProperties": false
+    },
     "SessionResponse": {
       "type": "object",
       "properties": {
@@ -1088,6 +1112,9 @@
         },
         "snapshot": {
           "$ref": "#/$defs/EventCursor"
+        },
+        "recovery": {
+          "$ref": "#/$defs/ResetRecoveryStatus"
         }
       },
       "required": [
@@ -1755,6 +1782,7 @@
         "PENDING_RESUME_MESSAGE_NOT_ELIGIBLE",
         "PENDING_RESUME_NOT_AVAILABLE",
         "PENDING_RESUME_SELECTION_STALE",
+        "RESET_RECOVERY_REQUIRED",
         "SERVICE_UNAVAILABLE",
         "TIMEOUT",
         "INTERNAL_ERROR"

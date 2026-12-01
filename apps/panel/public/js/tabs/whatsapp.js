@@ -281,7 +281,7 @@ function cleanCloseModal() {
   cleanword.disabled = true;
   cleanok.disabled = true;
   cleanerr.textContent = '';
-  cleanbtn.disabled = false;
+  cleanbtn.disabled = true;
 }
 
 function cleanStartRead() {
@@ -319,6 +319,14 @@ function cleanStartWrite() {
   };
   cleanwriten.textContent = CLEAN_WRITE_S;
   cleanTimer = setInterval(tick, 1000);
+}
+
+export function stopWhatsAppTab() {
+  qrEs?.close();
+  qrEs = null;
+  stopQrTimer();
+  stopCodeAgeTicker();
+  clearInterval(cleanTimer);
 }
 
 export function onWhatsAppTabOpen() {
