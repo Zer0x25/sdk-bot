@@ -283,7 +283,7 @@ function createResetJournal(dir, { identity, validateMount = () => {}, fsApi = f
         return locked || record !== null;
     }
 
-    return { begin, mark, read, needsRecovery, canFinalize, finalize };
+    return { begin, mark, read, needsRecovery, canFinalize, finalize, inspect };
 }
 
 module.exports = { createResetJournal };

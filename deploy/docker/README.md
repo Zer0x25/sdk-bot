@@ -68,4 +68,4 @@ debe quedar solo en la red interna de Caddy, con `PANEL_GOOGLE_CLIENT_ID` y
 
 # Journal de reset
 
-Compose reserva `SDK_RESET_JOURNAL_PATH=/var/lib/sdk-bot/.reset-journal.json` en el volumen `sdk_bot_state`. La configuración prepara la ruta para una integración futura; el arranque todavía no consulta el journal y el reset sigue deshabilitado. Al trasladar la ruta hay que inventariar la ubicación anterior y revisar cualquier journal existente antes de conectar recovery; no se migra ni elimina automáticamente.
+Compose configura `SDK_RESET_JOURNAL_PATH=/var/lib/sdk-bot/.reset-journal.json` en el volumen `sdk_bot_state`. El bootstrap exige el montaje esperado y consulta el journal antes de cargar el Gateway. Si entra en recovery, `/health` responde con `status: recovery` y `ready: false`. El archivo `.gateway.lock.guard` permanece en el volumen para que todos los arranques compitan por el mismo lock del kernel. Si se cambia la ubicación del journal, hay que inventariar y reconciliar cualquier registro anterior antes de usar la nueva. El reset sigue deshabilitado.
