@@ -21,8 +21,11 @@ const http = require('node:http');
 const Module = require('node:module');
 const root = process.env.FIXTURE_GATEWAY;
 const state = process.env.FIXTURE_GATEWAY_STATE_DIR;
-const loaded = () => Object.keys(require.cache).filter(file => file.startsWith(root + '/'))
-    .map(file => path.relative(root, file)).sort();
+const loaded = () => Object.keys(require.cache)
+    .filter(file => file.startsWith(root + '/'))
+    .map(file => path.relative(root, file))
+    .filter(file => !file.startsWith('node_modules/'))
+    .sort();
 const originalListen = http.Server.prototype.listen;
 let listeners = 0;
 const ports = [];

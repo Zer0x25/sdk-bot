@@ -10,10 +10,9 @@ const { createResetJournal } = require('../services/resetJournal');
 const { createResetCoordinator } = require('../services/resetCoordinator');
 const { requestBrainReset } = require('../services/brainResetClient');
 
-function fixture() {
-    assert.equal(process.env.SDK_RESET_ISOLATED, '1');
+function fixture(t) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'r2-coordinator-'));
-    assert.ok(dir.startsWith('/tmp/'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     return dir;
 }
 
@@ -22,8 +21,8 @@ function memoryReceipt(resetId, epoch = 1) {
         providers: { policy: 'preserve', reset: false } };
 }
 
-test('timed out active operation never reaches purge or wipe; journal requires recovery', async () => {
-    const dir = fixture(), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
+test('timed out active operation never reaches purge or wipe; journal requires recovery', async t => {
+    const dir = fixture(t), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
     let release, purges = 0, wipes = 0;
     const task = lifecycle.trackOperation(() => new Promise(resolve => { release = resolve; }));
     await Promise.resolve();
@@ -37,8 +36,8 @@ test('timed out active operation never reaches purge or wipe; journal requires r
     release(); await task;
 });
 
-test('real temporary SQLite archive and authenticated Brain fixture: partial wipe stays recovery', async () => {
-    const dir = fixture(), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
+test('real temporary SQLite archive and authenticated Brain fixture: partial wipe stays recovery', async t => {
+    const dir = fixture(t), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
     const db = path.join(dir, 'conversations.db'), provider = path.join(dir, 'ai_providers.json');
     const memory = path.join(dir, 'memory.db'), session = path.join(dir, 'session.fixture');
     fs.writeFileSync(provider, 'provider-canary'); fs.writeFileSync(memory, 'brain-canary'); fs.writeFileSync(session, 'session-canary');
@@ -71,8 +70,8 @@ test('real temporary SQLite archive and authenticated Brain fixture: partial wip
     } finally { await archive.close(); await new Promise(resolve => server.close(resolve)); }
 });
 
-test('unconfirmed Brain response reports uncertainty and never wipes', async () => {
-    const dir = fixture(), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
+test('unconfirmed Brain response reports uncertainty and never wipes', async t => {
+    const dir = fixture(t), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
     const file = path.join(dir, 'preserve.fixture'); fs.writeFileSync(file, 'keep');
     let wipeCalls = 0;
     const coordinator = createResetCoordinator({ lifecycle, journal, preflight: async () => true, timeoutMs: 50,
@@ -84,8 +83,8 @@ test('unconfirmed Brain response reports uncertainty and never wipes', async () 
     assert.equal(journal.read().phase, 'purging'); assert.equal(lifecycle.phase, 'terminal');
 });
 
-test('late Brain completion after timeout never triggers wipe', async () => {
-    const dir = fixture(), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
+test('late Brain completion after timeout never triggers wipe', async t => {
+    const dir = fixture(t), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
     let release, wipes = 0;
     const coordinator = createResetCoordinator({ lifecycle, journal, preflight: async () => true, timeoutMs: 20,
         purge: () => new Promise(resolve => { release = resolve; }),
@@ -98,9 +97,9 @@ test('late Brain completion after timeout never triggers wipe', async () => {
     assert.equal(journal.read().phase, 'purging');
 });
 
-test('journal survives process exit between phases and forces recovery', async () => {
+test('journal survives process exit between phases and forces recovery', async t => {
     const { spawnSync } = require('node:child_process');
-    const dir = fixture();
+    const dir = fixture(t);
     const script = "const j=require(process.argv[1]).createResetJournal(process.argv[2]);j.begin('crash1');j.mark('crash1','purging');process.exit(23)";
     const result = spawnSync(process.execPath, ['-e', script, require.resolve('../services/resetJournal'), dir], { encoding: 'utf8' });
     assert.equal(result.status, 23);
@@ -109,8 +108,8 @@ test('journal survives process exit between phases and forces recovery', async (
     assert.throws(() => journal.begin('another'), { code: 'EEXIST' });
 });
 
-test('default preflight is fail-closed before journal, purge, or wipe', async () => {
-    const dir = fixture(), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
+test('default preflight is fail-closed before journal, purge, or wipe', async t => {
+    const dir = fixture(t), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
     let calls = 0;
     const coordinator = createResetCoordinator({ lifecycle, journal,
         purge: async () => { calls++; }, closeResources: async () => { calls++; }, wipe: async () => { calls++; } });

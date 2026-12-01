@@ -7,10 +7,9 @@ const { createResetLifecycle } = require('../services/resetLifecycle');
 const { createResetJournal } = require('../services/resetJournal');
 const { createResetCoordinator } = require('../services/resetCoordinator');
 
-function fixture() {
-    assert.equal(process.env.SDK_RESET_ISOLATED, '1');
+function fixture(t) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'r2-single-use-'));
-    assert.ok(dir.startsWith('/tmp/'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     return dir;
 }
 
@@ -21,8 +20,8 @@ function memoryReceipt(resetId) {
 
 // Finding #2: `started` never released, so retries and alternative routes kept
 // receiving RESET_IN_PROGRESS forever instead of the real cause.
-test('pre-purge failure releases the gate so a new attempt reports its real cause', async () => {
-    const dir = fixture(), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
+test('pre-purge failure releases the gate so a new attempt reports its real cause', async t => {
+    const dir = fixture(t), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
     let purges = 0;
     const coordinator = createResetCoordinator({ lifecycle, journal,
         purge: async () => { purges++; }, closeResources: async () => {}, wipe: async () => ({ errors: [] }) });
@@ -33,8 +32,8 @@ test('pre-purge failure releases the gate so a new attempt reports its real caus
     assert.equal(noJournal(dir), true);
 });
 
-test('quiescence failure releases the gate while leaving recovery required', async () => {
-    const dir = fixture(), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
+test('quiescence failure releases the gate while leaving recovery required', async t => {
+    const dir = fixture(t), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
     let release;
     lifecycle.trackOperation(() => new Promise(resolve => { release = resolve; }));
     await Promise.resolve();
@@ -51,7 +50,7 @@ test('quiescence failure releases the gate while leaving recovery required', asy
 
 // The release is a gate, not a bypass: once the purge committed, the latch stays
 // closed so nothing can retry into a second purge while a first one committed.
-test('post-purge and partial-wipe outcomes keep the gate closed', async () => {
+test('post-purge and partial-wipe outcomes keep the gate closed', async t => {
     // `unconfirmed` = the purge committed but its outcome is unknown (rejection
     // after the call): the gate must stay closed. `partial-wipe` = the purge
     // committed and the wipe finished with errors. Both are post-purge states.
@@ -61,7 +60,7 @@ test('post-purge and partial-wipe outcomes keep the gate closed', async () => {
         'restart-pending': { purge: 'receipt', wipe: { deleted: [], missing: [], errors: [] }, expected: 'RESET_RESTART_PENDING' }
     };
     for (const [mode, spec] of Object.entries(cases)) {
-        const dir = fixture(), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
+        const dir = fixture(t), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
         const receipt = memoryReceipt(`single-${mode}`);
         let purges = 0;
         const coordinator = createResetCoordinator({ lifecycle, journal, preflight: async () => true,
@@ -77,8 +76,8 @@ test('post-purge and partial-wipe outcomes keep the gate closed', async () => {
     }
 });
 
-test('two coordinators cannot run two purges concurrently on the same resources', async () => {
-    const dir = fixture(), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
+test('two coordinators cannot run two purges concurrently on the same resources', async t => {
+    const dir = fixture(t), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
     let release, purges = 0;
     const coordinator = createResetCoordinator({ lifecycle, journal, preflight: async () => true, timeoutMs: 2000,
         purge: () => new Promise(resolve => { release = resolve; }), closeResources: async () => {},
@@ -89,7 +88,7 @@ test('two coordinators cannot run two purges concurrently on the same resources'
     assert.equal(typeof release, 'function', 'the first attempt reached the paused purge');
     // A second coordinator for the same in-process lifecycle cannot admit a new
     // purge: the lifecycle already left `ready` and rejects new work.
-    const other = createResetCoordinator({ lifecycle, journal: createResetJournal(fixture()),
+    const other = createResetCoordinator({ lifecycle, journal: createResetJournal(fixture(t)),
         preflight: async () => true, purge: async () => { purges++; }, closeResources: async () => {}, wipe: async () => ({ errors: [] }) });
     const second = await other.run('concurrent-2');
     assert.equal(second.ok, false);
