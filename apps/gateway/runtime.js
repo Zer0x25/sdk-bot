@@ -9,7 +9,10 @@ const broadcastService = require('./services/broadcastService');
 const { startStatusServer, channels } = require('./services/statusServer');
 const chatStore = require('./store/chatStore');
 const messageSyncQueue = require('./services/messageSyncQueue');
-const { isWiping } = require('./services/factoryReset');
+const { isWiping, setResetCoordinator } = require('./services/factoryReset');
+const { createResetCoordinator } = require('./services/resetCoordinator');
+const { createResetLifecycle } = require('./services/resetLifecycle');
+const { failClosedResetWipe } = require('./services/resetWipe');
 const { cat, safeErrorLabel } = require('./services/logger');
 const internalBus = require('./services/internalBus');
 const { setControlService } = require('./services/stateService');
@@ -97,14 +100,6 @@ async function startGateway() {
     await conversationControl.setServiceReady(true);
     archiveRetention = await require('./services/conversations/retention').startRetention(conversationArchive,
         () => log.error('Archivo: falló la purga diaria; revisar retención.'), attachmentStore);
-    require('./services/factoryReset').setBeforeReset(async () => {
-        for (const adapter of adapters.values()) await adapter.disconnect();
-        await legacyDispatchPump?.close();
-        await telegramAdminInboxPump?.close();
-        await archiveRetention.close();
-        await attachmentStore.close();
-        await conversationArchive.close();
-    });
     internalBus.startInternalBus({ archive: conversationArchive, attachmentStore, controlService: conversationControl,
         getAdapter: (channel, accountId) => {
             const adapter = adapters.get(channel);
@@ -300,7 +295,24 @@ async function handleExit(exitCode = 0) {
     process.exit(exitCode);
 }
 
-function start() {
+function start(journal) {
+    setResetCoordinator(createResetCoordinator({
+        lifecycle: createResetLifecycle(),
+        journal,
+        // The deployed Brain has no validated reset receipt endpoint.
+        purge: () => { throw new Error('RESET_BRAIN_UNAVAILABLE'); },
+        closeResources: async () => {
+            for (const adapter of adapters.values()) await adapter.disconnect();
+            await legacyDispatchPump?.close();
+            await telegramAdminInboxPump?.close();
+            await archiveRetention.close();
+            await attachmentStore.close();
+            await conversationArchive.close();
+        },
+        // Preflight defaults to unavailable until drain, inventory and wipe
+        // are ready. The wipe itself also fails closed.
+        wipe: failClosedResetWipe
+    }));
     process.on('SIGINT', () => { void handleExit(); });
     process.on('SIGTERM', () => { void handleExit(); });
     let ready = false;

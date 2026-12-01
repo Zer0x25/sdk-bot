@@ -1,6 +1,6 @@
 # Política temporal de borrado
 
-El reset de fábrica sigue deshabilitado. `resetWipe` rechaza cualquier borrado, con rutas predeterminadas o configuradas, antes de tocar archivos. El coordinador prototipo también falla en preflight por defecto, antes de purgar Brain o crear el journal. El preflight inyectable se usa en pruebas de orquestación y no es una autorización para producción.
+El reset de fábrica sigue deshabilitado. `resetWipe` rechaza cualquier borrado, con rutas predeterminadas o configuradas, antes de tocar archivos. El coordinador también falla en el preflight por defecto, antes de purgar Brain o crear el journal. El preflight inyectable se usa en pruebas de orquestación y no es una autorización para producción.
 
 El inspector de inventario no ejecuta borrados ni elimina la carrera entre inspeccionar y actuar. Sus rutas Gateway predeterminadas son un diagnóstico, no soportan overrides de configuración; no se debe usar su resultado como autorización. Cualquier ruta configurada que no pueda vincularse de manera segura a una raíz autorizada debe rechazarse, nunca normalizarse silenciosamente o ignorarse. La memoria Brain, sus sidecars, proveedores y locks Gateway/Brain están protegidos; también se rechazan colisiones y enlaces observados.
 
@@ -39,3 +39,18 @@ La guarda de arranque usa `flock` de Linux sobre `SDK_GATEWAY_LOCK_PATH.guard`, 
 Recovery crea el lifecycle en fase `recovery`. El listener de salud en `STATUS_HOST` y `STATUS_PORT` responde 200 en `/health` con `ready: false` y 503 en `/ready`. En arranque normal, `/ready` responde 200 después de inicializar el runtime. El proceso en recovery registra el código, fase, ID y resultado de purga disponibles. Contactos, SQLite, adaptadores, monitores, temporizadores de trabajo y el bus normal quedan fuera de ese arranque.
 
 El bus mínimo de recovery usa `INTERNAL_BUS_HOST` e `INTERNAL_BUS_PORT`. Exige la misma firma de Panel que la API v1, con verificación de actor, método, destino, cuerpo, expiración y replay. `GET /status` requiere `admin:write`. `GET /v1/session` requiere `conversations:read` y devuelve el actor verificado, política pausada en `ignored_all`, un cursor vacío con epoch propio del proceso y el diagnóstico. Las demás solicitudes con firma válida reciben 503 `RESET_RECOVERY_REQUIRED`. El diagnóstico está limitado al estado, disponibilidad, código, fase, ID y resultado de la purga. Los dos Paneles permiten actualizar esa lectura manualmente. El reset permanece deshabilitado.
+
+
+## Integración del coordinador J5
+
+El bootstrap entrega al runtime el mismo journal validado y la guarda de instancia
+sigue en poder del Gateway. El bus interno y la confirmación de self-chat
+comparten una entrada que comprueba `FACTORY_RESET_DISABLED` antes de invocar
+el coordinador. El CLI local rechaza la operación antes de parar procesos. Se
+retiran el borrado directo y el relanzamiento de las rutas de fábrica.
+
+El preflight del coordinador en runtime conserva el rechazo por defecto. El Brain
+desplegado carece del endpoint de recibo validado y la primitiva de borrado conserva
+`RESET_WIPE_UNAVAILABLE`. Para habilitar el reset se requieren además inventario
+derivado de la configuración, drenaje completo, recibo real de Brain y manejo
+verificado del reinicio y self-chat. J5 no habilita el reset ni cierra BUG-083.
