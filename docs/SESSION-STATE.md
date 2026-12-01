@@ -1789,3 +1789,5 @@ En el sandbox existente `/tmp/opencode/sdk-bot-r3-iso.sh`, la suite focal pasó 
 En el worktree creado desde `9901952` se incluyeron los prototipos auxiliares desconectados necesarios para reproducir la unidad. Una copia limpia de ese worktree pasó 49/49 pruebas focales, ESLint y `node --check` en el mismo sandbox.
 
 El endurecimiento posterior pasó 65/65 pruebas focales, ESLint y `node --check` con Node 22.22.1 en el mismo sandbox. Los casos nuevos comprueban que otro proceso ve el recibo después de fallos y cortes durante la finalización, y que sustituir el directorio no redirige el borrado. Las pruebas de almacenamiento usan temporales, fallos inyectados y un fixture de `mountinfo`.
+
+La revisión de `b8459e8` reprodujo dos fallos. La finalización podía informar error después de retirar el último marcador y una lectura concurrente podía devolver ausencia mientras `begin()` publicaba el registro. El arreglo mueve la última validación antes del retiro del marcador y confirma la ausencia con una segunda lectura del journal. Las dos regresiones fallaron sobre `b8459e8` y pasaron con el arreglo. Suite focal 69/69, ESLint y `node --check` pasaron en el sandbox.

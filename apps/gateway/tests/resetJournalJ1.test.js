@@ -247,6 +247,55 @@ test('interrupted finalization preserves the verified receipt across processes',
     }
 });
 
+test('mount validation failure after journal deletion retains the receipt', t => {
+    const dir = fixture(t);
+    const resetId = 'mount-validation';
+    const record = prepareFinalization(dir, resetId);
+    const fsApi = Object.create(fs);
+    let journalRemoved = false;
+    fsApi.unlinkSync = target => {
+        fs.unlinkSync(target);
+        if (path.basename(target) === '.reset-journal.json') journalRemoved = true;
+    };
+    const journal = createResetJournal(dir, {
+        fsApi,
+        validateMount() {
+            if (journalRemoved) throw Object.assign(new Error('fixture mount error'), { code: 'RESET_JOURNAL_STORE_UNAVAILABLE' });
+        }
+    });
+    assert.throws(() => journal.finalize(resetId), { code: 'RESET_JOURNAL_STORE_UNAVAILABLE' });
+    assert.deepEqual(inspectFromNewProcess(dir), { record, recovery: true, canFinalize: false });
+});
+
+test('after removing the durable marker, finalization cannot report a cleanup error', t => {
+    const dir = fixture(t);
+    const resetId = 'commit-point';
+    prepareFinalization(dir, resetId);
+    const fsApi = Object.create(fs);
+    let unlocked = false;
+    let closeFailed = false;
+    fsApi.unlinkSync = target => {
+        fs.unlinkSync(target);
+        if (path.basename(target) === '.reset-journal.lock') unlocked = true;
+    };
+    fsApi.closeSync = fd => {
+        fs.closeSync(fd);
+        if (unlocked) {
+            closeFailed = true;
+            throw Object.assign(new Error('fixture descriptor close error'), { code: 'EIO' });
+        }
+    };
+    const journal = createResetJournal(dir, {
+        fsApi,
+        validateMount() {
+            assert.equal(unlocked, false, 'all validation must precede the commit point');
+        }
+    });
+    assert.doesNotThrow(() => journal.finalize(resetId));
+    assert.equal(closeFailed, true, 'the test must inject a cleanup failure');
+    assert.deepEqual(inspectFromNewProcess(dir), { record: null, recovery: false, canFinalize: false });
+});
+
 test('directory replacement during finalization cannot redirect the unlink to a canary', t => {
     const root = fixture(t);
     const dir = path.join(root, 'state');
@@ -280,6 +329,28 @@ test('directory replacement during finalization cannot redirect the unlink to a 
     assert.deepEqual(inspectFromNewProcess(dir), {
         record: { phase: 'unavailable', code: 'RESET_JOURNAL_STORE_UNAVAILABLE' }, recovery: true, canFinalize: false
     });
+});
+
+test('post-finalization inspection rejects a directory replaced at commit', t => {
+    const root = fixture(t);
+    const dir = path.join(root, 'state');
+    fs.mkdirSync(dir);
+    const resetId = 'swap-at-commit';
+    prepareFinalization(dir, resetId);
+    const fsApi = Object.create(fs);
+    fsApi.unlinkSync = target => {
+        if (path.basename(target) === '.reset-journal.lock') {
+            fs.renameSync(dir, path.join(root, 'original'));
+            fs.mkdirSync(dir);
+            fs.writeFileSync(path.join(dir, 'canary'), 'keep');
+        }
+        fs.unlinkSync(target);
+    };
+    const journal = createResetJournal(dir, { fsApi });
+    journal.finalize(resetId);
+    assert.equal(journal.needsRecovery(), true);
+    assert.equal(journal.read().code, 'RESET_JOURNAL_STORE_UNAVAILABLE');
+    assert.equal(fs.readFileSync(path.join(dir, 'canary'), 'utf8'), 'keep');
 });
 
 test('exclusive lock fails closed while a separate process owns the journal lock', async t => {

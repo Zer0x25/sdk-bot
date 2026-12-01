@@ -45,6 +45,7 @@ function sameDirectory(a, b) {
 function withJournalDirectory(directory, fsApi, action) {
     let fd;
     let store;
+    let committed = false;
     try {
         fd = openDirectory(directory, fsApi);
         const anchor = descriptorPath(fd);
@@ -54,6 +55,10 @@ function withJournalDirectory(directory, fsApi, action) {
             fd,
             identity,
             entry: name => path.join(anchor, name),
+            commit(change) {
+                change();
+                committed = true;
+            },
             assertCurrent() {
                 let check;
                 try {
@@ -70,7 +75,17 @@ function withJournalDirectory(directory, fsApi, action) {
         if (fd !== undefined) fsApi.closeSync(fd);
         throw unavailable(error);
     }
-    try { return action(store); } finally { fsApi.closeSync(fd); }
+    let result;
+    let closeError;
+    try { result = action(store); }
+    finally {
+        try { fsApi.closeSync(fd); }
+        catch (error) { closeError = error; }
+    }
+    // A cleanup failure on the read-only descriptor cannot undo a mutation
+    // already synchronized and committed by the caller.
+    if (closeError && !committed) throw closeError;
+    return result;
 }
 
 module.exports = { sameDirectory, unavailable, withJournalDirectory };

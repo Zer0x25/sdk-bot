@@ -103,16 +103,17 @@ function createResetJournal(dir, { identity, validateMount = () => {}, fsApi = f
 
     const unavailableState = { phase: 'unavailable', code: 'RESET_JOURNAL_STORE_UNAVAILABLE' };
 
+    function assertStoreCurrent(store) {
+        store.assertCurrent();
+        validateMount(store);
+    }
+
     function useStore(action) {
         if (!expected) throw unavailable();
         return withJournalDirectory(dir, fsApi, store => {
             if (!sameDirectory(expected, store.identity)) throw unavailable();
-            validateMount(store);
-            store.assertCurrent();
-            const result = action(store);
-            store.assertCurrent();
-            validateMount(store);
-            return result;
+            assertStoreCurrent(store);
+            return action(store);
         });
     }
 
@@ -132,8 +133,7 @@ function createResetJournal(dir, { identity, validateMount = () => {}, fsApi = f
                 if (evidence) fsApi.writeFileSync(fd, JSON.stringify(evidence));
                 fsApi.fsyncSync(fd);
                 fsApi.fsyncSync(store.fd);
-                store.assertCurrent();
-                validateMount(store);
+                assertStoreCurrent(store);
                 change();
                 fsApi.fsyncSync(store.fd);
                 keepLock = false;
@@ -143,12 +143,11 @@ function createResetJournal(dir, { identity, validateMount = () => {}, fsApi = f
             finally {
                 fsApi.closeSync(fd);
                 if (!keepLock) {
-                    store.assertCurrent();
-                    validateMount(store);
+                    assertStoreCurrent(store);
                     // This is the commit point: all journal changes are already
                     // durable. If the unlock is lost in a crash the marker can
                     // reappear, which conservatively requires recovery.
-                    fsApi.unlinkSync(lockname);
+                    store.commit(() => fsApi.unlinkSync(lockname));
                 }
             }
         });
@@ -258,10 +257,12 @@ function createResetJournal(dir, { identity, validateMount = () => {}, fsApi = f
     function inspect() {
         try {
             return useStore(store => {
-                // Read the journal before the marker: a finalizer cannot delete
-                // the journal until the marker is durable.
-                const record = readRaw(store);
+                let record = readRaw(store);
                 const marker = readRaw(store, LOCK_NAME);
+                // A concurrent begin may publish the journal and remove its
+                // marker between the first two reads. Confirm absence again.
+                if (record === null && marker === null) record = readRaw(store);
+                assertStoreCurrent(store);
                 return {
                     record: record ?? (marker?.phase === 'restart_pending' ? marker : null),
                     locked: marker !== null

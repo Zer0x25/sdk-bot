@@ -56,6 +56,61 @@ test('two separate processes racing begin produce exactly one winner', async t =
     assert.ok(['one', 'two'].includes(createResetJournal(dir).read().resetId));
 });
 
+test('inspection sees the journal when a concurrent begin publishes it and unlocks between reads', { timeout: 8000 }, async t => {
+    const dir = fixture(t);
+    const marker = path.join(dir, '.reset-journal.lock');
+    const release = path.join(dir, 'release-writer');
+    const script = `
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const fsApi = Object.create(fs);
+        fsApi.openSync = (target, ...args) => {
+            const fd = fs.openSync(target, ...args);
+            if (path.basename(target) === '.reset-journal.lock' && args[0] === 'wx') {
+                process.stdout.write('locked\\n');
+                const pause = new Int32Array(new SharedArrayBuffer(4));
+                const deadline = Date.now() + 3000;
+                while (!fs.existsSync(process.argv[3])) {
+                    if (Date.now() >= deadline) throw new Error('reader did not release writer');
+                    Atomics.wait(pause, 0, 0, 5);
+                }
+            }
+            return fd;
+        };
+        require(process.argv[1]).createResetJournal(process.argv[2], { fsApi }).begin('inflight');
+    `;
+    const modulePath = require.resolve('../services/resetJournal');
+    const child = spawn(process.execPath, ['-e', script, modulePath, dir, release], { stdio: ['ignore', 'pipe', 'inherit'] });
+    t.after(() => { if (child.exitCode === null) child.kill(); });
+    const exited = once(child, 'exit');
+    await once(child.stdout, 'data');
+    assert.equal(fs.existsSync(marker), true);
+
+    const fsApi = Object.create(fs);
+    let releasedWriter = false;
+    fsApi.openSync = (target, ...args) => {
+        try { return fs.openSync(target, ...args); }
+        catch (error) {
+            if (error.code === 'ENOENT' && path.basename(target) === '.reset-journal.json' && !releasedWriter) {
+                releasedWriter = true;
+                fs.writeFileSync(release, '');
+                const pause = new Int32Array(new SharedArrayBuffer(4));
+                const deadline = Date.now() + 3000;
+                while (fs.existsSync(marker)) {
+                    if (Date.now() >= deadline) throw new Error('writer did not unlock', { cause: error });
+                    Atomics.wait(pause, 0, 0, 5);
+                }
+            }
+            throw error;
+        }
+    };
+    const needsRecovery = createResetJournal(dir, { fsApi }).needsRecovery();
+    assert.deepEqual(await exited, [0, null]);
+    assert.equal(releasedWriter, true);
+    assert.equal(createResetJournal(dir).read().resetId, 'inflight');
+    assert.equal(needsRecovery, true);
+});
+
 test('process crash around rename and file or directory fsync preserves recovery', t => {
     const root = fixture(t), modulePath = require.resolve('../services/resetJournal');
     for (const stage of ['before-rename', 'after-rename', 'before-file-fsync', 'after-dir-fsync']) {
