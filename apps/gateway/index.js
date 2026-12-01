@@ -50,7 +50,7 @@ async function bootstrap() {
     if (locked || record !== null) return recover(record?.code ?? 'RESET_RECOVERY_REQUIRED', record);
 
     runtime = require('./runtime');
-    runtime.start();
+    runtime.start(journal);
 }
 
 if (require.main === module) {

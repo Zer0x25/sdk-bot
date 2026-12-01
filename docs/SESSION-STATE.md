@@ -1828,3 +1828,25 @@ validación del montaje. También pasaron el lint y el typecheck del Gateway,
 529 pruebas de su suite y la prueba de servicio del Panel ejecutada después
 de construir Vite. No se simuló pérdida de alimentación o del host. El
 coordinador sigue desconectado y el reset de fábrica continúa deshabilitado.
+
+## J5 | Coordinador detrás del bloqueo de fábrica
+
+El Gateway construye un coordinador con el journal que validó el bootstrap.
+La ruta autenticada de fábrica y el self-chat comparten la entrada que
+rechaza con `RESET_FACTORY_DISABLED` antes de invocarlo. El CLI rechaza antes
+de inspeccionar o detener procesos. Las rutas de fábrica ya no tienen un
+borrado o relanzamiento directo. El preflight y la primitiva de borrado
+siguen fallando de forma cerrada. BUG-083 sigue pendiente.
+
+En pruebas aisladas, un POST firmado al Gateway real devolvió 503 tras dos
+arranques sobre el mismo almacenamiento temporal. El almacén del journal
+quedó vacío y la sesión siguió disponible. También se comprobó que el bloqueo
+no invoca un coordinador instalado. Pasaron lint, typecheck, build de Vite,
+68 pruebas de Panel y 530 de Gateway. Las pruebas focales del bloqueo se
+repitieron tras reforzar la aserción del coordinador.
+
+Antes de J5 se reconstruyeron Gateway y Panel de la instancia Docker local de
+operación con `5b5bed4`. La imagen pasó J4 sobre volúmenes desechables. La
+instancia conservó `sdk-bot-production-state`, devolvió HTTP 200 en `/ready`
+y sirvió la sesión del Panel. El dominio público devolvía 530 y WhatsApp
+reconectaba desde antes del rebuild. J5 quedó para revisión en una rama local.

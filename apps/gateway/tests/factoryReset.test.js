@@ -25,6 +25,8 @@ process.env.SDK_BRAIN_LOCK_PATH = path.join(tmp, '.brain.lock');
 const {
     getStatePaths,
     performFactoryReset,
+    requestCoordinatedFactoryReset,
+    setResetCoordinator,
     lockFiles,
     setWiping,
     isWiping
@@ -46,13 +48,15 @@ test('getStatePaths resuelve todas las rutas con las env vars (temporales)', () 
     assert.strictEqual(locks.brain, path.join(tmp, '.brain.lock'));
 });
 
-test('el reset de fábrica se rechaza antes de borrar cualquier entrada', () => {
+test('el reset de fábrica se rechaza antes de invocar el coordinador o borrar estado', async () => {
     for (const entry of getStatePaths()) {
         fs.mkdirSync(path.dirname(entry.path), { recursive: true });
         if (entry.kind === 'dir') fs.mkdirSync(entry.path, { recursive: true });
         else fs.writeFileSync(entry.path, 'fixture');
     }
     const before = getStatePaths().map(entry => [entry.path, fs.existsSync(entry.path)]);
+    setResetCoordinator({ run: async () => { assert.fail('se invocó el coordinador con el reset deshabilitado'); } });
+    assert.equal((await requestCoordinatedFactoryReset()).code, 'RESET_FACTORY_DISABLED');
     assert.throws(() => performFactoryReset(), { code: 'RESET_FACTORY_DISABLED' });
     for (const [entry, existed] of before) assert.equal(fs.existsSync(entry), existed);
 });

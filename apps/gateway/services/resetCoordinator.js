@@ -1,4 +1,3 @@
-// Prototype is not wired to HTTP, CLI, self-chat, or factoryReset.
 // A successful result means only this injected protocol finished; restart is separate.
 //
 // SINGLE-USE CONTRACT (static-review finding #2, fixed)

@@ -12,14 +12,12 @@
  *      sigue normal (va a la IA del self-chat) sin cancelar el timer.
  * Intercepción en messageHandler.js (mismo patrón que broadcastService):
  * `tryCleanConfirm` se consume ANTES de la IA en self-chat.
- * Al confirmar: performFactoryReset + reinicio del gateway (y del brain si
- * es service de systemd).
+ * La confirmación se delega al coordinador del Gateway.
  */
-const { FACTORY_RESET_DISABLED, prepareFactoryReset, performFactoryReset, setWiping, isWiping, restartGatewayProcess, restartBrainIfSystemd } = require('./factoryReset');
+const { FACTORY_RESET_DISABLED, FACTORY_RESET_DISABLED_MESSAGE, requestCoordinatedFactoryReset, setWiping, isWiping } = require('./factoryReset');
 const { cat } = require('./logger');
 
 const log = cat('CORE');
-const logError = cat('ERROR');
 
 /** Palabra mágica — igual en web (`BORRAR-TODO`), CLI y self-chat. */
 const MAGIC_WORD = 'BORRAR-TODO';
@@ -64,7 +62,7 @@ function hasPendingCleanReset() {
  * @returns {string}
  */
 function requestCleanReset(sock, remoteJid) {
-    if (FACTORY_RESET_DISABLED) return '🔒 Reset de fábrica temporalmente deshabilitado por seguridad. No se ha borrado ningún dato.';
+    if (FACTORY_RESET_DISABLED) return '🔒 ' + FACTORY_RESET_DISABLED_MESSAGE;
     if (executed || isWiping()) {
         return '🧨 *Reset limpio ya en curso* — el gateway se está reiniciando. Espera a que la página/chat vuelva en ~15s.';
     }
@@ -118,31 +116,10 @@ async function tryCleanConfirm(text, activeSock, remoteJid) {
         return true;
     }
 
-    // Confirmado: ejecutar el reset limpio
     clearPending();
-    setWiping(true);
-    log.warn('🧨 [RESET-CLEAN] Confirmado por el admin. Ejecutando reset limpio...');
-    try { await prepareFactoryReset(); }
-    catch {
-        setWiping(false);
-        await activeSock.sendMessage(remoteJid, { text: '🔴 Reset limpio abortado: no se pudo cerrar el archivo de conversaciones.' });
-        return true;
-    }
-    const report = performFactoryReset();
-    if (report.errors.length > 0) {
-        setWiping(false);
-        logError.error('🧨 [RESET-CLEAN] Operación abortada; consultar el resultado mostrado al administrador.');
-        await activeSock.sendMessage(remoteJid, { text: `🔴 *Reset limpio abortado:* no se pudo borrar ${report.errors[0]}` });
-        return true;
-    }
-    executed = true;
-    const brainNote = restartBrainIfSystemd()
-        ? ' y brain'
-        : '.\n👋 Si el brain corre manual, reinícialo para limpiar su memoria en RAM';
-    await activeSock.sendMessage(remoteJid, {
-        text: `🧨 *Reset limpio ejecutado:* ${report.deleted.length} elementos borrados (${report.missing.length} no existían).\n\n♻️ Reiniciando gateway${brainNote}… La app queda como recién instalada: vincula de nuevo con QR o con número.`
-    });
-    restartGatewayProcess();
+    const result = await requestCoordinatedFactoryReset();
+    executed = result.success;
+    if (!result.success) await activeSock.sendMessage(remoteJid, { text: result.message });
     return true;
 }
 

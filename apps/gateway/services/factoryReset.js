@@ -1,33 +1,19 @@
 // @ts-check
 /**
- * 🧹 FASE 7: Reset limpio (factory reset) — punto ÚNICO de borrado.
- * Borra TODO el estado de runtime para dejar la app "como recién clonada":
- * sesión de WhatsApp, agenda, configuración, broadcasts, cola, memoria del
- * brain, logs y locks. Los perfiles SOUL NO se tocan (versionados en git).
- *
- * Lo consumen:
- *   - reset-clean.js (CLI, `npm run clean`): detiene instancias → borra → relanza.
- *   - internalBus.js: POST /api/reset con clean:true.
- *
- * Rutas: mismas env vars que los módulos productores (SDK_AUTH_DIR,
- * SDK_CONTACTS_DB_PATH, …) para que los tests apunten a temporales y el
- * borrado nunca desincronice del estado real. Los locks tienen env propios
- * (SDK_GATEWAY_LOCK_PATH / SDK_BRAIN_LOCK_PATH) respetados por ambos productores;
- * en tests TODAS las rutas deben apuntar a temporales, nunca a una instancia real.
- *
- * Flag `wiping`: mientras el reset limpio está en curso, el gateway NO debe
- * volcar su caché RAM a disco (al reiniciar, un flush reescribiría las DBs
- * recién borradas — resistiría el wipe). db.js e index.js lo consultan.
+ * Inventario de estado del Gateway, guardas de reset y reinicio de proceso.
+ * Los cambios a las rutas de runtime deben reflejarse en el inventario.
  */
-const fs = require('fs');
 const path = require('path');
+const { randomUUID } = require('node:crypto');
 const { execFile } = require('child_process');
 const { CONTACTS_FILE_PATH, SETTINGS_FILE_PATH } = require('../config');
 const { cat, safeErrorLabel } = require('./logger');
 const { statePaths: conversationPaths, attachmentDirectory } = require('./conversations/paths');
 const { GATEWAY_STATE_DIR, BRAIN_STATE_DIR } = require('../lib/repoPaths');
 const { gatewayUnit, brainUnit, systemdUnitAction, systemctlArgv } = require('../lib/systemdScope');
+const { failClosedResetWipe } = require('./resetWipe');
 const FACTORY_RESET_DISABLED = true;
+const FACTORY_RESET_DISABLED_MESSAGE = 'Reset de fábrica temporalmente deshabilitado por seguridad. No se ha borrado ningún dato.';
 
 const logError = cat('ERROR');
 
@@ -47,9 +33,22 @@ const GATEWAY_LOG_DIR = () => process.env.SDK_ADMIN_WEB_LOG_GATEWAY || path.join
 const BRAIN_LOG_DIR = () => process.env.SDK_ADMIN_WEB_LOG_BRAIN || path.join(BRAIN_STATE_DIR, 'logs');
 
 let wiping = false;
-let beforeReset = async () => {};
-function setBeforeReset(closer) { beforeReset = closer; }
-async function prepareFactoryReset() { await beforeReset(); }
+/** @type {ReturnType<typeof import('./resetCoordinator').createResetCoordinator> | undefined} */
+let resetCoordinator;
+
+/** @param {NonNullable<typeof resetCoordinator>} coordinator */
+function setResetCoordinator(coordinator) { resetCoordinator = coordinator; }
+
+async function requestCoordinatedFactoryReset() {
+    if (FACTORY_RESET_DISABLED) return { success: false, code: 'RESET_FACTORY_DISABLED', message: FACTORY_RESET_DISABLED_MESSAGE };
+    if (!resetCoordinator) return { success: false, code: 'RESET_WIPE_UNAVAILABLE', message: 'El reset seguro todavía no está disponible.' };
+    const result = await resetCoordinator.run(randomUUID());
+    return {
+        success: result.ok,
+        code: result.code,
+        message: result.ok ? 'Borrado completado. Reinicio pendiente.' : 'El reset de fábrica no se completó.'
+    };
+}
 
 /**
  * True mientras un reset limpio está en curso: los flushes de RAM a disco
@@ -96,39 +95,10 @@ function getStatePaths() {
     ];
 }
 
-/**
- * Borra TODO el estado de runtime. Atómico por archivo (rmSync); si algo
- * falla, corta y devuelve el error (el llamador NO debe reiniciar a medias).
- * @returns {{deleted: string[], missing: string[], errors: string[]}}
- */
+/** Entrada directa bloqueada. El Gateway usa el coordinador. */
 function performFactoryReset() {
-    if (FACTORY_RESET_DISABLED) throw Object.assign(new Error('Reset de fábrica deshabilitado por seguridad.'), { code: 'RESET_FACTORY_DISABLED' });
-    const deleted = [];
-    const missing = [];
-    const errors = [];
-    // Directorios de logs que deben quedar EXISTIENDO (vacíos) tras el wipe:
-    // si el brain no se reinicia en manual/dev, su RotatingFileHandler sigue
-    // apuntando al inode borrado y deja de escribir; el panel deja de ver logs.
-    // Recrearlos vacíos evita ese estado muerto (F7 fix: brain sin logs).
-    const LOG_DIRS_TO_KEEP = [GATEWAY_LOG_DIR(), BRAIN_LOG_DIR()];
-    for (const entry of getStatePaths()) {
-        try {
-            if (fs.existsSync(entry.path)) {
-                fs.rmSync(entry.path, { recursive: true, force: true });
-                deleted.push(entry.label);
-            } else {
-                missing.push(entry.label);
-            }
-        } catch (e) {
-            const msg = e instanceof Error ? e.message : String(e);
-            errors.push(`${entry.label} (${entry.path}): ${msg}`);
-        }
-    }
-    // Recrea los dirs de logs vacíos (los borramos arriba si existían).
-    for (const dir of LOG_DIRS_TO_KEEP) {
-        try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { /* no fatal */ }
-    }
-    return { deleted, missing, errors };
+    if (FACTORY_RESET_DISABLED) throw Object.assign(new Error(FACTORY_RESET_DISABLED_MESSAGE), { code: 'RESET_FACTORY_DISABLED' });
+    return failClosedResetWipe();
 }
 
 /**
@@ -167,4 +137,4 @@ function restartBrainIfSystemd(deps = {}) {
     return true;
 }
 
-module.exports = { FACTORY_RESET_DISABLED, setBeforeReset, prepareFactoryReset, getStatePaths, performFactoryReset, setWiping, isWiping, lockFiles, restartGatewayProcess, restartBrainIfSystemd };
+module.exports = { FACTORY_RESET_DISABLED, FACTORY_RESET_DISABLED_MESSAGE, setResetCoordinator, requestCoordinatedFactoryReset, getStatePaths, performFactoryReset, setWiping, isWiping, lockFiles, restartGatewayProcess, restartBrainIfSystemd };

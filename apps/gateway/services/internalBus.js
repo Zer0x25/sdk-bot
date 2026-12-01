@@ -56,7 +56,7 @@ const { findKeyByDigits } = require('./contactsRepository');
 const { setNumberState, setContactProfile } = require('./stateService');
 const { num } = require('../tuning');
 const {
-    FACTORY_RESET_DISABLED, lockFiles, performFactoryReset, prepareFactoryReset, setWiping, restartGatewayProcess, restartBrainIfSystemd
+    lockFiles, requestCoordinatedFactoryReset, restartGatewayProcess
 } = require('./factoryReset');
 const { cat, errMsg, safeErrorLabel } = require('./logger');
 
@@ -614,26 +614,9 @@ async function requestPairing(phone) {
 
 
 async function performReset(clean = false) {
-    if (clean && FACTORY_RESET_DISABLED) return { success: false, code: 'RESET_FACTORY_DISABLED', message: 'Reset de fábrica temporalmente deshabilitado por seguridad. No se ha borrado ningún dato.' };
+    if (clean) return requestCoordinatedFactoryReset();
     if (resetInProgress) return { success: false, message: 'Reset ya en curso…' };
     resetInProgress = true;
-    if (clean) {
-        setWiping(true);
-        try { await prepareFactoryReset(); }
-        catch {
-            setWiping(false); resetInProgress = false;
-            return { success: false, message: 'No se pudo cerrar el archivo de conversaciones.' };
-        }
-        const report = performFactoryReset();
-        if (report.errors.length > 0) {
-            setWiping(false);
-            resetInProgress = false;
-            return { success: false, message: `Reset limpio abortado: ${report.errors[0]}` };
-        }
-        restartBrainIfSystemd();
-        scheduleRestart();
-        return { success: true, message: `Reset limpio: ${report.deleted.length} elementos borrados; reiniciando.` };
-    }
     let deleted = false;
     try {
         const authDir = AUTH_DIR_RESOLVER();
@@ -1048,7 +1031,10 @@ function routeApi(req, res, pathname, params) {
     if (pathname === '/reset' && req.method === 'POST') {
         readBody(req).then((b) => {
             if (b.confirm !== true) return sendJson(res, 400, { success: false, message: 'Se requiere confirm: true (el front pide confirmación antes de llamar)' });
-            performReset(!!b.clean).then((r) => sendJson(res, r.code === 'RESET_FACTORY_DISABLED' ? 503 : 200, r));
+            performReset(!!b.clean).then(result => {
+                const unavailable = result.code === 'RESET_FACTORY_DISABLED' || result.code === 'RESET_WIPE_UNAVAILABLE';
+                sendJson(res, unavailable ? 503 : 200, result);
+            });
         });
         return;
     }
