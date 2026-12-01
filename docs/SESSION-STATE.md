@@ -1779,3 +1779,11 @@ prueba `preserve` (8 bytes), sin secretos; no hay copias ni historial Git que
 permitan recuperar un contenido anterior. No se modificó ni eliminó: mientras
 exista, Brain lo considera configuración corrupta y responde 503. Requiere
 decisión del usuario antes de retirarlo o reemplazarlo.
+
+## Journal de reset J0/J1 (trabajo desconectado)
+
+Se añadió un journal versionado y una factoría con validación de ruta y montaje, además de protección en el inventario y configuración en Compose. El coordinador prototipo conserva el recibo y reporte sanitizados; ni el journal ni recovery se han conectado al entrypoint, y el borrado permanece deshabilitado. La revisión independiente detectó y motivó pruebas del lock huérfano y fallos de sincronización. J1 no se considera aprobado para conectar J2: sigue pendiente resolver la pérdida de evidencia ante fallos simultáneos al sincronizar y restaurar, y la validación de rutas no impide sustituciones posteriores. Ver `apps/gateway/RESET_WIPE_POLICY.md`.
+
+En el sandbox existente `/tmp/opencode/sdk-bot-r3-iso.sh`, la suite focal pasó 43/43, incluidos procesos que compiten por `begin`, interrupciones alrededor de rename/fsync y errores EACCES/EROFS inyectados; ESLint y `node --check` de los JavaScript tocados también pasaron. Los errores de permisos se inyectaron: no se creó un montaje de solo lectura ni se probó la recreación de un volumen. No se recrearon servicios ni se modificó `index.js`.
+
+En el worktree creado desde `9901952` se incluyeron los prototipos auxiliares desconectados necesarios para reproducir la unidad. Una copia limpia de ese worktree pasó 49/49 pruebas focales, ESLint y `node --check` en el mismo sandbox.

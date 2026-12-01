@@ -29,6 +29,9 @@ gateway/broadcast_db.json
 
 # Lock de instancia única (evita dobles instancias)
 .gateway.lock
+.reset-journal.json
+.reset-journal.lock
+.reset-journal-*.tmp
 brain/.brain.lock
 
 # Logs rotados (R6)

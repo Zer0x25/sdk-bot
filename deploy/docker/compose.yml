@@ -85,6 +85,8 @@ services:
       SDK_BROADCAST_DB_PATH: /var/lib/sdk-bot/broadcast_db.json
       SDK_MESSAGE_QUEUE_PATH: /var/lib/sdk-bot/queue/pending_messages.jsonl
       SDK_GATEWAY_LOCK_PATH: /var/lib/sdk-bot/.gateway.lock
+      SDK_RESET_JOURNAL_PATH: /var/lib/sdk-bot/.reset-journal.json
+      SDK_RESET_JOURNAL_DOCKER: '1'
       BRAIN_MEMORY_DB: /var/lib/sdk-bot/memory.db
       BRAIN_PROVIDERS_CONFIG_PATH: /var/lib/sdk-bot/ai_providers.json
       SDK_ADMIN_WEB_LOG_GATEWAY: /app/gateway/logs

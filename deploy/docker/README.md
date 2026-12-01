@@ -65,3 +65,7 @@ Añade `deploy/docker/compose.local.yml` como override: publica el panel solo en
 un servidor expuesto usa el compose de producción sin ese override: el panel
 debe quedar solo en la red interna de Caddy, con `PANEL_GOOGLE_CLIENT_ID` y
 `PANEL_GOOGLE_CLIENT_SECRET` reales.
+
+# Journal de reset
+
+Compose reserva `SDK_RESET_JOURNAL_PATH=/var/lib/sdk-bot/.reset-journal.json` en el volumen `sdk_bot_state`. La configuración prepara la ruta para una integración futura; el arranque todavía no consulta el journal y el reset sigue deshabilitado. Al trasladar la ruta hay que inventariar la ubicación anterior y revisar cualquier journal existente antes de conectar recovery; no se migra ni elimina automáticamente.
