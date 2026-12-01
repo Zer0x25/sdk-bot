@@ -44,6 +44,11 @@ test('rejects configured path collisions, nested symlinks and hardlinks to prote
     fs.unlinkSync(path.join(opts.gatewayRoot, 'contacts_db.json'));
     fs.linkSync(opts.resetJournalPath, path.join(opts.gatewayRoot, 'contacts_db.json'));
     assert.throws(() => inspectGatewayResetInventory(opts), { code: 'RESET_PROTECTED_INODE' });
+    fs.unlinkSync(path.join(opts.gatewayRoot, 'contacts_db.json'));
+    const journalLock = path.join(path.dirname(opts.resetJournalPath), '.reset-journal.lock');
+    fs.writeFileSync(journalLock, 'recovery-fixture');
+    fs.linkSync(journalLock, path.join(opts.gatewayRoot, 'contacts_db.json'));
+    assert.throws(() => inspectGatewayResetInventory(opts), { code: 'RESET_PROTECTED_INODE' });
 });
 test('uses SDK_RESET_JOURNAL_PATH as a protected path when no explicit path is supplied', () => {
     const opts = setup();

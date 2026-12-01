@@ -172,110 +172,114 @@ test('separate processes can advance the same durable journal in order', t => {
     assert.equal(journal.canFinalize(), true);
 });
 
-test('an fsync error restores restart_pending; a failed restore is reported without a false recovery claim', t => {
-    const dir = fixture(t), journal = createResetJournal(dir), resetId = 'fsync-finalize';
+function prepareFinalization(dir, resetId) {
+    const journal = createResetJournal(dir);
     journal.begin(resetId);
     journal.mark(resetId, 'purging');
     journal.mark(resetId, 'closing', { memory: receipt(resetId) });
     journal.mark(resetId, 'wiping');
     journal.mark(resetId, 'restart_pending', { report: { deleted: [], missing: [], errors: [] } });
+    return journal.read();
+}
 
-    const originalFsync = fs.fsyncSync;
-    const originalLink = fs.linkSync;
-    const originalUnlink = fs.unlinkSync;
-    let journalWasUnlinked = false;
-    let failDirectoryFsync = true;
-    try {
-        fs.unlinkSync = target => {
-            const result = originalUnlink(target);
-            if (target === path.join(dir, '.reset-journal.json')) journalWasUnlinked = true;
-            return result;
-        };
-        fs.fsyncSync = fd => {
-            if (journalWasUnlinked && fs.fstatSync(fd).isDirectory() && failDirectoryFsync) {
-                failDirectoryFsync = false;
-                throw Object.assign(new Error('fixture directory fsync failure'), { code: 'EIO' });
-            }
-            return originalFsync(fd);
-        };
-        assert.throws(() => journal.finalize(resetId), { code: 'EIO' });
-        assert.equal(journal.read().phase, 'restart_pending');
-        assert.equal(journal.needsRecovery(), true);
+function runJournalProcess(dir, script, ...args) {
+    return spawnSync(process.execPath, ['-e', script, require.resolve('../services/resetJournal'), dir, ...args],
+        { encoding: 'utf8', timeout: 5000 });
+}
 
-        // Exercise the irreducible case: the directory fsync fails after unlink,
-        // then the restore cannot publish the evidence. The API must surface a
-        // distinct error; it cannot claim that the next process will recover.
-        journalWasUnlinked = false;
-        journal.finalize(resetId);
-        assert.equal(journal.read(), null);
-        journal.begin(`${resetId}-second`);
-        journal.mark(`${resetId}-second`, 'purging');
-        journal.mark(`${resetId}-second`, 'closing', { memory: receipt(`${resetId}-second`) });
-        journal.mark(`${resetId}-second`, 'wiping');
-        journal.mark(`${resetId}-second`, 'restart_pending', { report: { deleted: [], missing: [], errors: [] } });
-        journalWasUnlinked = false;
-        // Arrange both failure points only for the next finalize call.
-        fs.unlinkSync = target => {
-            const result = originalUnlink(target);
-            if (target === path.join(dir, '.reset-journal.json')) journalWasUnlinked = true;
-            return result;
-        };
-        let secondDirectoryFailure = true;
-        fs.fsyncSync = fd => {
-            if (journalWasUnlinked && fs.fstatSync(fd).isDirectory() && secondDirectoryFailure) {
-                secondDirectoryFailure = false;
-                throw Object.assign(new Error('fixture directory fsync failure'), { code: 'EIO' });
+function inspectFromNewProcess(dir) {
+    const result = runJournalProcess(dir, `
+        const j = require(process.argv[1]).createResetJournal(process.argv[2]);
+        process.stdout.write(JSON.stringify({ record: j.read(), recovery: j.needsRecovery(), canFinalize: j.canFinalize() }));
+    `);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+}
+
+test('interrupted finalization preserves the verified receipt across processes', t => {
+    const root = fixture(t);
+    for (const stage of ['before-unlink', 'after-unlink', 'before-unlock', 'unlock-error', 'sync-error']) {
+        const dir = path.join(root, stage);
+        fs.mkdirSync(dir);
+        const record = prepareFinalization(dir, stage);
+        const result = runJournalProcess(dir, `
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const j = require(process.argv[1]).createResetJournal(process.argv[2]);
+            const stage = process.argv[3];
+            const unlink = fs.unlinkSync, sync = fs.fsyncSync, open = fs.openSync, link = fs.linkSync;
+            const ioError = () => Object.assign(new Error('fixture I/O error'), { code: 'EIO' });
+            let journalRemoved = false;
+            fs.unlinkSync = target => {
+                const name = path.basename(target);
+                if (name === '.reset-journal.json') {
+                    if (stage === 'before-unlink') process.exit(23);
+                    unlink(target);
+                    journalRemoved = true;
+                    if (stage === 'after-unlink') process.exit(23);
+                    return;
+                }
+                if (stage === 'before-unlock') process.exit(23);
+                if (stage === 'unlock-error') throw ioError();
+                unlink(target);
+            };
+            fs.fsyncSync = fd => {
+                if (journalRemoved && stage === 'sync-error') throw ioError();
+                sync(fd);
+            };
+            fs.openSync = (target, ...options) => {
+                if (journalRemoved && stage === 'sync-error' && options[0] === 'wx') throw ioError();
+                return open(target, ...options);
+            };
+            fs.linkSync = (...options) => {
+                if (journalRemoved && stage === 'sync-error') throw ioError();
+                return link(...options);
+            };
+            try { j.finalize(stage); } catch (error) {
+                if (error.code === 'EIO') process.exit(23);
+                throw error;
             }
-            return originalFsync(fd);
-        };
-        fs.linkSync = (from, to) => {
-            if (journalWasUnlinked && to === path.join(dir, '.reset-journal.json')) throw Object.assign(new Error('fixture restore failure'), { code: 'EIO' });
-            return originalLink(from, to);
-        };
-        assert.throws(() => journal.finalize(`${resetId}-second`), { code: 'RESET_JOURNAL_EVIDENCE_RESTORE_FAILED' });
-        assert.equal(journal.read(), null);
-        assert.equal(journal.needsRecovery(), false);
-    } finally {
-        fs.fsyncSync = originalFsync;
-        fs.linkSync = originalLink;
-        fs.unlinkSync = originalUnlink;
+        `, stage);
+        assert.equal(result.status, 23, `${stage}: ${result.stderr}`);
+        assert.equal(fs.existsSync(path.join(dir, '.reset-journal.lock')), true, stage);
+        assert.deepEqual(inspectFromNewProcess(dir), { record, recovery: true, canFinalize: false }, stage);
+        assert.throws(() => createResetJournal(dir).finalize(stage), { code: 'RESET_JOURNAL_LOCKED' });
     }
 });
 
-test('a lock-unlink fsync failure leaves a visible recovery marker after finalization', t => {
-    const dir = fixture(t), journal = createResetJournal(dir), resetId = 'unlock-fsync';
-    journal.begin(resetId);
-    journal.mark(resetId, 'purging');
-    journal.mark(resetId, 'closing', { memory: receipt(resetId) });
-    journal.mark(resetId, 'wiping');
-    journal.mark(resetId, 'restart_pending', { report: { deleted: [], missing: [], errors: [] } });
+test('directory replacement during finalization cannot redirect the unlink to a canary', t => {
+    const root = fixture(t);
+    const dir = path.join(root, 'state');
+    const original = path.join(root, 'original');
+    const replacement = path.join(root, 'replacement');
+    fs.mkdirSync(dir);
+    fs.mkdirSync(replacement);
+    const record = prepareFinalization(dir, 'swapped');
+    fs.writeFileSync(path.join(replacement, '.reset-journal.json'), 'canary');
 
-    const originalFsync = fs.fsyncSync;
-    const originalUnlink = fs.unlinkSync;
-    let lockWasUnlinked = false;
-    let failOnce = true;
-    try {
+    const result = runJournalProcess(dir, `
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const j = require(process.argv[1]).createResetJournal(process.argv[2]);
+        const unlink = fs.unlinkSync;
         fs.unlinkSync = target => {
-            const result = originalUnlink(target);
-            if (target === path.join(dir, '.reset-journal.lock')) lockWasUnlinked = true;
-            return result;
-        };
-        fs.fsyncSync = fd => {
-            if (lockWasUnlinked && fs.fstatSync(fd).isDirectory() && failOnce) {
-                failOnce = false;
-                throw Object.assign(new Error('fixture lock fsync failure'), { code: 'EIO' });
+            if (path.basename(target) === '.reset-journal.json') {
+                fs.renameSync(process.argv[2], process.argv[3]);
+                fs.symlinkSync(process.argv[4], process.argv[2], 'dir');
             }
-            return originalFsync(fd);
+            return unlink(target);
         };
-        assert.throws(() => journal.finalize(resetId), { code: 'EIO' });
-        assert.equal(journal.read().phase, 'restart_pending');
-        assert.equal(fs.existsSync(path.join(dir, '.reset-journal.lock')), true);
-        assert.equal(journal.needsRecovery(), true);
-        assert.equal(journal.canFinalize(), false);
-    } finally {
-        fs.fsyncSync = originalFsync;
-        fs.unlinkSync = originalUnlink;
-    }
+        try { j.finalize('swapped'); } catch (error) {
+            if (error.code === 'RESET_JOURNAL_STORE_UNAVAILABLE' && j.needsRecovery()) process.exit(23);
+            throw error;
+        }
+    `, original, replacement);
+    assert.equal(result.status, 23, result.stderr);
+    assert.equal(fs.readFileSync(path.join(replacement, '.reset-journal.json'), 'utf8'), 'canary');
+    assert.deepEqual(inspectFromNewProcess(original), { record, recovery: true, canFinalize: false });
+    assert.deepEqual(inspectFromNewProcess(dir), {
+        record: { phase: 'unavailable', code: 'RESET_JOURNAL_STORE_UNAVAILABLE' }, recovery: true, canFinalize: false
+    });
 });
 
 test('exclusive lock fails closed while a separate process owns the journal lock', async t => {

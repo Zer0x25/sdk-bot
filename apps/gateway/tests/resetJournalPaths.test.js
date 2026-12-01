@@ -14,9 +14,14 @@ function tempDir(t, prefix = 'reset-journal-paths-') {
     return directory;
 }
 
-function mountInfoAt(directory) {
-    const escaped = directory.replace(/\\/g, '\\134').replace(/ /g, '\\040');
-    return `47 26 8:1 / ${escaped} rw,relatime - ext4 /dev/test rw\n`;
+function mountInfoAt(directory, mountPath = directory) {
+    const fd = fs.openSync(directory, 'r');
+    let mountId;
+    try { mountId = /^mnt_id:\s*(\d+)$/m.exec(fs.readFileSync(`/proc/self/fdinfo/${fd}`, 'utf8'))[1]; }
+    finally { fs.closeSync(fd); }
+
+    const escaped = mountPath.replace(/\\/g, '\\134').replace(/ /g, '\\040');
+    return `${mountId} 26 8:1 / ${escaped} rw,relatime - ext4 /dev/test rw\n`;
 }
 
 function fsWithoutDockerMarker() {
@@ -43,6 +48,22 @@ test('resolved journal uses the validated store and rejects invalid configuratio
     journal.begin('resolved1');
     assert.equal(journal.read().resetId, 'resolved1');
     assert.equal(fs.existsSync(path.join(gatewayStateDir, '.reset-journal.json')), true);
+});
+
+test('an existing journal instance rejects an empty directory substituted after validation', t => {
+    const root = tempDir(t);
+    const gatewayStateDir = path.join(root, 'state');
+    const original = path.join(root, 'original');
+    fs.mkdirSync(gatewayStateDir);
+    const journal = createResolvedResetJournal({ env: {}, gatewayStateDir });
+    journal.begin('original');
+    fs.renameSync(gatewayStateDir, original);
+    fs.mkdirSync(gatewayStateDir);
+    assertCode(() => journal.begin('replacement'), 'RESET_JOURNAL_STORE_UNAVAILABLE');
+    assert.equal(journal.read().code, 'RESET_JOURNAL_STORE_UNAVAILABLE');
+    assert.equal(journal.needsRecovery(), true);
+    assert.deepEqual(fs.readdirSync(gatewayStateDir), []);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(original, '.reset-journal.json'), 'utf8')).resetId, 'original');
 });
 
 test('production requires explicit journal path', () => {
@@ -107,11 +128,20 @@ test('production requires an exact mountpoint for the configured Docker state di
         SDK_RESET_JOURNAL_PATH: path.join(dockerStateDir, '.reset-journal.json')
     };
 
-    fs.writeFileSync(mountInfoPath, mountInfoAt(`${dockerStateDir}-similar`));
+    fs.writeFileSync(mountInfoPath, mountInfoAt(dockerStateDir, `${dockerStateDir}-similar`));
+    assertCode(() => resolveResetJournalPath({ env, dockerStateDir, dockerMode: true, mountInfoPath }), 'RESET_JOURNAL_STORE_UNAVAILABLE');
+
+    const wrongMount = mountInfoAt(dockerStateDir).replace(/^\d+/, '0');
+    fs.writeFileSync(mountInfoPath, wrongMount);
     assertCode(() => resolveResetJournalPath({ env, dockerStateDir, dockerMode: true, mountInfoPath }), 'RESET_JOURNAL_STORE_UNAVAILABLE');
 
     fs.writeFileSync(mountInfoPath, mountInfoAt(dockerStateDir));
-    assert.equal(resolveResetJournalPath({ env, dockerStateDir, dockerMode: true, mountInfoPath }), env.SDK_RESET_JOURNAL_PATH);
+    const options = { env, dockerStateDir, dockerMode: true, mountInfoPath };
+    assert.equal(resolveResetJournalPath(options), env.SDK_RESET_JOURNAL_PATH);
+    const journal = createResolvedResetJournal(options);
+    fs.writeFileSync(mountInfoPath, wrongMount);
+    assert.equal(journal.needsRecovery(), true);
+    assertCode(() => journal.begin('mount-lost'), 'RESET_JOURNAL_STORE_UNAVAILABLE');
 });
 
 test('explicit Docker flag enables mount validation when /.dockerenv is unavailable', t => {

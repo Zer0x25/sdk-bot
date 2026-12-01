@@ -1,8 +1,8 @@
 // J1 is a durable, fail-closed record for the dormant factory-reset protocol.
 // Callers must provide a dedicated trusted state directory on persistent storage.
 const fs = require('node:fs');
-const path = require('node:path');
 const crypto = require('node:crypto');
+const { sameDirectory, unavailable, withJournalDirectory } = require('./resetJournalDirectory');
 
 const VERSION = 1;
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
@@ -94,141 +94,119 @@ function validateJ1(value) {
         && validStoredReport(value.report);
 }
 
-function createResetJournal(dir) {
-    const filename = path.join(dir, JOURNAL_NAME);
-    const lockname = path.join(dir, LOCK_NAME);
-
-    function directoryAvailable() {
-        try {
-            const stat = fs.lstatSync(dir);
-            if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
-            fs.accessSync(dir, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
-            return true;
-        } catch { return false; }
+function createResetJournal(dir, { identity, validateMount = () => {}, fsApi = fs } = {}) {
+    let expected = identity;
+    if (!expected) {
+        try { expected = withJournalDirectory(dir, fsApi, store => store.identity); }
+        catch { /* An initially unavailable store stays unavailable for this instance. */ }
     }
 
-    function syncDirectory() {
-        if (!directoryAvailable()) throw invalid('RESET_JOURNAL_STORE_UNAVAILABLE');
-        const fd = fs.openSync(dir, 'r');
-        try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    }
+    const unavailableState = { phase: 'unavailable', code: 'RESET_JOURNAL_STORE_UNAVAILABLE' };
 
-    function acquire() {
-        if (!directoryAvailable()) throw invalid('RESET_JOURNAL_STORE_UNAVAILABLE');
-        let fd;
-        try { fd = fs.openSync(lockname, 'wx', 0o600); }
-        catch (cause) {
-            if (cause.code === 'EEXIST') throw invalid('RESET_JOURNAL_LOCKED');
-            throw cause;
-        }
-        try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-        return () => {
-            fs.unlinkSync(lockname);
-            try { syncDirectory(); }
-            catch (error) {
-                // Keep a visible recovery marker if removing the exclusive lock
-                // could not be made durable. A later process must not mistake
-                // an uncertain unlock for a clean journal.
-                try {
-                    const marker = fs.openSync(lockname, 'wx', 0o600);
-                    try { fs.fsyncSync(marker); } finally { fs.closeSync(marker); }
-                    syncDirectory();
-                } catch (restoreError) {
-                    let markerExists = false;
-                    try { fs.lstatSync(lockname); markerExists = true; } catch {}
-                    if (!markerExists) {
-                        throw Object.assign(new Error('RESET_JOURNAL_LOCK_RESTORE_FAILED', { cause: restoreError }),
-                            { code: 'RESET_JOURNAL_LOCK_RESTORE_FAILED' });
-                    }
-                }
-                throw error;
-            }
-        };
+    function useStore(action) {
+        if (!expected) throw unavailable();
+        return withJournalDirectory(dir, fsApi, store => {
+            if (!sameDirectory(expected, store.identity)) throw unavailable();
+            validateMount(store);
+            store.assertCurrent();
+            const result = action(store);
+            store.assertCurrent();
+            validateMount(store);
+            return result;
+        });
     }
 
     function withLock(action) {
-        const release = acquire();
-        try { return action(); } finally { release(); }
+        return useStore(store => {
+            const lockname = store.entry(LOCK_NAME);
+            let fd;
+            try { fd = fsApi.openSync(lockname, 'wx', 0o600); }
+            catch (error) {
+                if (error.code === 'EEXIST') throw invalid('RESET_JOURNAL_LOCKED');
+                throw error;
+            }
+
+            let keepLock = false;
+            function persist(change, evidence) {
+                keepLock = true;
+                if (evidence) fsApi.writeFileSync(fd, JSON.stringify(evidence));
+                fsApi.fsyncSync(fd);
+                fsApi.fsyncSync(store.fd);
+                store.assertCurrent();
+                validateMount(store);
+                change();
+                fsApi.fsyncSync(store.fd);
+                keepLock = false;
+            }
+
+            try { return action(store, persist); }
+            finally {
+                fsApi.closeSync(fd);
+                if (!keepLock) {
+                    store.assertCurrent();
+                    validateMount(store);
+                    // This is the commit point: all journal changes are already
+                    // durable. If the unlock is lost in a crash the marker can
+                    // reappear, which conservatively requires recovery.
+                    fsApi.unlinkSync(lockname);
+                }
+            }
+        });
     }
 
-    function atomicReplace(record) {
-        const tmp = path.join(dir, `.reset-journal-${crypto.randomUUID()}.tmp`);
-        const fd = fs.openSync(tmp, 'wx', 0o600);
+    function writeRecord(store, record, create) {
+        const filename = store.entry(JOURNAL_NAME);
+        const tmp = store.entry(`.reset-journal-${crypto.randomUUID()}.tmp`);
+        const fd = fsApi.openSync(tmp, 'wx', 0o600);
         try {
-            fs.writeFileSync(fd, JSON.stringify(record));
-            fs.fsyncSync(fd);
+            try {
+                fsApi.writeFileSync(fd, JSON.stringify(record));
+                fsApi.fsyncSync(fd);
+            } finally { fsApi.closeSync(fd); }
+            if (create) {
+                // link() gives atomic create-if-absent semantics.
+                fsApi.linkSync(tmp, filename);
+                fsApi.unlinkSync(tmp);
+            } else {
+                fsApi.renameSync(tmp, filename);
+            }
         } catch (error) {
-            try { fs.closeSync(fd); } catch {}
-            try { fs.unlinkSync(tmp); } catch {}
-            throw error;
-        }
-        fs.closeSync(fd);
-        try {
-            fs.renameSync(tmp, filename);
-            syncDirectory();
-        } catch (error) {
-            try { fs.unlinkSync(tmp); } catch {}
-            throw error;
-        }
-    }
-
-    function atomicCreate(record) {
-        const tmp = path.join(dir, `.reset-journal-${crypto.randomUUID()}.tmp`);
-        const fd = fs.openSync(tmp, 'wx', 0o600);
-        try {
-            fs.writeFileSync(fd, JSON.stringify(record));
-            fs.fsyncSync(fd);
-        } catch (error) {
-            try { fs.closeSync(fd); } catch {}
-            try { fs.unlinkSync(tmp); } catch {}
-            throw error;
-        }
-        fs.closeSync(fd);
-        try {
-            // link() gives create-if-absent semantics: a concurrent or hostile
-            // target cannot be overwritten by a rename on the initial begin.
-            fs.linkSync(tmp, filename);
-            fs.unlinkSync(tmp);
-            syncDirectory();
-        } catch (error) {
-            try { fs.unlinkSync(tmp); } catch {}
+            try { fsApi.unlinkSync(tmp); } catch {}
             throw error;
         }
     }
 
-    function readRaw() {
-        if (!directoryAvailable()) return { phase: 'unavailable', code: 'RESET_JOURNAL_STORE_UNAVAILABLE' };
+    function readRaw(store, name = JOURNAL_NAME) {
         let fd;
         try {
-            const noFollow = fs.constants.O_NOFOLLOW || 0;
-            fd = fs.openSync(filename, fs.constants.O_RDONLY | noFollow);
-            if (!fs.fstatSync(fd).isFile()) return { phase: 'corrupt', code: 'RESET_JOURNAL_CORRUPT' };
-            const parsed = JSON.parse(fs.readFileSync(fd, 'utf8'));
+            const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+            fd = fsApi.openSync(store.entry(name), O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+            if (!fsApi.fstatSync(fd).isFile()) return { phase: 'corrupt', code: 'RESET_JOURNAL_CORRUPT' };
+            const parsed = JSON.parse(fsApi.readFileSync(fd, 'utf8'));
             if (!isPlainObject(parsed)) return { phase: 'corrupt', code: 'RESET_JOURNAL_CORRUPT' };
             if (!Object.hasOwn(parsed, 'schemaVersion')) {
-                // J0/legacy data is evidence for recovery, never a completion.
                 return { phase: 'legacy', code: 'RESET_RECOVERY_REQUIRED' };
             }
             if (parsed.schemaVersion !== VERSION) return { phase: 'unsupported', code: 'RESET_JOURNAL_CORRUPT' };
             return validateJ1(parsed) ? parsed : { phase: 'corrupt', code: 'RESET_JOURNAL_CORRUPT' };
         } catch (error) {
-            if (error.code === 'ENOENT') return directoryAvailable() ? null : { phase: 'unavailable', code: 'RESET_JOURNAL_STORE_UNAVAILABLE' };
-            if (error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EROFS') {
-                return { phase: 'unavailable', code: 'RESET_JOURNAL_STORE_UNAVAILABLE' };
+            if (error.code === 'ENOENT' && fd === undefined) return null;
+            if (error instanceof SyntaxError || error.code === 'ELOOP') {
+                return { phase: 'corrupt', code: 'RESET_JOURNAL_CORRUPT' };
             }
-            return { phase: 'corrupt', code: 'RESET_JOURNAL_CORRUPT' };
+            return { ...unavailableState };
         } finally {
-            if (fd !== undefined) fs.closeSync(fd);
+            if (fd !== undefined) fsApi.closeSync(fd);
         }
     }
 
     function begin(resetId) {
         if (!validId(resetId)) throw invalid('RESET_ID_INVALID');
-        return withLock(() => {
-            const current = readRaw();
+        return withLock((store, persist) => {
+            const current = readRaw(store);
             const now = Date.now();
             const initial = { schemaVersion: VERSION, resetId, phase: 'quiescing', purged: false, createdAt: now, updatedAt: now };
-            if (current === null) atomicCreate(initial);
+            if (current === null) persist(() => writeRecord(store, initial, true));
             else if (current.phase === 'unavailable') throw invalid('RESET_JOURNAL_STORE_UNAVAILABLE');
             else throw Object.assign(new Error('EEXIST'), { code: 'EEXIST' });
         });
@@ -236,8 +214,8 @@ function createResetJournal(dir) {
 
     function mark(resetId, phase, details = {}) {
         if (!PHASES.includes(phase) || phase === 'quiescing' || phase === 'complete') throw invalid('RESET_PHASE_INVALID');
-        return withLock(() => {
-            const current = readRaw();
+        return withLock((store, persist) => {
+            const current = readRaw(store);
             if (!validateJ1(current) || current.resetId !== resetId) throw invalid('RESET_JOURNAL_MISMATCH');
             const expected = {
                 quiescing: 'purging',
@@ -262,65 +240,46 @@ function createResetJournal(dir) {
                 const report = sanitizeReport(details.report);
                 next = { ...common, memory: current.memory, report };
             }
-            atomicReplace(next);
+            persist(() => writeRecord(store, next, false));
         });
     }
 
-    function canFinalize() {
-        const current = readRaw();
-        return !hasLockMarker() && validateJ1(current) && current.phase === 'restart_pending';
+    function finalize(resetId) {
+        return withLock((store, persist) => {
+            const current = readRaw(store);
+            if (!validateJ1(current) || current.phase !== 'restart_pending') throw invalid('RESET_JOURNAL_NOT_FINALIZABLE');
+            if (current.resetId !== resetId) throw invalid('RESET_JOURNAL_MISMATCH');
+            // Preserve the verified receipt in the durable lock before deleting
+            // the journal. Any failed deletion or flush leaves the lock in place.
+            persist(() => fsApi.unlinkSync(store.entry(JOURNAL_NAME)), current);
+        });
     }
 
-    function finalize(resetId) {
-        let evidence;
+    function inspect() {
         try {
-            return withLock(() => {
-                const current = readRaw();
-                if (!validateJ1(current) || current.phase !== 'restart_pending') throw invalid('RESET_JOURNAL_NOT_FINALIZABLE');
-                if (current.resetId !== resetId) throw invalid('RESET_JOURNAL_MISMATCH');
-                evidence = current;
-                // A restart_pending J1 record is the only finalizable form.
-                // Remove only this journal after verification. If directory
-                // fsync fails, restore the evidence before returning an error.
-                fs.unlinkSync(filename);
-                try { syncDirectory(); }
-                catch (error) {
-                    try { atomicCreate(current); }
-                    catch (restoreError) {
-                        const restored = readRaw();
-                        if (!validateJ1(restored) || restored.phase !== 'restart_pending' || restored.resetId !== resetId) {
-                            throw Object.assign(new Error('RESET_JOURNAL_EVIDENCE_RESTORE_FAILED', { cause: restoreError }),
-                                { code: 'RESET_JOURNAL_EVIDENCE_RESTORE_FAILED' });
-                        }
-                    }
-                    throw error;
-                }
+            return useStore(store => {
+                // Read the journal before the marker: a finalizer cannot delete
+                // the journal until the marker is durable.
+                const record = readRaw(store);
+                const marker = readRaw(store, LOCK_NAME);
+                return {
+                    record: record ?? (marker?.phase === 'restart_pending' ? marker : null),
+                    locked: marker !== null
+                };
             });
-        } catch (error) {
-            // Unlock durability is separate from journal deletion. If it fails
-            // after removing the journal, recreate restart_pending so a future
-            // process still has the proof that recovery is required.
-            if (evidence && readRaw() === null) {
-                try { atomicCreate(evidence); }
-                catch (restoreError) {
-                    const restored = readRaw();
-                    if (!validateJ1(restored) || restored.phase !== 'restart_pending' || restored.resetId !== resetId) {
-                        throw Object.assign(new Error('RESET_JOURNAL_EVIDENCE_RESTORE_FAILED', { cause: restoreError }),
-                            { code: 'RESET_JOURNAL_EVIDENCE_RESTORE_FAILED' });
-                    }
-                }
-            }
-            throw error;
+        } catch {
+            return { record: { ...unavailableState }, locked: true };
         }
     }
 
-    function read() { return readRaw(); }
-    function hasLockMarker() {
-        try { fs.lstatSync(lockname); return true; }
-        catch (error) { return error.code !== 'ENOENT'; }
+    function read() { return inspect().record; }
+    function canFinalize() {
+        const { record, locked } = inspect();
+        return !locked && record?.phase === 'restart_pending';
     }
     function needsRecovery() {
-        return hasLockMarker() || readRaw() !== null;
+        const { record, locked } = inspect();
+        return locked || record !== null;
     }
 
     return { begin, mark, read, needsRecovery, canFinalize, finalize };

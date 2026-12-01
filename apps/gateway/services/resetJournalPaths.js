@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { withJournalDirectory } = require('./resetJournalDirectory');
 const { GATEWAY_STATE_DIR } = require('../lib/repoPaths');
 
 const JOURNAL_BASENAME = '.reset-journal.json';
@@ -17,30 +18,15 @@ function decodeMountField(value) {
 }
 
 function parseMountPoints(mountInfo) {
-    const mountPoints = new Set();
+    const mountPoints = new Map();
     for (const line of String(mountInfo).split('\n')) {
         const separator = line.indexOf(' - ');
         if (separator < 0) continue;
         const fields = line.slice(0, separator).split(' ');
         if (fields.length < 5 || !fields[4].startsWith('/')) continue;
-        mountPoints.add(decodeMountField(fields[4]));
+        mountPoints.set(fields[0], decodeMountField(fields[4]));
     }
     return mountPoints;
-}
-
-function assertRealDirectory(directory, fsApi) {
-    const absolute = path.resolve(directory);
-    const { root } = path.parse(absolute);
-    let current = root;
-
-    for (const segment of absolute.slice(root.length).split(path.sep).filter(Boolean)) {
-        current = path.join(current, segment);
-        const stat = fsApi.lstatSync(current);
-        if (stat.isSymbolicLink() || !stat.isDirectory()) fail('RESET_JOURNAL_STORE_UNAVAILABLE');
-    }
-
-    fsApi.accessSync(absolute, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
-    return absolute;
 }
 
 function assertJournalTarget(filePath, fsApi) {
@@ -75,7 +61,7 @@ function declaredDockerMode(options, env, fsApi) {
  * detected with /.dockerenv or declared with dockerMode: true / the matching
  * environment flag when that marker is unavailable.
  */
-function resolveResetJournalPath(options = {}) {
+function resolveResetJournalStore(options = {}) {
     const {
         env = process.env,
         gatewayStateDir = GATEWAY_STATE_DIR,
@@ -119,25 +105,28 @@ function resolveResetJournalPath(options = {}) {
         fail('RESET_JOURNAL_STORE_UNAVAILABLE');
     }
 
-    let directory;
-    try {
-        directory = assertRealDirectory(authorizedParent, fsApi);
-        if (directory !== path.dirname(candidate)) fail('RESET_JOURNAL_STORE_UNAVAILABLE');
-        assertJournalTarget(candidate, fsApi);
-
+    function validateMount(store) {
         if (production && dockerMode) {
-            const mountInfo = fsApi.readFileSync(mountInfoPath, 'utf8');
-            if (!parseMountPoints(mountInfo).has(authorizedParent)) {
+            try {
+                if (parseMountPoints(fsApi.readFileSync(mountInfoPath, 'utf8')).get(store.identity.mountId) !== authorizedParent) {
+                    fail('RESET_JOURNAL_STORE_UNAVAILABLE');
+                }
+            } catch {
                 fail('RESET_JOURNAL_STORE_UNAVAILABLE');
             }
         }
-    } catch (error) {
-        if (error.code === 'RESET_JOURNAL_STORE_UNAVAILABLE') throw error;
-        fail('RESET_JOURNAL_STORE_UNAVAILABLE');
     }
 
-    // This is a point-in-time check; it cannot prevent component replacement after return.
-    return candidate;
+    return withJournalDirectory(authorizedParent, fsApi, store => {
+        validateMount(store);
+        assertJournalTarget(store.entry(JOURNAL_BASENAME), fsApi);
+        store.assertCurrent();
+        return { filename: candidate, identity: store.identity, validateMount, fsApi };
+    });
 }
 
-module.exports = { resolveResetJournalPath };
+function resolveResetJournalPath(options) {
+    return resolveResetJournalStore(options).filename;
+}
+
+module.exports = { resolveResetJournalPath, resolveResetJournalStore };

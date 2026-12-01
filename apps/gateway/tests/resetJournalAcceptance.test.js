@@ -20,7 +20,7 @@ test('empty valid store is ready; EACCES and EROFS require recovery', t => {
     try {
         for (const code of ['EACCES', 'EROFS']) {
             fs.accessSync = (target, mode) => {
-                if (target === dir) throw Object.assign(new Error(code), { code });
+                if (target.startsWith('/proc/self/fd/')) throw Object.assign(new Error(code), { code });
                 return access(target, mode);
             };
             assert.equal(journal.needsRecovery(), true);
@@ -32,7 +32,7 @@ test('empty valid store is ready; EACCES and EROFS require recovery', t => {
     const open = fs.openSync;
     try {
         fs.openSync = (target, ...args) => {
-            if (target === path.join(dir, '.reset-journal.json')) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+            if (path.basename(target) === '.reset-journal.json') throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
             return open(target, ...args);
         };
         assert.equal(journal.needsRecovery(), true);
@@ -62,10 +62,10 @@ test('process crash around rename and file or directory fsync preserves recovery
         const dir = path.join(root, stage); fs.mkdirSync(dir);
         createResetJournal(dir).begin(stage);
         const script = `const fs=require('node:fs'); const j=require(process.argv[1]).createResetJournal(process.argv[2]);
-          const stage=process.argv[3]; const rename=fs.renameSync, sync=fs.fsyncSync;
-          fs.renameSync=(a,b)=>{ if(stage==='before-rename') process.exit(31); rename(a,b); if(stage==='after-rename') process.exit(31); };
+          const stage=process.argv[3]; const rename=fs.renameSync, sync=fs.fsyncSync; let renamed=false;
+          fs.renameSync=(a,b)=>{ if(stage==='before-rename') process.exit(31); rename(a,b); renamed=true; if(stage==='after-rename') process.exit(31); };
           fs.fsyncSync=fd=>{ const s=fs.fstatSync(fd); if(stage==='before-file-fsync' && s.isFile() && s.size>0) process.exit(31);
-            sync(fd); if(stage==='after-dir-fsync' && s.isDirectory()) process.exit(31); };
+            sync(fd); if(stage==='after-dir-fsync' && renamed && s.isDirectory()) process.exit(31); };
           j.mark(stage,'purging');`;
         const child = spawnSync(process.execPath, ['-e', script, modulePath, dir, stage]);
         assert.equal(child.status, 31, stage);

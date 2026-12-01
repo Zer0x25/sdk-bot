@@ -35,7 +35,8 @@ function inspectGatewayResetInventory({ gatewayRoot, brainMemory, brainProviders
     if (![gatewayRoot, brainMemory, brainProviders, gatewayLock, brainLock, journalPath].every(value => typeof value === 'string' && path.isAbsolute(value))) throw invalid('RESET_PATH_INVALID');
     const root = path.resolve(gatewayRoot);
     if (root === path.parse(root).root) throw invalid('RESET_PATH_INVALID');
-    const protectedPaths = [brainMemory, `${brainMemory}-wal`, `${brainMemory}-shm`, brainProviders, gatewayLock, brainLock, journalPath].map(value => path.resolve(value));
+    const protectedPaths = [brainMemory, `${brainMemory}-wal`, `${brainMemory}-shm`, brainProviders, gatewayLock, brainLock, journalPath,
+        path.join(path.dirname(journalPath), '.reset-journal.lock')].map(value => path.resolve(value));
     noSymlinkComponents(root);
     for (const p of protectedPaths) noSymlinkComponents(p);
     const protectedInodes = new Set();
