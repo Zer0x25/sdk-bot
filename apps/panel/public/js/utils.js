@@ -46,6 +46,7 @@ export function channelState(conn) {
   const r = conn?.lastDisconnectReason;
   if (c === 'open') return { label: 'Connected', cls: 'ok' };
   if (r === 'logged_out') return { label: 'Sesión revocada — revincular', cls: 'bad' };
+  if (r === 'wa_version_unavailable' || r === 'wa_version_rejected') return { label: 'Conexión rechazada por WhatsApp (405)', cls: 'bad' };
   if (r === 'sin_sesion') return { label: 'Sin vincular', cls: 'warn' };
   if (r === 'token_invalido') return { label: 'Token inválido — reconfigurar', cls: 'bad' };
   if (c === 'reconnecting') return { label: 'Reconnecting', cls: 'warn' };

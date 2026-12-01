@@ -1,7 +1,8 @@
 /* global AbortController */
 const ChannelAdapter = require('../core/ChannelAdapter');
 const StandardMessage = require('../core/StandardMessage');
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, WAMessageStubType, downloadMediaMessage } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, WAMessageStubType, downloadMediaMessage,
+    DEFAULT_CONNECTION_CONFIG, fetchLatestWaWebVersion } = require('@whiskeysockets/baileys');
 const { createAbortableMediaDownload } = require('../services/whatsappMediaDownload');
 const pino = require('pino');
 const fs = require('fs');
@@ -23,6 +24,8 @@ const log = cat('WHATSAPP');
 const logError = cat('ERROR');
 
 const AUTH_DIR = process.env.SDK_AUTH_DIR || path.join(GATEWAY_STATE_DIR, 'auth_info_baileys');
+const WA_VERSION_REJECTED = 405;
+const WA_VERSION_LOOKUP_MS = 8000;
 const SELF_ECHO_INITIAL_DELAY_MS = 500;
 const SELF_ECHO_RECHECK_MS = 100;
 const SELF_ECHO_MAX_SETTLE_MS = 5000;
@@ -30,7 +33,7 @@ const downloadWhatsappMedia = createAbortableMediaDownload(downloadMediaMessage)
 
 class WhatsappAdapter extends ChannelAdapter {
     constructor({ archive, attachmentStore, makeSocket = makeWASocket, loadAuth = useMultiFileAuthState,
-        download = downloadWhatsappMedia, transcribe = transcribeAudio } = {}) {
+        download = downloadWhatsappMedia, transcribe = transcribeAudio, fetchWebVersion = fetchLatestWaWebVersion } = {}) {
         super('whatsapp');
         this.sock = null;
         this.accountId = null;
@@ -38,6 +41,9 @@ class WhatsappAdapter extends ChannelAdapter {
         this.loadAuth = loadAuth;
         this.download = download;
         this.transcribe = transcribe;
+        this.fetchWebVersion = fetchWebVersion;
+        this.webVersion = null;
+        this.versionRefreshAttempted = false;
         this.attachmentStore = attachmentStore || null;
         this.attachmentTasks = new Set();
         this.mediaTasks = new Set();
@@ -113,20 +119,19 @@ class WhatsappAdapter extends ChannelAdapter {
         }
     }
 
-    scheduleReconnect() {
+    scheduleReconnect(refreshWebVersion = false) {
         this.reconnectAttempt += 1;
         const delay = this.getReconnectDelay();
         log.warn(`↻ Esperando ${(delay / 1000).toFixed(0)}s antes de reconectar a WhatsApp (intento ${this.reconnectAttempt})...`);
         if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
         this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
-            this.connect().catch(() => this.captureFailure('WA_CONNECT_FAILED'));
+            this.connect({ automatic: true, refreshWebVersion }).catch(() => this.captureFailure('WA_CONNECT_FAILED'));
         }, delay);
     }
 
     async connect(options = {}) {
         const freshQr = options.freshQr === true;
-        const revision = ++this.connectRevision;
 
         // No destruir el socket si ya hay un QR vigente o pairing en curso:
         // connect({freshQr:true}) hace old.end() y eso cortaba el stream justo
@@ -135,6 +140,24 @@ class WhatsappAdapter extends ChannelAdapter {
         // tambien se protege (el refresh puede venir por otras vias).
         const pairingInFlight = this.sock && internalBus.isQrWindowOpen && internalBus.isQrWindowOpen();
         if (pairingInFlight) return;
+        const revision = ++this.connectRevision;
+        if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
+        if (!options.automatic) this.versionRefreshAttempted = false;
+        if (options.refreshWebVersion) {
+            const result = await this.fetchWebVersion({ signal: globalThis.AbortSignal.timeout(WA_VERSION_LOOKUP_MS) });
+            if (revision !== this.connectRevision) return;
+            const version = result?.version;
+            const rejectedVersion = this.webVersion || DEFAULT_CONNECTION_CONFIG.version;
+            if (!result?.isLatest || !Array.isArray(version) || version.length !== 3 ||
+                ![...version].every(part => Number.isSafeInteger(part) && part > 0) ||
+                version.every((part, index) => part === rejectedVersion[index])) {
+                this.setStatus('standby', 'wa_version_unavailable');
+                log.warn('WhatsApp rechazó la versión del cliente y no se pudo obtener una revisión web distinta.');
+                return;
+            }
+            this.webVersion = version;
+            log.info(`Reintentando WhatsApp con la revisión web ${version.join('.')}.`);
+        }
         this.accountId = null;
         if (this.sock) {
             const old = this.sock;
@@ -168,12 +191,8 @@ class WhatsappAdapter extends ChannelAdapter {
             // chunks y el stream se estabiliza. El 515 no era por esto.
             syncFullHistory: true,
             markOnlineOnConnect: true,
-            browser: ['SDK-Bot', 'Chrome', '124.0.0.0']
-            // NOTA: no pasar 'version' con un array inventado. Baileys rc14 no
-            // exporta DEFAULT_VERSION y una version invalida hace que el handshake
-            // HTTP con WhatsApp Web sea rechazado con 405 (Connection Failure) y el
-            // gateway cae a standby sin emitir QR. Baileys resuelve su version por
-            // defecto internamente si no se especifica.
+            browser: ['SDK-Bot', 'Chrome', '124.0.0.0'],
+            ...(this.webVersion ? { version: this.webVersion } : {})
         });
 
         // Captura local del socket de ESTA conexión: los eventos de un socket
@@ -204,6 +223,18 @@ class WhatsappAdapter extends ChannelAdapter {
                 // asi que sin esto el pairing fallido queda ciego: statusCode 401/403/409/500
                 // o "Stream Errored" indican el motivo de fondo).
                 log.warn(`🔌 [WHATSAPP] connection.close statusCode=${statusCode ?? 'n/a'} loggedOut=${loggedOut}.`);
+
+                if (statusCode === WA_VERSION_REJECTED) {
+                    if (this.versionRefreshAttempted) {
+                        this.setStatus('standby', 'wa_version_rejected');
+                        log.warn('WhatsApp rechazó la revisión web actualizada. Se detienen los reintentos automáticos.');
+                        return;
+                    }
+                    this.versionRefreshAttempted = true;
+                    this.setStatus('reconnecting');
+                    this.scheduleReconnect(true);
+                    return;
+                }
 
                 // [main] Logout real de WhatsApp (el cliente revoco la sesion desde
                 // su movil: Dispositivos vinculados). NO borramos las creds: si
@@ -238,6 +269,7 @@ class WhatsappAdapter extends ChannelAdapter {
                 }
             } else if (connection === 'open') {
                 this.reconnectAttempt = 0;
+                this.versionRefreshAttempted = false;
                 if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
                 this.setStatus('open');
 

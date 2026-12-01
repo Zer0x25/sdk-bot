@@ -324,6 +324,8 @@ export function SystemPage() {
   const memory = asRecord(status?.memory);
   const channelStates = asRecord(status?.channels);
   const whatsapp = asRecord(channelStates.whatsapp);
+  const whatsappVersionRejected = whatsapp.lastDisconnectReason === 'wa_version_unavailable'
+    || whatsapp.lastDisconnectReason === 'wa_version_rejected';
   const telegram = asRecord(channelStates.telegram);
   const database = asRecord(status?.database);
   const queue = asRecord(status?.queue);
@@ -469,7 +471,7 @@ export function SystemPage() {
                 ['Heap', `${formatBytes(memory.heapUsed)} / ${formatBytes(memory.heapTotal)}`]
               ]} />
               <SystemMetricCard title="Canales" rows={[
-                ['WhatsApp', textValue(whatsapp.connection)],
+                ['WhatsApp', whatsappVersionRejected ? 'Conexión rechazada por WhatsApp (405)' : textValue(whatsapp.connection)],
                 ['Reintentos WA', String(numberValue(whatsapp.reconnectAttempt))],
                 ['Telegram', textValue(telegram.connection)],
                 ['Reintentos TG', String(numberValue(telegram.reconnectAttempt))]
