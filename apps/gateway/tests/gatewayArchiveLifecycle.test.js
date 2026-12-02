@@ -25,7 +25,7 @@ const Module=require('node:module');const path=require('node:path');const load=M
 Module._load=function(request,parent,isMain){const value=load.apply(this,arguments);
  const resolved=Module._resolveFilename(request,parent);
  if(resolved===path.join(process.env.FIXTURE_GATEWAY,'services/resolvedResetJournal.js'))
-  return {createResolvedResetJournal:()=>value.createResolvedResetJournal({gatewayStateDir:process.env.FIXTURE_RESET_STORE})};
+  return {...value,createResolvedResetJournal:()=>value.createResolvedResetJournal({gatewayStateDir:process.env.FIXTURE_RESET_STORE})};
  if(resolved===path.join(process.env.FIXTURE_GATEWAY,'adapters/whatsappAdapter.js'))value.prototype.connect=async function(){this.setStatus('standby','fixture_offline');};
  if(resolved===path.join(process.env.FIXTURE_GATEWAY,'services/internalBus.js')&&!value.fixtureWrapped){
   value.fixtureWrapped=true;const original=value.startInternalBus;
@@ -50,10 +50,12 @@ Module._load=function(request,parent,isMain){const value=load.apply(this,argumen
     const actor = { id: actorId('dev:lifecycle'), displayName: 'Fixture', capabilities: ['conversations:read', 'admin:write'] };
     let snapshot;
     for (let cycle = 0; cycle < 2; cycle++) {
-        const child = spawn(process.execPath, [path.join(gateway, 'index.js')], { cwd: dir, env, stdio: ['ignore','ignore','ignore','ipc'] });
+        const child = spawn(process.execPath, [path.join(gateway, 'index.js')], { cwd: dir, env, stdio: ['ignore','ignore','pipe','ipc'] });
         children.push(child);
+        let stderr = '';
+        child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
         const [message] = await Promise.race([
-            once(child, 'message'), once(child, 'exit').then(([code]) => { throw new Error(`Gateway fixture exited early: ${code}`); })
+            once(child, 'message'), once(child, 'exit').then(([code]) => { throw new Error(`Gateway fixture exited early: ${code} ${stderr}`); })
         ]);
         assert.equal(await fs.readFile(lock, 'utf8'), String(child.pid));
         const resetBody = Buffer.from(JSON.stringify({ confirm: true, clean: true }));

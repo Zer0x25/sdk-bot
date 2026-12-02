@@ -61,12 +61,15 @@ Module._load = function (request, parent) {
     const filename = Module._resolveFilename(request, parent);
     if (filename === path.join(root, 'lib/repoPaths.js')) return { ...value, GATEWAY_STATE_DIR: state };
     if (filename === path.join(root, 'services/resolvedResetJournal.js') && process.env.NODE_ENV === 'production')
-        return { createResolvedResetJournal: opts => value.createResolvedResetJournal({ ...opts, dockerStateDir: state }) };
+        return { ...value, createResolvedResetJournal: opts => value.createResolvedResetJournal({ ...opts, dockerStateDir: state }) };
     if (filename === path.join(root, 'runtime.js')) {
-        return { ...value, start() {
+        return { ...value, start(_journal, instance) {
+            const guardFd = require(path.join(root, 'lib/gatewayInstance'))
+                .requireGatewayInstanceGuard(instance, process.env.SDK_GATEWAY_LOCK_PATH);
             process.on('message', () => process.exit(0));
             process.on('SIGTERM', () => process.exit(0));
-            process.send({ outcome: 'runtime', loaded: loaded(), pid: fs.readFileSync(process.env.SDK_GATEWAY_LOCK_PATH, 'utf8') });
+            process.send({ outcome: 'runtime', loaded: loaded(), pid: fs.readFileSync(process.env.SDK_GATEWAY_LOCK_PATH, 'utf8'),
+                guardHeld: Number.isInteger(guardFd) });
         } };
     }
     return value;
@@ -177,6 +180,7 @@ test('an empty journal store loads the actual runtime after acquiring the PID lo
     const result = await run.result();
     assert.equal(result.outcome, 'runtime');
     assert.equal(result.pid, String(run.child.pid));
+    assert.equal(result.guardHeld, true);
     assert.ok(result.loaded.includes('runtime.js'));
     assert.ok(result.loaded.includes('services/contactsRepository.js'));
     await run.stop();

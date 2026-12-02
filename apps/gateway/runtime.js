@@ -15,7 +15,7 @@ const { createResetCoordinator } = require('./services/resetCoordinator');
 const { closeGatewayResetResources } = require('./services/gatewayResetCloser');
 const { registerGatewayResetWriters, registerGatewayResetRetention } = require('./services/gatewayResetWriters');
 const { createResetLifecycle } = require('./services/resetLifecycle');
-const { failClosedResetWipe } = require('./services/resetWipe');
+const { createRuntimeResetWipe } = require('./services/runtimeResetWipe');
 const { cat, safeErrorLabel, logWriter } = require('./services/logger');
 const internalBus = require('./services/internalBus');
 const { setControlService } = require('./services/stateService');
@@ -324,10 +324,11 @@ async function handleExit(exitCode = 0) {
     process.exit(exitCode);
 }
 
-function start(journal) {
+function start(journal, instance) {
     const lifecycle = createResetLifecycle();
     registerGatewayResetWriters(lifecycle);
     lifecycle.registerQuiescer(stopMessageHandler);
+    const resetWipe = createRuntimeResetWipe({ journal, instance, logWriter });
     setResetCoordinator(createResetCoordinator({
         lifecycle,
         journal,
@@ -340,9 +341,7 @@ function start(journal) {
             archive: conversationArchive,
             logWriter,
         }),
-        // Preflight defaults to unavailable until drain, inventory and wipe
-        // are ready. The wipe itself also fails closed.
-        wipe: failClosedResetWipe
+        ...resetWipe
     }));
     process.on('SIGINT', () => { void handleExit(); });
     process.on('SIGTERM', () => { void handleExit(); });

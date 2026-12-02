@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { inspectGatewayResetInventory } = require('../services/resetInventory');
+const { inspectGatewayResetInventory, planGatewayResetInventory } = require('../services/resetInventory');
 function setup(t) {
     const base = fs.mkdtempSync(path.join(os.tmpdir(), 'r2-inventory-'));
     t.after(() => fs.rmSync(base, { recursive: true, force: true }));
@@ -28,6 +28,15 @@ test('inventory excludes protected files and never deletes', t => {
     assert.equal(fs.readFileSync(opts.gatewayLock, 'utf8'), 'lock-fixture');
     assert.equal(fs.readFileSync(opts.brainLock, 'utf8'), 'lock-fixture');
     assert.equal(fs.readFileSync(opts.resetJournalPath, 'utf8'), '{"resetId":"fixture","phase":"quiescing"}');
+});
+test('Brain logs and provider configuration stay protected by their Brain contracts', t => {
+    const opts = setup(t);
+    const { entries, protectedPaths } = planGatewayResetInventory(opts);
+    const brainLogs = path.join(opts.brainRoot, 'logs');
+    assert.ok(protectedPaths.includes(brainLogs));
+    assert.equal(entries.some(entry => entry.path === brainLogs || entry.path.startsWith(brainLogs + path.sep)), false);
+    assert.ok(protectedPaths.includes(opts.brainProviders));
+    assert.equal(entries.some(entry => entry.path === opts.brainProviders), false);
 });
 test('rejects configured path collisions, nested symlinks and hardlinks to protected files', t => {
     const opts = setup(t);

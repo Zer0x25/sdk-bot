@@ -14,6 +14,7 @@ function recover(code, record) {
 
 async function bootstrap() {
     let journal;
+    let instance;
     let journalError;
     try {
         journal = createResolvedResetJournal({ authorizedParent: GATEWAY_STATE_DIR });
@@ -24,7 +25,7 @@ async function bootstrap() {
 
     try {
         const lock = gatewayStatePath('SDK_GATEWAY_LOCK_PATH');
-        await acquireGatewayInstance(path.resolve(lock), {
+        instance = await acquireGatewayInstance(path.resolve(lock), {
             allowRestart: Boolean(journal) && process.argv.includes('--restart'),
             createParent: Boolean(journal),
             entryFile: __filename
@@ -50,7 +51,7 @@ async function bootstrap() {
     if (locked || record !== null) return recover(record?.code ?? 'RESET_RECOVERY_REQUIRED', record);
 
     runtime = require('./runtime');
-    runtime.start(journal);
+    runtime.start(journal, instance);
 }
 
 if (require.main === module) {

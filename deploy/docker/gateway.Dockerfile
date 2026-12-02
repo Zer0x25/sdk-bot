@@ -20,6 +20,16 @@ RUN npm prune --omit=dev
 WORKDIR /app/apps/gateway
 RUN npm prune --omit=dev
 
+FROM node:22-bookworm-slim AS reset-wipe-build
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY apps/gateway/native/reset-wipe-linux.c /build/reset-wipe-linux.c
+RUN cc -O2 -std=c17 -Wall -Wextra -Werror /build/reset-wipe-linux.c -o /reset-wipe-linux \
+    && chmod 0555 /reset-wipe-linux
+
 FROM node:22-bookworm-slim AS runtime
 
 WORKDIR /app
@@ -28,8 +38,12 @@ COPY apps/panel apps/panel
 COPY --from=panel-build /app/apps/gateway/node_modules /app/apps/gateway/node_modules
 COPY --from=panel-build /app/apps/panel/node_modules /app/apps/panel/node_modules
 COPY --from=panel-build /app/apps/panel/web/dist /app/apps/panel/web/dist
+COPY --from=reset-wipe-build --chown=0:0 --chmod=0555 /reset-wipe-linux /usr/local/libexec/sdk-bot/reset-wipe-linux
 COPY .env.tuning .env.tuning
-RUN command -v flock && mkdir -p /app/brain /app/gateway
+RUN command -v flock \
+    && [ "$(stat -c %a /usr/local/libexec/sdk-bot/reset-wipe-linux)" = "555" ] \
+    && [ "$(stat -c %u /usr/local/libexec/sdk-bot/reset-wipe-linux)" = "0" ] \
+    && mkdir -p /app/brain /app/gateway
 
 WORKDIR /app/apps/gateway
 CMD ["node", "index.js"]

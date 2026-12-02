@@ -37,7 +37,11 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 test('getStatePaths resuelve todas las rutas con las env vars (temporales)', () => {
     const paths = getStatePaths();
-    assert.strictEqual(paths.length, 15);
+    assert.strictEqual(paths.length, 13);
+    assert.equal(paths.some(entry => entry.path === process.env.SDK_ADMIN_WEB_LOG_BRAIN), false,
+        'Brain logs are retained because Brain remains live during Gateway reset');
+    assert.equal(paths.some(entry => entry.path === process.env.BRAIN_PROVIDERS_CONFIG_PATH), false,
+        'Brain provider configuration is preserved by the Brain reset contract');
     for (const entry of paths) {
         assert.ok(fs.existsSync(entry.path) || path.dirname(entry.path) === tmp || entry.path.startsWith(tmp),
             `ruta bajo el tmp: ${entry.label}`);

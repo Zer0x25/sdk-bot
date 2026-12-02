@@ -117,6 +117,8 @@ function assertCanary(snapshot, resetId) {
 test('J4 crash and Docker recreation matrix', { timeout: 180_000 }, async t => {
     assert.ok(image, 'Set SDK_J4_TEST_IMAGE to a locally built Gateway image');
     await docker('image', 'inspect', '--format', '{{.Id}}', image);
+    await docker('run', '--rm', '--network', 'none', image, 'node', '-e',
+        "const fs=require('node:fs');const p='/usr/local/libexec/sdk-bot/reset-wipe-linux';const s=fs.statSync(p);if(!s.isFile()||s.uid!==0||(s.mode&0o777)!==0o555)process.exit(1)");
 
     for (const [phase, purged] of phases) {
         await t.test('SIGKILL after ' + phase, async t => {

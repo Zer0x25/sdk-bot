@@ -10,6 +10,8 @@ services:
       BRAIN_HOST: 0.0.0.0
       BRAIN_PORT: 3400
       SDK_BRAIN_STATE_DIR: /app/brain
+      SDK_BRAIN_PROFILES_DIR: /app/brain/profiles
+      SDK_BRAIN_LOCK_PATH: /var/lib/sdk-bot/.brain.lock
       BRAIN_MEMORY_DB: /var/lib/sdk-bot/memory.db
       BRAIN_PROVIDERS_CONFIG_PATH: /var/lib/sdk-bot/ai_providers.json
       SDK_ADMIN_WEB_LOG_BRAIN: /app/brain/logs
@@ -77,6 +79,9 @@ services:
       STATUS_HOST: 127.0.0.1
       STATUS_PORT: 3640
       SDK_ADMIN_WEB_ENABLED: 0
+      SDK_BRAIN_STATE_DIR: /app/brain
+      SDK_BRAIN_PROFILES_DIR: /app/brain/profiles
+      SDK_BRAIN_LOCK_PATH: /var/lib/sdk-bot/.brain.lock
       SDK_AUTH_DIR: /var/lib/sdk-bot/auth_info_baileys
       SDK_CONTACTS_DB_PATH: /var/lib/sdk-bot/contacts_db.json
       SDK_CONVERSATIONS_DB_PATH: /var/lib/sdk-bot/conversations.db
@@ -95,6 +100,7 @@ services:
       - sdk_bot_state:/var/lib/sdk-bot
       - sdk_bot_gateway_logs:/app/gateway/logs
       - sdk_bot_brain_logs:/app/brain/logs
+      - ../../brain/profiles:/app/brain/profiles:ro
       - ../../brain/.env:/app/brain/.env:ro
     depends_on:
       brain:
