@@ -155,6 +155,7 @@ function createArchive(options = {}) {
         },
         diagnostics: () => call('diagnostics'),
         recoveryCheckpoint: () => call('recoveryCheckpoint'),
+        pauseMaintenance: () => call('pauseMaintenance'),
         purge: (input = {}) => call('purge', input),
         backup: destination => call('backup', destination),
         close() {

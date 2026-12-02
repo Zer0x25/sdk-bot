@@ -2069,3 +2069,22 @@ hasta liberar el trabajo; también verifica que el intervalo queda cancelado.
 BUG-085 sigue abierto. Restan la auditoría de escritores y efectos desacoplados,
 conectar el wipe Linux con su preflight, y verificar `restart_pending` tras
 crashes y recreación. El reset continúa deshabilitado.
+
+## Drenaje de los escritores restantes del archivo
+
+Al entrar en `quiescing`, el worker SQLite cancela su intervalo de expiración
+de metadatos de replay. El almacén de adjuntos también se registra como
+quiescer: deja de admitir stores, espera stores y limpiezas activas, y luego
+cierra los streams. Si la lectura de un adjunto falla con `ENOENT`, la
+actualización de SQLite y el barrido de archivos quedan dentro de ese drenaje;
+una limpieza que no haya empezado antes del cierre no se inicia después.
+
+La prueba crea un archivo SQLite y adjunto temporales, retiene la actualización
+de `ENOENT` y ejecuta el coordinador con journal temporal. Comprueba que el
+timer se pausa y que Brain no recibe la purga hasta que terminan la actualización
+y el barrido. La prueba llega a `restart_pending` solo en el fixture: no habilita
+el reset ni conecta el wipe productivo.
+
+BUG-085 continúa abierto. Restan auditar otros escritores, conectar el wipe
+Linux al coordinador y verificar el reinicio desde `restart_pending` tras
+crashes y recreación. `FACTORY_RESET_DISABLED` permanece intacto.
