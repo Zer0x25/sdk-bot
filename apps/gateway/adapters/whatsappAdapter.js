@@ -18,7 +18,7 @@ const internalBus = require('../services/internalBus');
 const { getSettingsDB, saveSettingsDB } = require('../services/db');
 const { transcribeAudio, MAX_AUDIO_BYTES } = require('../services/stt');
 const { num } = require('../tuning');
-const { gatewayStatePath } = require('../lib/gatewayStatePaths');
+const { gatewayStatePath } = require('../lib/repoPaths');
 
 const log = cat('WHATSAPP');
 const logError = cat('ERROR');

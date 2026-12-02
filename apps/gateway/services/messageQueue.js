@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { cat, safeErrorLabel } = require('./logger');
-const { gatewayStatePath } = require('../lib/gatewayStatePaths');
+const { gatewayStatePath } = require('../lib/repoPaths');
 
 const log = cat('STORAGE');
 const logError = cat('ERROR');

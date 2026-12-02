@@ -2,8 +2,7 @@
 const path = require('path');
 const fs = require('fs');
 const { num } = require('./tuning');
-const { BRAIN_STATE_DIR } = require('./lib/repoPaths');
-const { gatewayStatePath } = require('./lib/gatewayStatePaths');
+const { BRAIN_STATE_DIR, gatewayStatePath } = require('./lib/repoPaths');
 
 // URL de la API del Cerebro (FastAPI).
 // Lee BRAIN_API_BASE por env; fallback a :5100 (estándar dev playground).

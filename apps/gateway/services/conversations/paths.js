@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { gatewayStatePath } = require('../../lib/gatewayStatePaths');
+const { gatewayStatePath } = require('../../lib/repoPaths');
 
 function databasePath() {
     return path.resolve(gatewayStatePath('SDK_CONVERSATIONS_DB_PATH'));

@@ -1,6 +1,5 @@
 const path = require('node:path');
-const { GATEWAY_STATE_DIR } = require('./lib/repoPaths');
-const { gatewayStatePath } = require('./lib/gatewayStatePaths');
+const { GATEWAY_STATE_DIR, gatewayStatePath } = require('./lib/repoPaths');
 const { acquireGatewayInstance } = require('./lib/gatewayInstance');
 const { createResolvedResetJournal } = require('./services/resolvedResetJournal');
 const { createResetLifecycle } = require('./services/resetLifecycle');

@@ -20,7 +20,7 @@ const { state, registerSentMessage } = require('../config');
 const { getContactsDB } = require('./db');
 const { cat, safeErrorLabel } = require('./logger');
 const { getEffectiveSnapshot } = require('./configRegistry');
-const { gatewayStatePath } = require('../lib/gatewayStatePaths');
+const { gatewayStatePath } = require('../lib/repoPaths');
 const { createJsonBroadcastRepository } = require('./repositories/jsonBroadcastRepository');
 
 const log = cat('BROADCAST');

@@ -3,7 +3,7 @@ const pino = require('pino');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { gatewayStatePath } = require('../lib/gatewayStatePaths');
+const { gatewayStatePath } = require('../lib/repoPaths');
 const SAFE_ERROR_NAMES = new Set([
     'Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'URIError',
     'EvalError', 'AggregateError', 'DOMException', 'AbortError', 'TimeoutError', 'FetchError'

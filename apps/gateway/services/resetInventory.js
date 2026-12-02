@@ -1,8 +1,7 @@
 // Validation-only inventory. Path inspection does not authorize a later deletion.
 const fs = require('node:fs');
 const path = require('node:path');
-const { BRAIN_STATE_DIR, GATEWAY_STATE_DIR } = require('../lib/repoPaths');
-const { gatewayStatePath } = require('../lib/gatewayStatePaths');
+const { BRAIN_STATE_DIR, GATEWAY_STATE_DIR, gatewayStatePath } = require('../lib/repoPaths');
 
 function invalid(code) {
     throw Object.assign(new Error(code), { code });
