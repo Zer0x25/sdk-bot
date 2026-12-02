@@ -105,9 +105,17 @@ function createAttachmentStore({ archive, directory = attachmentDirectory(), max
     const configuredRoot = path.resolve(directory);
     const sizes = new Map();
     const activeStores = new Set();
+    const activeCleanups = new Set();
     const readers = new Set();
     let root = configuredRoot, usedBytes = 0, reservedBytes = 0, initialized = false, closed = false;
-    let initPromise;
+    let initPromise, closePromise;
+
+    function trackCleanup(work) {
+        if (closed) return;
+        let task;
+        task = Promise.resolve().then(work).catch(() => {}).finally(() => activeCleanups.delete(task));
+        activeCleanups.add(task);
+    }
 
     async function init() {
         if (initPromise) return initPromise;
@@ -257,7 +265,10 @@ function createAttachmentStore({ archive, directory = attachmentDirectory(), max
         stream.once('close', release); stream.once('end', release);
         stream.once('error', error => {
             release();
-            if (error.code === 'ENOENT') void archive.markAttachmentUnavailable({ id }).then(sweepExpired).catch(() => {});
+            if (error.code === 'ENOENT') trackCleanup(async () => {
+                await archive.markAttachmentUnavailable({ id });
+                await sweepExpired();
+            });
         });
         return { metadata, stream };
     }
@@ -277,11 +288,15 @@ function createAttachmentStore({ archive, directory = attachmentDirectory(), max
         return { deleted, remaining: ids.length === limit };
     }
 
-    async function close() {
+    function close() {
+        if (closePromise) return closePromise;
         closed = true;
-        await Promise.allSettled([...activeStores]);
-        for (const stream of readers) stream.destroy();
-        readers.clear();
+        closePromise = (async () => {
+            await Promise.allSettled([...activeStores, ...activeCleanups]);
+            for (const stream of readers) stream.destroy();
+            readers.clear();
+        })();
+        return closePromise;
     }
 
     return {

@@ -25,7 +25,7 @@ const READ_ONLY_METHODS = new Set(['snapshot','telegramCursor','pendingLegacyDis
     'outboundIntent','outboundIntents','outboundIntentMatchesPayload',
     'conversation','conversations','conversationRows','conversationView','conversationAddress','accounts','messages','messagePage','searchMessages','messageByProviderId','aiContext',
     'events','eventsPage','diagnostics','recoveryCheckpoint','summary','attachmentTarget','attachment','attachmentRegistry','pendingAttachmentDeletions',
-    'assistantToolInvocation','assistantToolInvocations','close']);
+    'assistantToolInvocation','assistantToolInvocations','pauseMaintenance','close']);
 function fail(code) { throw Object.assign(new Error(code), { code }); }
 function one(sql, ...params) { return db.prepare(sql).get(...params); }
 function run(sql, ...params) { return db.prepare(sql).run(...params); }
@@ -53,6 +53,12 @@ function expireResumeMetadata(now = Date.now()) {
     const cutoff = new Date(now - RESUME_METADATA_RETENTION_MS).toISOString();
     return run(`UPDATE legacy_dispatch SET resume_metadata=NULL WHERE resume_metadata IS NOT NULL
         AND message_id IN (SELECT id FROM messages WHERE ingested_at < ?)`, cutoff).changes;
+}
+function pauseMaintenance() {
+    const wasRunning = resumeMetadataSweepTimer !== undefined && resumeMetadataSweepTimer !== null;
+    if (wasRunning) clearInterval(resumeMetadataSweepTimer);
+    resumeMetadataSweepTimer = null;
+    return wasRunning;
 }
 function transaction(fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -2822,6 +2828,7 @@ function dispatch(method, input) {
             telegramAdminInbox: telegramAdminInboxStatus(),
             integrity: one('PRAGMA integrity_check').integrity_check, foreignKeys: all('PRAGMA foreign_key_check').length };
         case 'recoveryCheckpoint': return recoveryCheckpoint();
+        case 'pauseMaintenance': return pauseMaintenance();
         case 'backup': {
             if (typeof input !== 'string' || !path.isAbsolute(input)) fail('INVALID_BACKUP_PATH');
             // SQLite rejects an existing/nonempty target; never overwrite snapshots.
@@ -2829,8 +2836,7 @@ function dispatch(method, input) {
             run('VACUUM INTO ?', input); fs.chmodSync(input, 0o600); return snapshot();
         }
         case 'close':
-            if (resumeMetadataSweepTimer) clearInterval(resumeMetadataSweepTimer);
-            resumeMetadataSweepTimer = null;
+            pauseMaintenance();
             db.close(); db = null; return true;
         default: fail('UNKNOWN_OPERATION');
     }

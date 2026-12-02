@@ -83,8 +83,10 @@ async function startGateway(lifecycle) {
 
     conversationArchive = require('./services/conversations').createArchive();
     await conversationArchive.ready;
+    lifecycle.registerQuiescer(() => conversationArchive.pauseMaintenance());
     attachmentStore = require('./services/conversations/attachments').createAttachmentStore({ archive: conversationArchive });
     await attachmentStore.init();
+    lifecycle.registerQuiescer(() => attachmentStore.close());
     conversationControl = require('./services/conversations/controlService').createControlService(conversationArchive, {
         drainConversation,
         onResumePending: () => legacyDispatchPump?.trigger(),

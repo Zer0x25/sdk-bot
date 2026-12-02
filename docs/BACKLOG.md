@@ -347,9 +347,11 @@ alcance.
   queda fuera de la espera de drenaje sobre sí misma, mientras las operaciones
   anteriores todavía bloquean y las solicitudes nuevas reciben 503. La
   retención diaria del archivo ahora se cancela y drena dentro de `quiescing`,
-  antes de purgar Brain. Siguen pendientes la auditoría de escritores restantes,
-  la conexión del wipe Linux al coordinador y la verificación del reinicio desde
-  `restart_pending`.
+  antes de purgar Brain. También se detiene el timer de limpieza de metadatos de
+  SQLite y el cierre del almacén de adjuntos espera la limpieza asíncrona de
+  archivos ausentes antes de permitir la purga. Siguen pendientes la auditoría
+  de otros escritores, la conexión del wipe Linux al coordinador y la
+  verificación del reinicio desde `restart_pending`.
   Mantener `FACTORY_RESET_DISABLED` hasta que pase la matriz de crashes y
   reinicios con estado temporal y revisión final. Evidencia reciente en
   `SESSION-STATE.md`; la aceptación por criterio queda en el PR que cierre cada
