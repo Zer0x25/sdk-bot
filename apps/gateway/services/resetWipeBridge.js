@@ -135,7 +135,8 @@ function createResetWipeBridge({ journal, instance, inventory, helperPath, logWr
 
     function checkJournal(resetId) {
         const { locked, record } = journal.inspect();
-        if (locked || record?.phase !== 'wiping' || record.resetId !== resetId || record.purged !== true) {
+        if (locked || record?.phase !== 'wiping' || record.resetId !== resetId || record.purged !== true
+            || record.memory.checkpoint.busy !== false) {
             reject('RESET_WIPE_RECOVERY_REQUIRED');
         }
     }

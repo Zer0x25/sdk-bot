@@ -2,6 +2,7 @@
 // Callers must provide a dedicated trusted state directory on persistent storage.
 const fs = require('node:fs');
 const crypto = require('node:crypto');
+const { isPlainObject, validCount, sanitizeMemoryReceipt } = require('./brainResetReceipt');
 const { sameDirectory, unavailable, withJournalDirectory } = require('./resetJournalDirectory');
 
 const VERSION = 1;
@@ -12,39 +13,12 @@ const LOCK_NAME = '.reset-journal.lock';
 
 function invalid(code) { return Object.assign(new Error(code), { code }); }
 
-function isPlainObject(value) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-    const prototype = Object.getPrototypeOf(value);
-    return prototype === Object.prototype || prototype === null;
-}
-
 function hasExactKeys(value, expected) {
     return isPlainObject(value) && Object.keys(value).length === expected.length
         && expected.every(key => Object.hasOwn(value, key));
 }
 
 function validId(resetId) { return typeof resetId === 'string' && ID_PATTERN.test(resetId); }
-function validCount(value) { return Number.isSafeInteger(value) && value >= 0; }
-
-// Persist only the primitive receipt fields needed to prove the Brain purge.
-// Provider names, paths, response text, checkpoint details and other payloads
-// are deliberately excluded from the journal.
-function sanitizeMemoryReceipt(value, resetId) {
-    if (!isPlainObject(value) || value.resetId !== resetId || !validCount(value.epoch) || value.epoch < 1
-        || !isPlainObject(value.cleared) || !validCount(value.cleared.messages) || !validCount(value.cleared.generations)
-        || !isPlainObject(value.checkpoint) || typeof value.checkpoint.busy !== 'boolean'
-        || !isPlainObject(value.providers) || value.providers.policy !== 'preserve' || value.providers.reset !== false) {
-        throw invalid('RESET_BRAIN_RECEIPT_INVALID');
-    }
-    return {
-        resetId,
-        epoch: value.epoch,
-        cleared: { messages: value.cleared.messages, generations: value.cleared.generations },
-        checkpoint: { busy: value.checkpoint.busy },
-        providers: { policy: 'preserve', reset: false }
-    };
-}
-
 function validStoredMemoryReceipt(value, resetId) {
     return hasExactKeys(value, ['resetId', 'epoch', 'cleared', 'checkpoint', 'providers'])
         && value.resetId === resetId && validCount(value.epoch) && value.epoch >= 1
@@ -223,6 +197,7 @@ function createResetJournal(dir, { identity, validateMount = () => {}, fsApi = f
                 wiping: 'restart_pending'
             }[current.phase];
             if (phase !== expected) throw invalid('RESET_PHASE_TRANSITION_INVALID');
+            if (current.memory?.checkpoint.busy === true) throw invalid('RESET_BRAIN_RECEIPT_INVALID');
 
             let next;
             const stamp = Math.max(Date.now(), current.updatedAt);
@@ -246,7 +221,9 @@ function createResetJournal(dir, { identity, validateMount = () => {}, fsApi = f
     function finalize(resetId) {
         return withLock((store, persist) => {
             const current = readRaw(store);
-            if (!validateJ1(current) || current.phase !== 'restart_pending') throw invalid('RESET_JOURNAL_NOT_FINALIZABLE');
+            if (!validateJ1(current) || current.phase !== 'restart_pending' || current.memory.checkpoint.busy) {
+                throw invalid('RESET_JOURNAL_NOT_FINALIZABLE');
+            }
             if (current.resetId !== resetId) throw invalid('RESET_JOURNAL_MISMATCH');
             // Preserve the verified receipt in the durable lock before deleting
             // the journal. Any failed deletion or flush leaves the lock in place.
@@ -276,7 +253,7 @@ function createResetJournal(dir, { identity, validateMount = () => {}, fsApi = f
     function read() { return inspect().record; }
     function canFinalize() {
         const { record, locked } = inspect();
-        return !locked && record?.phase === 'restart_pending';
+        return !locked && record?.phase === 'restart_pending' && !record.memory.checkpoint.busy;
     }
     function needsRecovery() {
         const { record, locked } = inspect();

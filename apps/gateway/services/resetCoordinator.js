@@ -1,3 +1,5 @@
+const { sanitizeMemoryReceipt } = require('./brainResetReceipt');
+
 // A successful result means only this injected protocol finished; restart is separate.
 //
 // SINGLE-USE CONTRACT (static-review finding #2, fixed)
@@ -55,11 +57,7 @@ function createResetCoordinator({ lifecycle, journal, purge, closeResources, wip
             if (!drained.ok) { started = false; return { ...drained, purged: false }; }
             journal.mark(resetId, 'purging');
             purgeAttempted = true;
-            const memory = await bounded(purge(resetId));
-            if (!memory || memory.resetId !== resetId || !Number.isSafeInteger(memory.epoch)
-                || memory.epoch < 1 || memory.providers?.policy !== 'preserve' || memory.providers?.reset !== false) {
-                throw Error('RESET_BRAIN_RECEIPT_INVALID');
-            }
+            const memory = sanitizeMemoryReceipt(await bounded(purge(resetId)), resetId);
             purged = true;
             journal.mark(resetId, 'closing', { memory });
             await bounded(closeResources());

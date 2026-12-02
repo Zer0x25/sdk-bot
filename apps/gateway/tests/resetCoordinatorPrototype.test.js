@@ -50,7 +50,8 @@ test('real temporary SQLite archive and authenticated Brain fixture: partial wip
             if (req.headers['x-api-key'] !== 'fixture' || body.providers !== 'preserve') { res.writeHead(401); res.end(); return; }
             res.writeHead(200, { 'content-type': 'application/json' });
             res.end(JSON.stringify({ status: 'ok', resetId: body.resetId, epoch: 1,
-                cleared: { messages: 0, generations: 0 }, providers: { policy: 'preserve', reset: false }, checkpoint: { busy: false } }));
+                cleared: { messages: 0, generations: 0 }, providers: { policy: 'preserve', reset: false },
+                checkpoint: { mode: 'TRUNCATE', busy: false, walFrames: 0, checkpointedFrames: 0 } }));
         });
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
