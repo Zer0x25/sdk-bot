@@ -23,12 +23,45 @@ let queue = [];
 let stopped = false;
 /** @type {NodeJS.Immediate|null} */
 let scheduled = null;
-/** @type {((chunk: any[]) => void) | null} procesador de cada chunk */
+/** @type {Set<Promise<any>>} escrituras asíncronas ya iniciadas por el procesador */
+const inFlightWrites = new Set();
+/** @type {((chunk: any[]) => any) | null} procesador de cada chunk */
 let processor = null;
 
-/** @param {(chunk: any[]) => void} fn */
+/** @param {(chunk: any[]) => any} fn */
 function setProcessor(fn) {
     processor = fn;
+}
+
+function trackWrite(result) {
+    if (!result || typeof result.then !== 'function') return;
+    const write = Promise.resolve(result);
+    inFlightWrites.add(write);
+    write.then(
+        () => inFlightWrites.delete(write),
+        error => {
+            inFlightWrites.delete(write);
+            logError.error(`💬 [MSG-SYNC] Error asíncrono procesando lote (${safeErrorLabel(error)}).`);
+        }
+    );
+}
+
+async function waitForWrites() {
+    const failures = [];
+    while (inFlightWrites.size > 0) {
+        const writes = [...inFlightWrites];
+        const outcomes = await Promise.allSettled(writes);
+        for (let index = 0; index < writes.length; index++) {
+            inFlightWrites.delete(writes[index]);
+            if (outcomes[index].status === 'rejected') failures.push(outcomes[index].reason);
+        }
+    }
+    if (failures.length > 0) {
+        throw Object.assign(new Error(`Fallaron ${failures.length} escritura(s) de la cola de historial durante el cierre.`), {
+            code: 'RESET_SYNC_QUEUE_WRITE_FAILED',
+            causes: failures.map(error => safeErrorLabel(error))
+        });
+    }
 }
 
 /** @param {any[]} items */
@@ -48,7 +81,7 @@ function tick() {
     if (batch.length === 0) queue.shift();
     if (processor) {
         try {
-            processor(chunk);
+            trackWrite(processor(chunk));
         } catch (e) {
             logError.error(`💬 [MSG-SYNC] Error procesando lote (${safeErrorLabel(e)}).`);
         }
@@ -61,18 +94,24 @@ function pendingCount() {
     return queue.reduce((acc, batch) => acc + batch.length, 0);
 }
 
-function stopForReset() {
+async function stopForReset() {
     stopped = true;
     if (scheduled) clearImmediate(scheduled);
     scheduled = null;
     queue = [];
+    // A processed chunk may have started async persistence before the reset.
+    // Do not let it finish after the inventory has been wiped.
+    await waitForWrites();
 }
 
 /** Solo tests: vaciar cola y estado. */
-function resetForTests() {
-    stopForReset();
-    stopped = false;
-    processor = null;
+async function resetForTests() {
+    try {
+        await stopForReset();
+    } finally {
+        stopped = false;
+        processor = null;
+    }
 }
 
 module.exports = { setProcessor, push, pendingCount, stopForReset, resetForTests, CHUNK_SIZE };
