@@ -234,14 +234,14 @@ function checkPairingRateLimit(ip) {
 }
 
 // --- Notificación al admin (panel/log + Telegram si está configurado) ---
-function notifyAdmin(message) {
+async function notifyAdmin(message) {
     log.warn('🔔 [ADMIN] Notificación administrativa emitida.');
     try {
         const s = getSettingsDB();
         if (s.telegramToken && s.telegramChatId) {
             const adapter = require('../index').getAdapter('telegram');
             if (!adapter) return;
-            adapter.sendMessage(`telegram:${s.telegramChatId}`, `🔔 *SDK-Bot*\n\n${message}`, { source: 'notice' })
+            await adapter.sendMessage(`telegram:${s.telegramChatId}`, `🔔 *SDK-Bot*\n\n${message}`, { source: 'notice' })
                 .catch((/** @type {any} */ e) => logError.error(`🔔 [ADMIN] No se pudo avisar por Telegram (${safeErrorLabel(e)}).`));
         }
     } catch (/** @type {any} */ e) {

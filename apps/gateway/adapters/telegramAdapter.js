@@ -72,12 +72,16 @@ class TelegramAdapter extends ChannelAdapter {
         this.pollTask = Promise.resolve();
         this.pollTasks = new Set();
         this.archiveOperations = new Set();
+        this.menuTasks = new Set();
+        this.stoppingForReset = false;
+        this.resetStop = null;
         /** @type {{id:string, at:number}|null} */
         this.lastChat = null;
         this.chatWaiters = new Set();
     }
 
     connect() {
+        if (this.stoppingForReset) return Promise.resolve();
         const gen = this.invalidatePolling();
         const task = this.lifecycle.then(async () => {
             // The cancelled HTTP request must really close before its successor.
@@ -116,7 +120,9 @@ class TelegramAdapter extends ChannelAdapter {
             this.pollerActive = true;
             this.setStatus('open');
             this.emit('ready', { adminLid: this.adminChatId });
-            void this.updateMenu(token).catch(() => log.error('No se pudo actualizar el menú Telegram.'));
+            const menu = this.updateMenu(token).catch(() => log.error('No se pudo actualizar el menú Telegram.'));
+            this.menuTasks.add(menu);
+            void menu.finally(() => this.menuTasks.delete(menu));
             const pollTask = this.poll(gen, token, this.pollAbort.signal).catch(() => logError.error('Falló el ciclo de Telegram.'));
             this.pollTask = pollTask;
             this.pollTasks.add(pollTask);
@@ -135,6 +141,12 @@ class TelegramAdapter extends ChannelAdapter {
         this.lastChat = null;
         for (const waiter of this.chatWaiters) waiter.reject(failure('TG_CONNECTION_CHANGED', 'La conexión de Telegram cambió. Guarda el token y vuelve a probar.'));
         return ++this.pollGeneration;
+    }
+
+    stopForReset() {
+        this.stoppingForReset = true;
+        this.resetStop ??= this.disconnect().then(() => Promise.allSettled([...this.menuTasks]));
+        return this.resetStop;
     }
 
     disconnect() {
