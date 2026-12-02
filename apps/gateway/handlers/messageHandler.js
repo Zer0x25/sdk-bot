@@ -10,7 +10,7 @@ const messageQueue = require('../services/messageQueue');
 const { getAdaptiveDebounceMs, getCandidateIdsForPresence, decideMessageFlow } = require('../services/pipeline');
 const { handleAdminCommand } = require('./commandHandler');
 const { tryConfirm } = require('../services/broadcastService');
-const { tryCleanConfirm } = require('../services/resetCleanFlow');
+const { tryCleanConfirm, completeCleanReset, isCleanResetExecuting } = require('../services/resetCleanFlow');
 const { cat, safeErrorLabel } = require('../services/logger');
 const chatStore = require('../store/chatStore'); // Opción C: store RAM de mensajes de Baileys (precarga web-like)
 const { num, str } = require('../tuning');
@@ -280,10 +280,34 @@ function deferDuringReset(onDurableComplete) {
 
 async function handleIncomingMessage(stdMsg, options = {}) {
     if (reset.signal.aborted) return deferDuringReset(options.onDurableComplete);
-    return trackHandlerWork(processIncomingMessage(stdMsg, options));
+    if (isCleanResetExecuting()) return;
+    return runTrackedHandler(
+        processIncomingMessage(stdMsg, { ...options, deferCleanReset: true }),
+        completeCleanReset,
+        {
+            deferResetCoordinator: options.deferResetCoordinator === true,
+            onResetInitiator: options.onResetInitiator
+        }
+    );
 }
 
-async function processIncomingMessage(stdMsg, { onDurableComplete } = {}) {
+async function runTrackedHandler(work, runConfirmedReset = completeCleanReset, {
+    deferResetCoordinator = false,
+    onResetInitiator
+} = {}) {
+    const result = await trackHandlerWork(work);
+    if (result?.resetCleanConfirmation === true) {
+        // The confirming handler must leave activeHandlerWork before quiesce;
+        // otherwise stopForReset would wait for the same operation that asked
+        // the coordinator to drain it.
+        onResetInitiator?.();
+        if (deferResetCoordinator) return result;
+        return runConfirmedReset(result.adapter, result.remoteJid);
+    }
+    return result;
+}
+
+async function processIncomingMessage(stdMsg, { onDurableComplete, deferCleanReset = false } = {}) {
     if (!stdMsg || !stdMsg.text) return;
 
     runtimeStats.receivedMessages += 1;
@@ -404,7 +428,9 @@ async function processIncomingMessage(stdMsg, { onDurableComplete } = {}) {
             if (await tryConfirm(textMessage, adapter, remoteJid)) return;
             // 🧨 F7: confirmación del reset limpio (palabra mágica con timers) —
             // se consume aquí igual que la de broadcast (no va a la IA).
-            if (await tryCleanConfirm(textMessage, adapter, remoteJid)) return;
+            const resetConfirmation = await tryCleanConfirm(textMessage, adapter, remoteJid, { deferExecution: deferCleanReset });
+            if (resetConfirmation?.resetConfirmed === true) return { resetCleanConfirmation: true, adapter, remoteJid };
+            if (resetConfirmation) return;
             logAI.info('\n🤖 [ASISTENTE PERSONAL EN SELF-CHAT] Mensaje admitido.');
             if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
             await enqueueHandlerAI(decision.text, remoteJid, metadata, adapter, { signal: reset.signal });
@@ -806,5 +832,6 @@ module.exports = {
     drainConversation,
     drainAllConversations,
     getRuntimeStats,
-    resolveCleanupIntervalMs
+    resolveCleanupIntervalMs,
+    runTrackedHandler
 };

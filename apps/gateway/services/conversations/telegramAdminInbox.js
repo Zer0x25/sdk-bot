@@ -5,7 +5,7 @@ const StandardMessage = require('../../core/StandardMessage');
  * same SQLite transaction. A claimed command is never replayed after restart:
  * an unfinished claim becomes `uncertain` during archive initialization.
  */
-function createTelegramAdminInboxPump({ archive, dispatch, isReady, onError = () => {}, onUncertain = () => {}, batchSize = 50 }) {
+function createTelegramAdminInboxPump({ archive, dispatch, isReady, onError = () => {}, onUncertain = () => {}, onResetConfirmed = async () => {}, onResetAckUncertain = async () => {}, batchSize = 50 }) {
     if (!archive || typeof dispatch !== 'function' || typeof isReady !== 'function') {
         throw Object.assign(new Error('TELEGRAM_ADMIN_INBOX_UNAVAILABLE'), { code: 'TELEGRAM_ADMIN_INBOX_UNAVAILABLE' });
     }
@@ -28,6 +28,7 @@ function createTelegramAdminInboxPump({ archive, dispatch, isReady, onError = ()
         if (closed) return;
         if (running) { rerun = true; return; }
         running = true;
+        let resetConfirmation = null;
         try {
             do {
                 rerun = false;
@@ -57,7 +58,11 @@ function createTelegramAdminInboxPump({ archive, dispatch, isReady, onError = ()
                     const message = new StandardMessage(claimed.message);
                     let resultCode = 'COMMAND_HANDLED';
                     let resultStatus = 'completed';
-                    try { await dispatch(message, item.idempotencyKey); }
+                    let ackCommitted = false;
+                    try {
+                        const outcome = await dispatch(message, item.idempotencyKey);
+                        if (outcome?.resetCleanConfirmation === true) resetConfirmation = outcome;
+                    }
                     catch (error) {
                         resultStatus = 'uncertain';
                         resultCode = 'COMMAND_DISPATCH_FAILED';
@@ -70,24 +75,57 @@ function createTelegramAdminInboxPump({ archive, dispatch, isReady, onError = ()
                             report(Object.assign(new Error('TELEGRAM_ADMIN_INBOX_ACK_UNCERTAIN'),
                                 { code: 'TELEGRAM_ADMIN_INBOX_ACK_UNCERTAIN' }), item.idempotencyKey);
                             scheduleRetry();
-                        } else progressed++;
+                        } else {
+                            ackCommitted = true;
+                            progressed++;
+                        }
                     } catch (error) {
                         // The effect may have run. Leave `processing`; restart will
                         // turn it into an explicit uncertain result, never replay it.
                         report(error, item.idempotencyKey);
                         scheduleRetry();
                     }
+                    if (resetConfirmation) {
+                        if (ackCommitted) {
+                            // The inbox result is durable before the reset callback
+                            // runs outside this pump's active section.
+                            closed = true;
+                            rerun = false;
+                            if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+                            break;
+                        }
+                        const uncertainReset = resetConfirmation;
+                        resetConfirmation = null;
+                        try { await onResetAckUncertain(uncertainReset); }
+                        catch (error) { report(error, item.idempotencyKey); }
+                    }
                 }
-                if (pending.length >= batchSize && progressed > 0) rerun = true;
+                if (!closed && pending.length >= batchSize && progressed > 0) rerun = true;
             } while (rerun && !closed);
         } finally {
             running = false;
+            if (resetConfirmation) {
+                try {
+                    const result = await onResetConfirmed(resetConfirmation);
+                    if (result?.retryable === true) resume();
+                } catch (error) {
+                    report(error, resetConfirmation.idempotencyKey || null);
+                }
+            }
             if (rerun && !closed) void trigger();
         }
     }
 
+    function resume() {
+        if (running) return false;
+        closed = false;
+        void trigger();
+        return true;
+    }
+
     return {
         trigger,
+        resume,
         async close() {
             closed = true;
             rerun = false;

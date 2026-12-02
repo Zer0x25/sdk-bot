@@ -24,7 +24,7 @@ function deferred() {
     return { ready, release };
 }
 
-async function setup(t, { archive, signed = true, processEffectDeps, requestFactoryReset } = {}) {
+async function setup(t, { archive, signed = true, processEffectDeps, requestFactoryReset, scheduleResetRestart } = {}) {
     const temp = withTempDbPaths();
     t.after(() => temp.restore());
     const oldSecret = process.env.SDK_PANEL_GATEWAY_SECRET;
@@ -40,7 +40,7 @@ async function setup(t, { archive, signed = true, processEffectDeps, requestFact
     });
     const bus = require('../services/internalBus');
     const lifecycle = createResetLifecycle();
-    const server = bus.startInternalBus({ port: 0, lifecycle, archive, processEffectDeps, requestFactoryReset });
+    const server = bus.startInternalBus({ port: 0, lifecycle, archive, processEffectDeps, requestFactoryReset, scheduleResetRestart });
     await once(server, 'listening');
     t.after(async () => {
         bus.resetInProgressForTests();
@@ -371,4 +371,35 @@ test('a signed factory reset drains admitted work without waiting for its own HT
     assert.equal(factoryRequests, 1);
     assert.equal(purges, 1);
     assert.equal(journal.read().phase, 'restart_pending');
+});
+
+test('HTTP reset dispatches restart after the successful response finishes', async t => {
+    const order = [];
+    const { request } = await setup(t, {
+        requestFactoryReset: async () => ({ success: true, code: 'RESET_RESTART_PENDING', message: 'fixture' }),
+        scheduleResetRestart: result => { order.push(['restart', result.code]); }
+    });
+
+    const response = await request('/reset', {
+        method: 'POST', body: JSON.stringify({ confirm: true, clean: true })
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).code, 'RESET_RESTART_PENDING');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(order, [['restart', 'RESET_RESTART_PENDING']]);
+});
+
+test('HTTP reset never dispatches restart after a partial result', async t => {
+    const order = [];
+    const { request } = await setup(t, {
+        requestFactoryReset: async () => ({ success: false, code: 'RESET_PARTIAL', message: 'fixture' }),
+        scheduleResetRestart: () => { order.push('restart'); }
+    });
+
+    const response = await request('/reset', {
+        method: 'POST', body: JSON.stringify({ confirm: true, clean: true })
+    });
+    assert.equal((await response.json()).code, 'RESET_PARTIAL');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(order, []);
 });

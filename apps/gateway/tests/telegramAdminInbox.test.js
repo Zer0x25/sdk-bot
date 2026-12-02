@@ -152,6 +152,56 @@ test('BUG-046: a later invalid update rolls back the earlier admin inbox row and
     assert.equal((await archive.snapshot()).seq, '0');
 });
 
+test('reset confirmation finishes the Telegram inbox claim and exits the pump before coordinator starts', { timeout: 3000 }, async t => {
+    const f = await fixture(t);
+    const archive = await f.open();
+    const account = await archive.registerAccount({ channel: 'telegram', providerKey: 'telegram_bot:42' });
+    await captureAdmin(archive, account.id, adminUpdate('904', 'BORRAR-TODO'));
+    let pump;
+    pump = createTelegramAdminInboxPump({
+        archive,
+        isReady: () => true,
+        dispatch: async () => ({ resetCleanConfirmation: true }),
+        onResetConfirmed: async () => {
+            await pump.close();
+            assert.deepEqual(await archive.telegramAdminInboxStatus(), {
+                pending: 0, processing: 0, completed: 1, uncertain: 0
+            });
+            return { success: true };
+        }
+    });
+
+    await pump.trigger();
+    assert.deepEqual(await archive.telegramAdminInboxStatus(), {
+        pending: 0, processing: 0, completed: 1, uncertain: 0
+    });
+});
+
+test('uncertain Telegram inbox ACK blocks the reset callback', async () => {
+    let resetCalls = 0;
+    let uncertainCalls = 0;
+    const archive = {
+        telegramAdminInboxStatus: async () => ({ uncertain: 0 }),
+        pendingTelegramAdminInbox: async () => [{ accountId: 'fixture-account', updateId: '905', idempotencyKey: 'key' }],
+        claimTelegramAdminInbox: async () => ({ status: 'claimed', message: {
+            channel: 'telegram', remoteId: 'telegram:-9001', rawId: '-9001', text: 'BORRAR-TODO', metadata: {}
+        } }),
+        finishTelegramAdminInbox: async () => ({ status: 'uncertain' })
+    };
+    const pump = createTelegramAdminInboxPump({
+        archive,
+        isReady: () => true,
+        dispatch: async () => ({ resetCleanConfirmation: true }),
+        onResetConfirmed: async () => { resetCalls++; },
+        onResetAckUncertain: async () => { uncertainCalls++; }
+    });
+
+    await pump.trigger();
+    await pump.close();
+    assert.equal(resetCalls, 0);
+    assert.equal(uncertainCalls, 1);
+});
+
 test('admin text captions use the inbox while audio still follows its existing STT path', () => {
     const caption = normalizeUpdates([{ update_id: '903', message: { message_id: '904', date: 1792368000,
         caption: '/estado', photo: [{ file_id: 'fixture-photo' }], chat: { id: '-9007199254740997', type: 'private' } } }],

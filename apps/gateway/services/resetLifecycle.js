@@ -20,7 +20,11 @@ function createResetLifecycle({ recovery = false } = {}) {
         // Register before invoking the work, including synchronous failures.
         const entry = { failure: undefined, resetInitiator };
         operations.add(entry);
-        const result = Promise.resolve().then(() => work(aborter.signal));
+        const markResetInitiator = () => {
+            entry.resetInitiator = true;
+            failedOperations.delete(entry);
+        };
+        const result = Promise.resolve().then(() => work(aborter.signal, markResetInitiator));
         // `finished` is awaited by quiesce; it must not re-raise, because that
         // rejection has no other observer and would surface as an unhandled
         // rejection in the drains that do not own the caller's promise.

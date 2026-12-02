@@ -15,7 +15,8 @@
  * La confirmación se delega al coordinador del Gateway.
  */
 const { FACTORY_RESET_DISABLED, FACTORY_RESET_DISABLED_MESSAGE, requestCoordinatedFactoryReset, setWiping, isWiping } = require('./factoryReset');
-const { cat } = require('./logger');
+const { scheduleResetRestart } = require('./resetRestartDispatcher');
+const { cat, safeErrorLabel } = require('./logger');
 
 const log = cat('CORE');
 
@@ -25,6 +26,7 @@ const MAGIC_WORD = 'BORRAR-TODO';
 const READ_MS = Number(process.env.SDK_RESET_CLEAN_READ_MS || 10_000);
 /** Timer de escritura: ventana total para confirmar (desde el aviso). */
 const TTL_MS = Number(process.env.SDK_RESET_CLEAN_TTL_MS || 60_000);
+const RESET_ACK_TIMEOUT_MS = 2000;
 
 /**
  * @typedef {Object} CleanResetPending
@@ -44,6 +46,58 @@ function clearPending() {
     pending = null;
 }
 
+/**
+ * @param {any} activeSock
+ * @param {string} remoteJid
+ * @param {{runReset?: () => Promise<any>, dispatchRestart?: (result: any) => unknown, ackTimeoutMs?: number}} [deps]
+ */
+async function completeCleanReset(activeSock, remoteJid, {
+    runReset = requestCoordinatedFactoryReset,
+    dispatchRestart = scheduleResetRestart,
+    ackTimeoutMs = RESET_ACK_TIMEOUT_MS
+} = {}) {
+    executed = true;
+    let ackTimer;
+    let ackDelivered = false;
+    try {
+        await Promise.race([
+            Promise.resolve().then(() => activeSock.sendMessage(remoteJid, {
+                text: '✅ Confirmación recibida. El reset limpio comenzará ahora; al terminar, el supervisor iniciará de nuevo el Gateway si está configurado.'
+            })),
+            new Promise((_, reject) => {
+                ackTimer = setTimeout(() => reject(Object.assign(Error('RESET_ACK_TIMEOUT'), { code: 'RESET_ACK_TIMEOUT' })), ackTimeoutMs);
+            })
+        ]);
+        ackDelivered = true;
+    } catch (error) {
+        log.warn(`No se confirmó el acuse del reset (${safeErrorLabel(error)}); no se iniciará el borrado.`);
+    } finally {
+        clearTimeout(ackTimer);
+    }
+
+    // The send may have committed after the timeout. Without a settled ACK we
+    // cannot safely wipe the archive or start recovery-sensitive work.
+    if (!ackDelivered) {
+        executed = false;
+        return { success: false, code: 'RESET_ACK_UNAVAILABLE', retryable: true };
+    }
+
+    const result = await runReset();
+    if (result.success === true && result.code === 'RESET_RESTART_PENDING') {
+        dispatchRestart(result);
+        return { success: true, code: result.code, retryable: false };
+    }
+
+    if (result.code === 'RESET_WIPE_UNAVAILABLE' || result.code === 'RESET_FACTORY_DISABLED') executed = false;
+    try { await activeSock.sendMessage(remoteJid, { text: result.message }); }
+    catch { /* el socket puede haberse cerrado tras un fallo parcial */ }
+    return {
+        success: false,
+        code: result.code,
+        retryable: result.code === 'RESET_WIPE_UNAVAILABLE' || result.code === 'RESET_FACTORY_DISABLED'
+    };
+}
+
 /** ¿Hay un pedido pendiente y vigente? (limpia si expiró) */
 function hasPendingCleanReset() {
     if (!pending) return false;
@@ -52,6 +106,22 @@ function hasPendingCleanReset() {
         return false;
     }
     return true;
+}
+
+/** @param {string} text @param {string} remoteJid */
+function isPendingCleanResetConfirmation(text, remoteJid) {
+    if (FACTORY_RESET_DISABLED || !hasPendingCleanReset() || !pending) return false;
+    return String(text).trim().toLowerCase() === MAGIC_WORD.toLowerCase()
+        && remoteJid === pending.remoteJid
+        && Date.now() >= pending.minAcceptAt;
+}
+
+function isCleanResetExecuting() {
+    return executed;
+}
+
+function releaseCleanResetConfirmation() {
+    executed = false;
 }
 
 /**
@@ -92,12 +162,14 @@ function requestCleanReset(sock, remoteJid) {
  * @param {string} text
  * @param {any} activeSock
  * @param {string} remoteJid
- * @returns {Promise<boolean>}
+ * @param {{deferExecution?: boolean}} [options]
+ * @returns {Promise<boolean|{resetConfirmed: true}>}
  */
-async function tryCleanConfirm(text, activeSock, remoteJid) {
+async function tryCleanConfirm(text, activeSock, remoteJid, { deferExecution = false } = {}) {
     if (FACTORY_RESET_DISABLED) return false;
     if (executed) return true; // ya confirmado: consumir todo hasta morir
     if (!hasPendingCleanReset() || !pending) return false;
+    if (remoteJid !== pending.remoteJid) return false;
     const norm = String(text).trim().toLowerCase();
 
     if (norm === 'cancelar' || norm === 'cancel' || norm === 'no') {
@@ -117,9 +189,11 @@ async function tryCleanConfirm(text, activeSock, remoteJid) {
     }
 
     clearPending();
-    const result = await requestCoordinatedFactoryReset();
-    executed = result.success;
-    if (!result.success) await activeSock.sendMessage(remoteJid, { text: result.message });
+    if (deferExecution) {
+        executed = true;
+        return { resetConfirmed: true };
+    }
+    await completeCleanReset(activeSock, remoteJid);
     return true;
 }
 
@@ -130,4 +204,4 @@ function resetForTests() {
     setWiping(false);
 }
 
-module.exports = { requestCleanReset, tryCleanConfirm, hasPendingCleanReset, resetForTests, MAGIC_WORD };
+module.exports = { requestCleanReset, tryCleanConfirm, hasPendingCleanReset, isPendingCleanResetConfirmation, isCleanResetExecuting, releaseCleanResetConfirmation, resetForTests, completeCleanReset, MAGIC_WORD };

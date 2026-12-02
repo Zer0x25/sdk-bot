@@ -58,6 +58,7 @@ const { num } = require('../tuning');
 const {
     lockFiles, requestCoordinatedFactoryReset, restartGatewayProcess
 } = require('./factoryReset');
+const { scheduleResetRestart } = require('./resetRestartDispatcher');
 const { cat, errMsg, safeErrorLabel } = require('./logger');
 
 const log = cat('CORE');
@@ -1013,6 +1014,19 @@ async function routeApi(req, res, pathname, params, requestBody, effects) {
             if (b.confirm !== true) return sendJson(res, 400, { success: false, message: 'Se requiere confirm: true (el front pide confirmación antes de llamar)' });
             return performReset(!!b.clean, effects.scheduleRestart, effects.requestFactoryReset).then(result => {
                 const unavailable = result.code === 'RESET_FACTORY_DISABLED' || result.code === 'RESET_WIPE_UNAVAILABLE';
+                if (result.success === true && result.code === 'RESET_RESTART_PENDING') {
+                    let dispatched = false;
+                    const dispatch = () => {
+                        if (dispatched) return;
+                        dispatched = true;
+                        try { effects.scheduleResetRestart(result); }
+                        catch (error) { logError.error(`No se pudo despachar el reinicio tras el reset (${safeErrorLabel(error)}).`); }
+                    };
+                    res.once('finish', dispatch);
+                    // If the client disconnects before receiving the response,
+                    // the completed reset still must leave its quiescent process.
+                    res.once('close', () => { if (!res.writableFinished) dispatch(); });
+                }
                 sendJson(res, unavailable ? 503 : 200, result);
             });
         });
@@ -1129,7 +1143,8 @@ function startInternalBus(opts = {}) {
     const lifecycle = opts.lifecycle ?? createResetLifecycle();
     const effects = {
         ...createLegacyProcessEffects(lifecycle, opts.processEffectDeps),
-        requestFactoryReset: opts.requestFactoryReset || requestCoordinatedFactoryReset
+        requestFactoryReset: opts.requestFactoryReset || requestCoordinatedFactoryReset,
+        scheduleResetRestart: opts.scheduleResetRestart || scheduleResetRestart
     };
     const server = http.createServer(async (req, res) => {
         let u;

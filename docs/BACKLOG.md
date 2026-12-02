@@ -364,6 +364,16 @@ alcance.
   exige `providers: "preserve"`.
   La revisión del set de writers no encontró otro escritor fuera de las
   barreras registradas; J4 pasa 12/12 y la matriz de logs 7/7 en contenedores
-  y volúmenes desechables. Restan conectar el reinicio verificado desde
-  `restart_pending` y cerrar el caso de self-chat antes de la revisión final.
-  Mantener el reset deshabilitado. Evidencia reciente en `SESSION-STATE.md`.
+  y volúmenes desechables. El dispatcher del reinicio ya acepta únicamente un
+  `RESET_RESTART_PENDING` completo, espera el fin de la respuesta HTTP y es
+  idempotente. Self-chat envía el acuse antes del drenaje y su handler deja la
+  barrera de trabajo antes de invocar el coordinador. El lifecycle excluye del
+  drenaje solo al handler que confirmó realmente el reset; otros mensajes
+  concurrentes siguen drenándose. Si llega por un pump durable, el reset espera
+  hasta que el pump confirme el ACK; un ACK incierto cancela el reset antes de
+  purgar. El acuse saliente de WhatsApp también tiene timeout y cancela el
+  borrado si su resultado queda incierto. El apagado omite flushes tras comenzar
+  el reset. La prueba aislada proceso-a-proceso cubre el dispatch, la salida del
+  proceso anterior y la finalización del journal por el bootstrap de reemplazo.
+  Restan CI y la revisión final previa a cualquier activación. Mantener el reset
+  deshabilitado. Evidencia en `SESSION-STATE.md`.

@@ -2150,7 +2150,30 @@ Validación en temporales y Docker local, sin servicios productivos:
 - `docker compose config --quiet` con una clave sintética: pasa.
 
 BUG-085 permanece abierto. La auditoría del set actual de writers no halló otro
-writer fuera de las barreras registradas. Restan el dispatch verificado del
-reinicio después de `restart_pending`, el caso de confirmación self-chat y la
-revisión final de activación. El puente no cambia esa frontera; el reset
-permanece deshabilitado.
+writer fuera de las barreras registradas. El dispatch de reinicio ya está
+conectado después de un `RESET_RESTART_PENDING` completo: el bus HTTP espera el
+evento `finish` (y cubre la desconexión prematura), y el dispatcher impide
+duplicados y resultados parciales. En self-chat, el acuse se envía antes de
+iniciar el coordinador y la confirmación sale del conjunto de handlers activos.
+El lifecycle excluye del drenaje solo al handler que devuelve la confirmación;
+mensajes concurrentes que no la consumen siguen dentro del drenaje. Si la confirmación llega
+desde un pump durable, se termina su ACK antes de iniciar el coordinator para
+que el cierre del pump no espere su propia llamada; si el ACK no se confirma,
+el reset se cancela y el coordinator no se ejecuta. El acuse saliente de
+WhatsApp también tiene timeout y un resultado incierto cancela el borrado.
+`setWiping(true)` protege los archivos borrados de un flush durante el apagado.
+La prueba de subprocesos ahora recorre el `RESET_RESTART_PENDING`, la salida del
+proceso anterior, el arranque de reemplazo y la finalización del journal durable
+en un mismo escenario aislado. Luego queda CI y la revisión final previa a
+cualquier activación.
+`FACTORY_RESET_DISABLED` sigue en `true`; no se ejecutó Brain, wipe ni servicio
+productivo.
+
+Implementación y cobertura dirigidas en `feat/bug-085-reset-restart-dispatch`:
+
+- Tests dirigidos de coordinator, bootstrap, bus, self-chat, lifecycle,
+  systemd, legacy dispatch y Telegram admin inbox: 80/80.
+- ESLint dirigido (sin errores ni warnings), `npm run typecheck` y
+  `git diff --check`: limpios.
+- Los reinicios se simularon con fixtures; no se reinició systemd/Docker ni se
+  ejecutó un reset real.

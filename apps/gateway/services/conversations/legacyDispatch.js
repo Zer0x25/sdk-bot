@@ -4,7 +4,7 @@ const StandardMessage = require('../../core/StandardMessage');
  * Replays messages captured with their archive transaction. The archive is the
  * source of truth; adapter events only wake this bounded, single-owner pump.
  */
-function createLegacyDispatchPump({ archive, dispatch, isReady, onError = () => {}, batchSize = 100 }) {
+function createLegacyDispatchPump({ archive, dispatch, isReady, onError = () => {}, onResetConfirmed = async () => {}, onResetAckUncertain = async () => {}, batchSize = 100 }) {
     let running = false, rerun = false, closed = false, retryTimer = null;
     const active = new Set();
 
@@ -25,6 +25,7 @@ function createLegacyDispatchPump({ archive, dispatch, isReady, onError = () => 
         if (closed) return;
         if (running) { rerun = true; return; }
         running = true;
+        let resetConfirmation = null;
         try {
             do {
                 rerun = false;
@@ -41,23 +42,30 @@ function createLegacyDispatchPump({ archive, dispatch, isReady, onError = () => 
                     if (!ready) continue;
                     const message = new StandardMessage({ ...entry.message, archiveMessageId: entry.messageId });
                     let acknowledged = false;
+                    let ackCommitted = null;
                     const acknowledge = async () => {
-                        if (acknowledged) return;
+                        if (acknowledged) return ackCommitted === true;
                         acknowledged = true;
                         try {
                             const result = await archive.markLegacyDispatched({ messageId: entry.messageId });
                             active.delete(entry.messageId);
                             if (result.status === 'dispatched' || result.status === 'skipped') {
+                                ackCommitted = true;
                                 progressed++;
                                 void trigger();
+                                return true;
                             } else {
+                                ackCommitted = false;
                                 report(Object.assign(new Error('LEGACY_DISPATCH_ACK_UNCERTAIN'), { code: 'LEGACY_DISPATCH_ACK_UNCERTAIN' }), entry.messageId);
                                 scheduleRetry(5000);
+                                return false;
                             }
                         } catch (error) {
                             active.delete(entry.messageId);
+                            ackCommitted = false;
                             report(error, entry.messageId);
                             scheduleRetry(5000);
+                            return false;
                         }
                     };
                     acknowledge.retry = async error => {
@@ -70,6 +78,24 @@ function createLegacyDispatchPump({ archive, dispatch, isReady, onError = () => 
                     };
                     try {
                         const result = await dispatch(message, acknowledge);
+                        if (result?.resetCleanConfirmation === true) {
+                            // Stop this pump before the coordinator starts. The
+                            // durable dispatch receipt must settle first, and
+                            // close() must not wait on its own caller.
+                            resetConfirmation = result;
+                            closed = true;
+                            rerun = false;
+                            if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+                            const confirmed = await acknowledge();
+                            if (!confirmed) {
+                                resetConfirmation = null;
+                                closed = false;
+                                try { await onResetAckUncertain(result); }
+                                catch (error) { report(error, entry.messageId); }
+                                scheduleRetry(5000);
+                            }
+                            break;
+                        }
                         if (result === 'deferred') {
                             active.add(entry.messageId);
                             continue;
@@ -85,16 +111,32 @@ function createLegacyDispatchPump({ archive, dispatch, isReady, onError = () => 
                     // the handler. Respond branches can defer ACK until processing.
                     await acknowledge();
                 }
-                if (pending.length >= batchSize && progressed > 0) rerun = true;
+                if (!closed && pending.length >= batchSize && progressed > 0) rerun = true;
             } while (rerun && !closed);
         } finally {
             running = false;
+            if (resetConfirmation) {
+                try {
+                    const result = await onResetConfirmed(resetConfirmation);
+                    if (result?.retryable === true) resume();
+                } catch (error) {
+                    report(error, resetConfirmation.archiveMessageId || null);
+                }
+            }
             if (rerun && !closed) void trigger();
         }
     }
 
+    function resume() {
+        if (running) return false;
+        closed = false;
+        void trigger();
+        return true;
+    }
+
     return {
         trigger,
+        resume,
         async close() {
             closed = true;
             rerun = false;

@@ -66,7 +66,18 @@ Module._load = function (request, parent) {
         return { ...value, start(_journal, instance) {
             const guardFd = require(path.join(root, 'lib/gatewayInstance'))
                 .requireGatewayInstanceGuard(instance, process.env.SDK_GATEWAY_LOCK_PATH);
-            process.on('message', () => process.exit(0));
+            process.on('message', message => {
+                if (message?.type !== 'dispatch-reset') return process.exit(0);
+                const { createResetRestartDispatcher } = require(path.join(root, 'services/resetRestartDispatcher'));
+                const { restartGatewayProcess } = require(path.join(root, 'services/factoryReset'));
+                const dispatch = createResetRestartDispatcher(() => restartGatewayProcess({
+                    resolveAction: () => null,
+                    exit: code => process.send({ outcome: 'restart-dispatched' }, () => process.exit(code))
+                }));
+                if (!dispatch({ success: true, code: 'RESET_RESTART_PENDING' })) {
+                    process.send({ outcome: 'restart-not-dispatched' });
+                }
+            });
             process.on('SIGTERM', () => process.exit(0));
             process.send({ outcome: 'runtime', loaded: loaded(), pid: fs.readFileSync(process.env.SDK_GATEWAY_LOCK_PATH, 'utf8'),
                 guardHeld: Number.isInteger(guardFd) });
@@ -90,7 +101,7 @@ function fixture(t) {
         SDK_BROADCAST_DB_PATH: '{}',
         SDK_MESSAGE_QUEUE_PATH: ''
     };
-    const env = { ...process.env, NODE_ENV: 'development', NODE_OPTIONS: '', SDK_BOT_TEST: '1',
+    const env = { ...process.env, NODE_ENV: 'development', NODE_OPTIONS: '', SDK_BOT_TEST: '1', SDK_RESET_NO_EXIT: '0',
         FIXTURE_GATEWAY: gateway, FIXTURE_GATEWAY_STATE_DIR: state,
         SDK_GATEWAY_LOCK_PATH: lock, SDK_RESET_JOURNAL_PATH: journalPath,
         SDK_TEST_LOG_PATH: path.join(root, 'runtime.log'), SDK_AUTH_DIR: path.join(root, 'auth'),
@@ -126,13 +137,15 @@ function fixture(t) {
         return { child, exited, result, stop, diagnostics, stderr: () => stderr };
     }
 
-    function assertCanaries() {
+    function assertCanaries({ allowRuntimeLog = false } = {}) {
         for (const [name, body] of Object.entries(canaries)) {
             assert.equal(fs.readFileSync(env[name], 'utf8'), body, name);
             assert.equal(fs.statSync(env[name], { bigint: true }).mtimeNs, writes[env[name]], name);
         }
-        for (const file of [env.SDK_CONVERSATIONS_DB_PATH, env.SDK_CONVERSATIONS_DB_PATH + '-wal',
-            env.SDK_CONVERSATIONS_DB_PATH + '-shm', env.SDK_AUTH_DIR, env.SDK_ATTACHMENT_DIR, env.SDK_TEST_LOG_PATH]) {
+        const absent = [env.SDK_CONVERSATIONS_DB_PATH, env.SDK_CONVERSATIONS_DB_PATH + '-wal',
+            env.SDK_CONVERSATIONS_DB_PATH + '-shm', env.SDK_AUTH_DIR, env.SDK_ATTACHMENT_DIR];
+        if (!allowRuntimeLog) absent.push(env.SDK_TEST_LOG_PATH);
+        for (const file of absent) {
             assert.equal(fs.existsSync(file), false, path.basename(file));
         }
     }
@@ -234,6 +247,31 @@ test('a complete restart_pending finalizes once and the next process starts norm
         assert.equal(fs.existsSync(path.join(f.state, '.reset-journal.lock')), false);
         await run.stop();
     }
+});
+
+test('RESET_RESTART_PENDING dispatch exits the old process and the replacement finalizes the durable journal', { timeout: 12000 }, async t => {
+    const f = fixture(t);
+    const previous = f.boot();
+    const initial = await previous.result();
+    assert.equal(initial.outcome, 'runtime');
+    assert.equal(initial.pid, String(previous.child.pid));
+
+    // Model the coordinator's durable result in the isolated state directory.
+    setPhase(f.state, 'restart_pending');
+    previous.child.send({ type: 'dispatch-reset' });
+    assert.deepEqual(await previous.result(), { outcome: 'restart-dispatched' });
+    assert.deepEqual(await previous.exited, [0, null]);
+    assert.equal(fs.existsSync(f.lock), false);
+    assert.equal(fs.existsSync(f.journalPath), true);
+
+    const replacement = f.boot();
+    const restarted = await replacement.result();
+    assert.equal(restarted.outcome, 'runtime');
+    assert.equal(restarted.pid, String(replacement.child.pid));
+    assert.equal(fs.existsSync(f.journalPath), false);
+    assert.equal(fs.existsSync(path.join(f.state, '.reset-journal.lock')), false);
+    await replacement.stop();
+    f.assertCanaries({ allowRuntimeLog: true });
 });
 
 test('failed finalization stays in recovery and exposes liveness separately from readiness', { timeout: 10000 }, async t => {
