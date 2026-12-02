@@ -2,7 +2,32 @@
 
 El reset de fábrica sigue deshabilitado. `resetWipe` rechaza cualquier borrado, con rutas predeterminadas o configuradas, antes de tocar archivos. El coordinador también falla en el preflight por defecto, antes de purgar Brain o crear el journal. El preflight inyectable se usa en pruebas de orquestación y no es una autorización para producción.
 
-El inspector de inventario no ejecuta borrados ni elimina la carrera entre inspeccionar y actuar. Sus rutas Gateway predeterminadas son un diagnóstico, no soportan overrides de configuración; no se debe usar su resultado como autorización. Cualquier ruta configurada que no pueda vincularse de manera segura a una raíz autorizada debe rechazarse, nunca normalizarse silenciosamente o ignorarse. La memoria Brain, sus sidecars, proveedores y locks Gateway/Brain están protegidos; también se rechazan colisiones y enlaces observados.
+## Inventario de rutas efectivas
+
+El inspector comparte el resolvedor de rutas con los consumidores de estado del
+Gateway. Lee la configuración efectiva de arranque para la sesión de WhatsApp,
+contactos, settings, broadcasts, el archivo SQLite, adjuntos, cola persistente y
+logs. Identifica también los sidecars SQLite, temporales conocidos y los
+archivos heredados de cola cuyo nombre coincide con el que genera el Gateway.
+
+La raíz de estado proviene de la configuración de despliegue. En local se usa
+`gateway/`. El layout de Compose declara `/var/lib/sdk-bot` para el estado y
+`/app/gateway/logs` como directorio separado reservado a logs del Gateway.
+El llamador debe aportar esas raíces desde una fuente de confianza y aportar
+las rutas de memoria, proveedores y lock del proceso Brain. Cuando Brain usa
+rutas propias para perfiles o logs, el llamador también debe aportarlas.
+Los candidatos deben ser rutas absolutas canónicas debajo de la raíz autorizada.
+Únicamente los logs del Gateway pueden coincidir con la raíz separada declarada
+para esa función.
+
+El inventario protege la memoria Brain y sus sidecars, los proveedores,
+perfiles, logs y archivos de entorno, así como los locks de ambos procesos,
+la guarda del Gateway y el journal con su marcador. Rechaza colisiones,
+symlinks, enlaces duros y tipos de archivo inesperados. Comprueba que las
+raíces existan como directorios. La comprobación del montaje pertenece a la
+validación del despliegue y del journal. El resultado es un diagnóstico de
+solo lectura. La autorización y la protección contra carreras quedan
+pendientes para la futura operación de borrado.
 
 ## Contrato de un solo uso del coordinador
 

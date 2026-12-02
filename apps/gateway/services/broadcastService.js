@@ -15,20 +15,19 @@
  * /programar: misma máquina, con scheduledAt en el futuro (hoy si la hora no
  * pasó, si no mañana).
  */
-const path = require('path');
 const crypto = require('crypto');
 const { state, registerSentMessage } = require('../config');
 const { getContactsDB } = require('./db');
 const { cat, safeErrorLabel } = require('./logger');
 const { getEffectiveSnapshot } = require('./configRegistry');
-const { GATEWAY_STATE_DIR } = require('../lib/repoPaths');
+const { gatewayStatePath } = require('../lib/gatewayStatePaths');
 const { createJsonBroadcastRepository } = require('./repositories/jsonBroadcastRepository');
 
 const log = cat('BROADCAST');
 const logError = cat('ERROR');
 
 const repository = createJsonBroadcastRepository(
-    process.env.SDK_BROADCAST_DB_PATH || path.join(GATEWAY_STATE_DIR, 'broadcast_db.json')
+    gatewayStatePath('SDK_BROADCAST_DB_PATH')
 );
 const DAILY_LIMIT = Number(process.env.SDK_BROADCAST_DAILY_LIMIT || 2);
 // 1 minuto para confirmar con "si": se lee del snapshot al crear cada confirmación.

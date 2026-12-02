@@ -2,7 +2,8 @@
 const path = require('path');
 const fs = require('fs');
 const { num } = require('./tuning');
-const { GATEWAY_STATE_DIR, BRAIN_STATE_DIR } = require('./lib/repoPaths');
+const { BRAIN_STATE_DIR } = require('./lib/repoPaths');
+const { gatewayStatePath } = require('./lib/gatewayStatePaths');
 
 // URL de la API del Cerebro (FastAPI).
 // Lee BRAIN_API_BASE por env; fallback a :5100 (estándar dev playground).
@@ -38,8 +39,8 @@ function getBrainApiKey() {
 // Rutas de archivos de bases de datos.
 // En tests se redirigen con env vars (SDK_CONTACTS_DB_PATH / SDK_SETTINGS_DB_PATH)
 // para que tmpPaths.js NUNCA reescriba este archivo fuente (ver bug F3 en 351fa1a).
-const CONTACTS_FILE_PATH = process.env.SDK_CONTACTS_DB_PATH || path.join(GATEWAY_STATE_DIR, 'contacts_db.json');
-const SETTINGS_FILE_PATH = process.env.SDK_SETTINGS_DB_PATH || path.join(GATEWAY_STATE_DIR, 'settings_db.json');
+const CONTACTS_FILE_PATH = gatewayStatePath('SDK_CONTACTS_DB_PATH');
+const SETTINGS_FILE_PATH = gatewayStatePath('SDK_SETTINGS_DB_PATH');
 
 // Estado Global del Bot
 // Revisión de la política efectiva durante esta época de proceso. F5 trasladará

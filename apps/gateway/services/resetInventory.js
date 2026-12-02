@@ -1,55 +1,148 @@
-// Validation-only prototype. It never deletes or authorizes a later deletion:
-// path checks alone cannot exclude rename/symlink races between check and use.
+// Validation-only inventory. Path inspection does not authorize a later deletion.
 const fs = require('node:fs');
 const path = require('node:path');
-const { GATEWAY_STATE_DIR } = require('../lib/repoPaths');
+const { BRAIN_STATE_DIR, GATEWAY_STATE_DIR } = require('../lib/repoPaths');
+const { gatewayStatePath } = require('../lib/gatewayStatePaths');
 
-const ENTRIES = Object.freeze([
-    ['auth_info_baileys', 'dir'], ['contacts_db.json', 'file'], ['settings_db.json', 'file'],
-    ['broadcast_db.json', 'file'], ['data/conversations.db', 'file'],
-    ['data/conversations.db-wal', 'file'], ['data/conversations.db-shm', 'file'],
-    ['data/attachments', 'dir'], ['queue/pending_messages.jsonl', 'file'], ['logs', 'dir']
-]);
-function invalid(code) { return Object.assign(new Error(code), { code }); }
-function overlaps(a, b) { return a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep); }
+function invalid(code) {
+    throw Object.assign(new Error(code), { code });
+}
+
+function absolutePath(value) {
+    if (typeof value !== 'string' || !path.isAbsolute(value) || value.includes('\0')
+        || path.resolve(value) !== value || value === path.parse(value).root) {
+        invalid('RESET_PATH_INVALID');
+    }
+    return value;
+}
+
+function within(parent, child) { return child.startsWith(parent + path.sep); }
+function overlaps(a, b) { return a === b || within(a, b) || within(b, a); }
+
+function statIfPresent(target) {
+    try { return fs.lstatSync(target); }
+    catch (error) {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+    }
+}
+
+function readDirectoryIfPresent(target) {
+    try { return fs.readdirSync(target); }
+    catch (error) {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+    }
+}
+
 function noSymlinkComponents(target) {
     let current = path.parse(target).root;
-    for (const part of target.slice(current.length).split(path.sep).filter(Boolean)) {
+    for (const part of target.slice(current.length).split(path.sep)) {
         current = path.join(current, part);
-        let stat;
-        try { stat = fs.lstatSync(current); } catch (err) { if (err.code === 'ENOENT') continue; throw err; }
-        if (stat.isSymbolicLink()) throw invalid('RESET_SYMLINK');
+        const stat = statIfPresent(current);
+        if (stat?.isSymbolicLink()) invalid('RESET_SYMLINK');
+        if (stat && current !== target && !stat.isDirectory()) invalid('RESET_PATH_TYPE');
     }
 }
-function inspectTree(target, protectedInodes) {
-    let stat;
-    try { stat = fs.lstatSync(target); } catch (err) { if (err.code === 'ENOENT') return; throw err; }
-    if (stat.isSymbolicLink()) throw invalid('RESET_SYMLINK');
-    if (protectedInodes.has(`${stat.dev}:${stat.ino}`)) throw invalid('RESET_PROTECTED_INODE');
-    if (stat.isDirectory()) for (const name of fs.readdirSync(target)) inspectTree(path.join(target, name), protectedInodes);
+
+function inspectTree(target, protectedInodes, expectedKind) {
+    const stat = statIfPresent(target);
+    if (!stat) return;
+    if (stat.isSymbolicLink()) invalid('RESET_SYMLINK');
+    if (protectedInodes.has(`${stat.dev}:${stat.ino}`)) invalid('RESET_PROTECTED_INODE');
+    if (stat.isDirectory() && expectedKind !== 'file') {
+        for (const name of fs.readdirSync(target)) inspectTree(path.join(target, name), protectedInodes);
+    } else if (!stat.isFile() || expectedKind === 'dir') {
+        invalid('RESET_PATH_TYPE');
+    } else if (stat.nlink > 1) {
+        invalid('RESET_HARDLINK');
+    }
 }
-function inspectGatewayResetInventory({ gatewayRoot, brainMemory, brainProviders, gatewayLock, brainLock, resetJournalPath }) {
-    const journalPath = resetJournalPath === undefined
-        ? process.env.SDK_RESET_JOURNAL_PATH || path.join(GATEWAY_STATE_DIR, '.reset-journal.json')
-        : resetJournalPath;
-    if (![gatewayRoot, brainMemory, brainProviders, gatewayLock, brainLock, journalPath].every(value => typeof value === 'string' && path.isAbsolute(value))) throw invalid('RESET_PATH_INVALID');
-    const root = path.resolve(gatewayRoot);
-    if (root === path.parse(root).root) throw invalid('RESET_PATH_INVALID');
-    const protectedPaths = [brainMemory, `${brainMemory}-wal`, `${brainMemory}-shm`, brainProviders, gatewayLock, `${gatewayLock}.guard`, brainLock, journalPath,
-        path.join(path.dirname(journalPath), '.reset-journal.lock')].map(value => path.resolve(value));
-    noSymlinkComponents(root);
-    for (const p of protectedPaths) noSymlinkComponents(p);
+
+/**
+ * stateRoot and gatewayLogsRoot come from the trusted deployment layout, never
+ * from a candidate path. Brain paths must reflect the Brain process' own config.
+ */
+function inspectGatewayResetInventory({
+    env = process.env,
+    gatewayRoot = GATEWAY_STATE_DIR,
+    stateRoot = gatewayRoot,
+    gatewayLogsRoot,
+    brainRoot = BRAIN_STATE_DIR,
+    brainMemory,
+    brainProviders,
+    brainLock,
+    brainProfiles = path.join(brainRoot, 'profiles'),
+    brainLogs = path.join(brainRoot, 'logs'),
+    gatewayLock = gatewayStatePath('SDK_GATEWAY_LOCK_PATH', env, gatewayRoot),
+    resetJournalPath = env.SDK_RESET_JOURNAL_PATH ?? path.join(stateRoot, '.reset-journal.json')
+}) {
+    [gatewayRoot, stateRoot, brainRoot].forEach(absolutePath);
+    if (gatewayLogsRoot !== undefined) absolutePath(gatewayLogsRoot);
+    const configured = key => gatewayStatePath(key, env, gatewayRoot);
+    const database = configured('SDK_CONVERSATIONS_DB_PATH');
+    const contacts = configured('SDK_CONTACTS_DB_PATH');
+    const broadcasts = configured('SDK_BROADCAST_DB_PATH');
+    const queue = configured('SDK_MESSAGE_QUEUE_PATH');
+    const logs = configured('SDK_ADMIN_WEB_LOG_GATEWAY');
+    const separateLogsRoot = logs === gatewayLogsRoot ? gatewayLogsRoot : undefined;
+    const journal = absolutePath(resetJournalPath);
+    const protectedPaths = [
+        brainMemory, `${brainMemory}-wal`, `${brainMemory}-shm`, `${brainMemory}-journal`, brainProviders,
+        brainLock, brainProfiles, brainLogs, path.join(brainRoot, '.env'),
+        gatewayLock, `${gatewayLock}.guard`, path.join(gatewayRoot, '.env'),
+        path.join(gatewayRoot, 'panel', '.env'), journal,
+        path.join(path.dirname(journal), '.reset-journal.lock')
+    ].map(absolutePath);
+
+    const candidates = [
+        [configured('SDK_AUTH_DIR'), 'dir'],
+        [contacts, 'file'], [`${contacts}.tmp`, 'file'],
+        [configured('SDK_SETTINGS_DB_PATH'), 'file'],
+        [broadcasts, 'file'], [`${broadcasts}.tmp`, 'file'],
+        [database, 'file'], [`${database}-wal`, 'file'], [`${database}-shm`, 'file'], [`${database}-journal`, 'file'],
+        [configured('SDK_ATTACHMENT_DIR'), 'dir'],
+        [queue, 'file'], [`${queue}.tmp`, 'file'],
+        [logs, 'dir', separateLogsRoot]
+    ];
+
+    const entries = [];
+    function addEntry(target, kind, separateRoot) {
+        absolutePath(target);
+        const root = separateRoot ?? stateRoot;
+        if (target !== separateRoot && !within(root, target)) invalid('RESET_PATH_OUTSIDE_ROOT');
+        if (protectedPaths.some(file => overlaps(target, file))) invalid('RESET_PROTECTED_PATH');
+        if (entries.some(entry => overlaps(target, entry.path))) invalid('RESET_PATH_OVERLAP');
+        entries.push({ kind, path: target, root, relative: path.relative(root, target) || '.' });
+    }
+    for (const [target, kind, separateRoot] of candidates) addEntry(target, kind, separateRoot);
+
+    for (const root of new Set([stateRoot, separateLogsRoot].filter(Boolean))) {
+        noSymlinkComponents(root);
+        if (!statIfPresent(root)?.isDirectory()) invalid('RESET_PATH_TYPE');
+    }
+
+    const queueParent = path.dirname(queue);
+    noSymlinkComponents(queueParent);
+    const archivePrefix = `${path.basename(queue)}.legacy-`;
+    const archiveSuffix = /^\d+-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.jsonl$/;
+    for (const name of readDirectoryIfPresent(queueParent).sort()) {
+        if (name.startsWith(archivePrefix) && archiveSuffix.test(name.slice(archivePrefix.length))) {
+            addEntry(path.join(queueParent, name), 'file');
+        }
+    }
+
     const protectedInodes = new Set();
-    for (const p of protectedPaths) {
-        try { const s = fs.lstatSync(p); protectedInodes.add(`${s.dev}:${s.ino}`); }
-        catch (err) { if (err.code !== 'ENOENT') throw err; }
-    }
-    return ENTRIES.map(([relative, kind]) => {
-        const target = path.join(root, relative);
-        if (protectedPaths.some(p => overlaps(target, p))) throw invalid('RESET_PROTECTED_PATH');
+    for (const target of protectedPaths) {
         noSymlinkComponents(target);
-        inspectTree(target, protectedInodes);
-        return { relative, kind, path: target };
-    });
+        const stat = statIfPresent(target);
+        if (stat) protectedInodes.add(`${stat.dev}:${stat.ino}`);
+    }
+    for (const entry of entries) {
+        noSymlinkComponents(entry.path);
+        inspectTree(entry.path, protectedInodes, entry.kind);
+    }
+    return entries;
 }
+
 module.exports = { inspectGatewayResetInventory };

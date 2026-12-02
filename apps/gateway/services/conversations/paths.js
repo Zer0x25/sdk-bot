@@ -1,11 +1,11 @@
 const path = require('node:path');
-const { GATEWAY_STATE_DIR } = require('../../lib/repoPaths');
+const { gatewayStatePath } = require('../../lib/gatewayStatePaths');
 
 function databasePath() {
-    return path.resolve(process.env.SDK_CONVERSATIONS_DB_PATH || path.join(GATEWAY_STATE_DIR, 'data', 'conversations.db'));
+    return path.resolve(gatewayStatePath('SDK_CONVERSATIONS_DB_PATH'));
 }
 function attachmentDirectory() {
-    return path.resolve(process.env.SDK_ATTACHMENT_DIR || path.join(GATEWAY_STATE_DIR, 'data', 'attachments'));
+    return path.resolve(gatewayStatePath('SDK_ATTACHMENT_DIR'));
 }
 function statePaths() {
     const db = databasePath();
