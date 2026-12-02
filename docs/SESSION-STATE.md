@@ -2164,12 +2164,14 @@ WhatsApp también tiene timeout y un resultado incierto cancela el borrado.
 `setWiping(true)` protege los archivos borrados de un flush durante el apagado.
 La prueba de subprocesos ahora recorre el `RESET_RESTART_PENDING`, la salida del
 proceso anterior, el arranque de reemplazo y la finalización del journal durable
-en un mismo escenario aislado. Luego queda CI y la revisión final previa a
-cualquier activación.
+en un mismo escenario aislado. El PR #42 quedó fusionado en `main` como
+`5c216c9`; CI de Gateway (Node 22 y 24), Brain y contratos pasó, y la revisión
+independiente del dispatcher fue aprobada. BUG-085 sigue abierto hasta una
+revisión integral antes de cualquier activación.
 `FACTORY_RESET_DISABLED` sigue en `true`; no se ejecutó Brain, wipe ni servicio
 productivo.
 
-Implementación y cobertura dirigidas en `feat/bug-085-reset-restart-dispatch`:
+Unidad integrada en `main` (`5c216c9`, PR #42):
 
 - Tests dirigidos de coordinator, bootstrap, bus, self-chat, lifecycle,
   systemd, legacy dispatch y Telegram admin inbox: 80/80.

@@ -375,5 +375,7 @@ alcance.
   borrado si su resultado queda incierto. El apagado omite flushes tras comenzar
   el reset. La prueba aislada proceso-a-proceso cubre el dispatch, la salida del
   proceso anterior y la finalización del journal por el bootstrap de reemplazo.
-  Restan CI y la revisión final previa a cualquier activación. Mantener el reset
+  El PR #42 se integró como `5c216c9`; CI de Gateway, Brain y contratos pasó, y
+  la revisión independiente del dispatch quedó aprobada. BUG-085 sigue abierto
+  hasta la revisión integral previa a cualquier activación. Mantener el reset
   deshabilitado. Evidencia en `SESSION-STATE.md`.
