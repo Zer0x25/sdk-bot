@@ -586,8 +586,8 @@ async function requestPairing(phone, retainCodeRequest = (_promise) => {}, sched
 }
 
 
-async function performReset(clean = false, scheduleRestart = () => restartGatewayProcess()) {
-    if (clean) return requestCoordinatedFactoryReset();
+async function performReset(clean = false, scheduleRestart = () => restartGatewayProcess(), requestFactoryReset = requestCoordinatedFactoryReset) {
+    if (clean) return requestFactoryReset();
     if (resetInProgress) return { success: false, message: 'Reset ya en curso…' };
     resetInProgress = true;
     let deleted = false;
@@ -748,6 +748,16 @@ function sendJson(res, code, obj) {
 async function readBody(body) {
     try { return JSON.parse(body.toString('utf8') || '{}'); }
     catch { return {}; }
+}
+
+function isConfirmedFactoryResetRequest(pathname, method, body) {
+    if (pathname !== '/reset' || method !== 'POST') return false;
+    try {
+        const parsed = JSON.parse(body.toString('utf8'));
+        return parsed.confirm === true && parsed.clean === true;
+    } catch {
+        return false;
+    }
 }
 
 async function routeApi(req, res, pathname, params, requestBody, effects) {
@@ -1001,7 +1011,7 @@ async function routeApi(req, res, pathname, params, requestBody, effects) {
     if (pathname === '/reset' && req.method === 'POST') {
         return readBody(requestBody).then((b) => {
             if (b.confirm !== true) return sendJson(res, 400, { success: false, message: 'Se requiere confirm: true (el front pide confirmación antes de llamar)' });
-            return performReset(!!b.clean, effects.scheduleRestart).then(result => {
+            return performReset(!!b.clean, effects.scheduleRestart, effects.requestFactoryReset).then(result => {
                 const unavailable = result.code === 'RESET_FACTORY_DISABLED' || result.code === 'RESET_WIPE_UNAVAILABLE';
                 sendJson(res, unavailable ? 503 : 200, result);
             });
@@ -1117,7 +1127,10 @@ function startInternalBus(opts = {}) {
         { getAiConfig, createAiProvider, updateAiProvider, deleteAiProvider, setAiRouting,
             reimportAiRouting, getAiModels, refreshAiModels, testAiProvider, getAiAudit });
     const lifecycle = opts.lifecycle ?? createResetLifecycle();
-    const effects = createLegacyProcessEffects(lifecycle, opts.processEffectDeps);
+    const effects = {
+        ...createLegacyProcessEffects(lifecycle, opts.processEffectDeps),
+        requestFactoryReset: opts.requestFactoryReset || requestCoordinatedFactoryReset
+    };
     const server = http.createServer(async (req, res) => {
         let u;
         try { u = new URL(req.url || '/', 'http://gateway.local'); }
@@ -1162,7 +1175,7 @@ function startInternalBus(opts = {}) {
                     if (v1) await sessionApi(req, res, context, pathname, body);
                     else await routeApi(req, res, pathname, u.searchParams, body, effects);
                 } catch (error) { respondWithError(error); }
-            });
+            }, { resetInitiator: isConfirmedFactoryResetRequest(pathname, req.method || '', body) });
         } catch (error) { respondWithError(error); }
     });
     server.on('error', (e) => logError.error(`🔌 [BUS] Error en bus interno (${safeErrorLabel(e)}).`));

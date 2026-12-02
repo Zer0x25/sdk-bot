@@ -1,5 +1,5 @@
 /* global AbortController */
-// Explicit admission and draining primitive. No reset entry point invokes it yet.
+// Shared admission and drain primitive for gateway work and coordinated reset.
 function createResetLifecycle({ recovery = false } = {}) {
     let phase = recovery ? 'recovery' : 'ready';
     const operations = new Set();
@@ -15,10 +15,10 @@ function createResetLifecycle({ recovery = false } = {}) {
     function assertReady() {
         if (phase !== 'ready') throw Object.assign(new Error('Gateway no admite trabajo durante el reset.'), { code: 'RESET_NOT_READY' });
     }
-    function trackOperation(work) {
+    function trackOperation(work, { resetInitiator = false } = {}) {
         assertReady();
         // Register before invoking the work, including synchronous failures.
-        const entry = { failure: undefined };
+        const entry = { failure: undefined, resetInitiator };
         operations.add(entry);
         const result = Promise.resolve().then(() => work(aborter.signal));
         // `finished` is awaited by quiesce; it must not re-raise, because that
@@ -29,7 +29,11 @@ function createResetLifecycle({ recovery = false } = {}) {
         // after the operation already failed still reports its specific cause.
         entry.finished = result.then(
             () => { operations.delete(entry); },
-            error => { entry.failure = error; operations.delete(entry); failedOperations.add(entry); }
+            error => {
+                entry.failure = error;
+                operations.delete(entry);
+                if (!entry.resetInitiator) failedOperations.add(entry);
+            }
         );
         return result;
     }
@@ -68,13 +72,13 @@ function createResetLifecycle({ recovery = false } = {}) {
         // deadline still decides a hang instead of being swallowed by a failure.
         const results = await Promise.race([
             Promise.all([
-                Promise.all([...operations].map(entry => entry.finished)),
+                Promise.all([...operations].filter(entry => !entry.resetInitiator).map(entry => entry.finished)),
                 Promise.allSettled(closes)
             ]).then(([, closeResults]) => closeResults), deadline
         ]);
         // A failed admitted operation is a drain failure with its own code, whether
         // it failed before this quiesce or while it was running.
-        const operationFailures = [...operations, ...failedOperations].filter(entry => entry.failure);
+        const operationFailures = [...operations, ...failedOperations].filter(entry => !entry.resetInitiator && entry.failure);
         const closeFailures = results ? results.filter(result => result.status === 'rejected') : [];
         if (!results && !operationFailures.length) {
             phase = 'terminal';
