@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { GATEWAY_STATE_DIR } = require('./lib/repoPaths');
+const { GATEWAY_STATE_DIR, gatewayStatePath } = require('./lib/repoPaths');
 const { acquireGatewayInstance } = require('./lib/gatewayInstance');
 const { createResolvedResetJournal } = require('./services/resolvedResetJournal');
 const { createResetLifecycle } = require('./services/resetLifecycle');
@@ -23,7 +23,7 @@ async function bootstrap() {
     }
 
     try {
-        const lock = process.env.SDK_GATEWAY_LOCK_PATH || path.join(GATEWAY_STATE_DIR, '.gateway.lock');
+        const lock = gatewayStatePath('SDK_GATEWAY_LOCK_PATH');
         await acquireGatewayInstance(path.resolve(lock), {
             allowRestart: Boolean(journal) && process.argv.includes('--restart'),
             createParent: Boolean(journal),

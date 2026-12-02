@@ -3,13 +3,13 @@ const pino = require('pino');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { GATEWAY_STATE_DIR } = require('../lib/repoPaths');
+const { gatewayStatePath } = require('../lib/repoPaths');
 const SAFE_ERROR_NAMES = new Set([
     'Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'URIError',
     'EvalError', 'AggregateError', 'DOMException', 'AbortError', 'TimeoutError', 'FetchError'
 ]);
 
-const LOG_DIR = process.env.SDK_ADMIN_WEB_LOG_GATEWAY || path.join(GATEWAY_STATE_DIR, 'logs');
+const LOG_DIR = gatewayStatePath('SDK_ADMIN_WEB_LOG_GATEWAY');
 const TEST_MODE = process.env.SDK_BOT_TEST === '1' || process.execArgv.includes('--test');
 const TEST_LOG_FILE = process.env.SDK_TEST_LOG_PATH || path.join(os.tmpdir(), `sdk-bot-test-${process.pid}.log`);
 const LOG_FILE = TEST_MODE ? TEST_LOG_FILE : path.join(LOG_DIR, 'gateway.log');

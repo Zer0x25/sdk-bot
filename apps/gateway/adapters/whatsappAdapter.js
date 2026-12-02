@@ -18,12 +18,12 @@ const internalBus = require('../services/internalBus');
 const { getSettingsDB, saveSettingsDB } = require('../services/db');
 const { transcribeAudio, MAX_AUDIO_BYTES } = require('../services/stt');
 const { num } = require('../tuning');
-const { GATEWAY_STATE_DIR } = require('../lib/repoPaths');
+const { gatewayStatePath } = require('../lib/repoPaths');
 
 const log = cat('WHATSAPP');
 const logError = cat('ERROR');
 
-const AUTH_DIR = process.env.SDK_AUTH_DIR || path.join(GATEWAY_STATE_DIR, 'auth_info_baileys');
+const AUTH_DIR = gatewayStatePath('SDK_AUTH_DIR');
 const WA_VERSION_REJECTED = 405;
 const WA_VERSION_LOOKUP_MS = 8000;
 const SELF_ECHO_INITIAL_DELAY_MS = 500;
