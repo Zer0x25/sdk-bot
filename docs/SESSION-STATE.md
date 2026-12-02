@@ -1893,3 +1893,21 @@ rechazó un montaje bind en el mismo dispositivo y preservó su canario.
 El helper queda disponible para pruebas aisladas. Siguen pendientes la
 integración con inventario, guardas y journal en producción, la conexión a
 Brain y el reinicio verificable. El reset permanece deshabilitado.
+
+## Integración aislada del borrado con el coordinador
+
+El puente Linux comprueba la guarda de instancia y la identidad y montaje del
+directorio del journal. Planea el inventario tras el cierre de recursos y abre
+los candidatos antes del primer borrado. Pasa al helper los descriptores de la
+raíz, el candidato, los archivos protegidos y la guarda. Comprueba el mismo
+`resetId` en fase `wiping` antes de cada retiro. Un rechazo o un timeout para el
+lote y conserva el journal en `wiping`. Las pruebas usan una guarda `flock` real,
+el helper compilado y datos temporales.
+
+Esta unidad admite una raíz de estado compartida con el journal y rechaza el
+montaje separado de logs antes de purgar. Para conectarla al runtime quedan
+pendientes el cierre verificable de todos los escritores, incluido el logger,
+la planificación en el montaje de logs, el recibo real de Brain y el reinicio
+verificable. El helper se ejecuta con espera síncrona acotada y sigue fuera del
+arranque, del runtime de producción y de las imágenes. BUG-083 queda abierto
+y el reset sigue deshabilitado.

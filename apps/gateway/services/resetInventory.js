@@ -62,7 +62,7 @@ function inspectTree(target, protectedInodes, expectedKind) {
  * stateRoot and gatewayLogsRoot come from the trusted deployment layout, never
  * from a candidate path. Brain paths must reflect the Brain process' own config.
  */
-function inspectGatewayResetInventory({
+function planGatewayResetInventory({
     env = process.env,
     gatewayRoot = GATEWAY_STATE_DIR,
     stateRoot = gatewayRoot,
@@ -93,7 +93,8 @@ function inspectGatewayResetInventory({
         brainLock, brainProfiles, brainLogs, path.join(brainRoot, '.env'),
         gatewayLock, `${gatewayLock}.guard`, path.join(gatewayRoot, '.env'),
         path.join(gatewayRoot, 'panel', '.env'), journal,
-        path.join(path.dirname(journal), '.reset-journal.lock')
+        path.join(path.dirname(journal), '.reset-journal.lock'),
+        path.join(stateRoot, '.reset-wipe')
     ].map(absolutePath);
 
     const candidates = [
@@ -143,7 +144,11 @@ function inspectGatewayResetInventory({
         noSymlinkComponents(entry.path);
         inspectTree(entry.path, protectedInodes, entry.kind);
     }
-    return entries;
+    return { entries, protectedPaths };
 }
 
-module.exports = { inspectGatewayResetInventory };
+function inspectGatewayResetInventory(options) {
+    return planGatewayResetInventory(options).entries;
+}
+
+module.exports = { inspectGatewayResetInventory, planGatewayResetInventory };

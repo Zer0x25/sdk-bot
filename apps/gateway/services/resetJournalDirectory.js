@@ -12,7 +12,7 @@ function descriptorPath(fd) {
 
 // Walk each component relative to an open directory. O_NOFOLLOW applies to
 // the component being opened, including components above the state directory.
-function openDirectory(directory, fsApi) {
+function openDirectory(directory, fsApi = fs) {
     if (process.platform !== 'linux' || !path.isAbsolute(directory)
         || path.normalize(directory) !== directory) throw unavailable();
     const flags = fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW;
@@ -88,4 +88,4 @@ function withJournalDirectory(directory, fsApi, action) {
     return result;
 }
 
-module.exports = { sameDirectory, unavailable, withJournalDirectory };
+module.exports = { openDirectory, sameDirectory, unavailable, withJournalDirectory };

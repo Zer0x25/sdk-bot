@@ -49,7 +49,7 @@ function createResetCoordinator({ lifecycle, journal, purge, closeResources, wip
         let purgeAttempted = false;
         try {
             if (journal.needsRecovery()) { lifecycle.fail(); started = false; return { ok: false, code: 'RESET_RECOVERY_REQUIRED' }; }
-            if (await preflight() !== true) { started = false; return { ok: false, code: 'RESET_WIPE_UNAVAILABLE', purged: false }; }
+            if (await preflight(resetId) !== true) { started = false; return { ok: false, code: 'RESET_WIPE_UNAVAILABLE', purged: false }; }
             journal.begin(resetId);
             const drained = await lifecycle.quiesce(timeoutMs);
             if (!drained.ok) { started = false; return { ...drained, purged: false }; }
@@ -64,7 +64,7 @@ function createResetCoordinator({ lifecycle, journal, purge, closeResources, wip
             journal.mark(resetId, 'closing', { memory });
             await bounded(closeResources());
             journal.mark(resetId, 'wiping');
-            const report = await wipe();
+            const report = await wipe(resetId);
             if (!report || !Array.isArray(report.errors) || report.errors.length) {
                 lifecycle.fail(); return { ok: false, code: 'RESET_PARTIAL', purged, report };
             }

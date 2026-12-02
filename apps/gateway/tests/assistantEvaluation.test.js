@@ -10,6 +10,7 @@ const { createSessionApi } = require('../services/sessionApi');
 
 const actor = { id: randomUUID(), capabilities: ['admin:write', 'conversations:read'] };
 const at = '2026-10-22T10:00:00.000Z';
+const foreignMessage = 'Secreto de la cuenta B: presupuesto 900.';
 
 async function fixture(t) {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'sdkbot-assistant-eval-'));
@@ -26,7 +27,7 @@ async function fixture(t) {
     const [messageB] = await archive.ingestBatch([{ identity: { accountId: accountB.id, channel: 'whatsapp',
         kind: 'whatsapp_jid', exactValue: '15550000002@s.whatsapp.net' }, providerMessageId: `eval-b-${randomUUID()}`,
     source: 'live', direction: 'inbound', authorKind: 'customer', occurredAt: at,
-    content: { type: 'text', text: 'Secreto de la cuenta B: presupuesto 900.' } }]);
+    content: { type: 'text', text: foreignMessage } }]);
 
     archive.controlAuthority = async () => ({ mode: 'sqlite', serviceReady: true });
     archive.controlState = async conversationId => ({ accessPolicy: 'allowed', automationMode: 'ai',
@@ -111,7 +112,7 @@ test('F10.4 synthetic account-isolation case: Gateway search and citations stay 
     assert.equal(phases.length, 2);
     assert.ok(phases[0].context.every(item => !item.content.includes('Secreto de la cuenta B')));
     assert.deepEqual(phases[1].toolResults[0].hits, []);
-    assert.equal(JSON.stringify(response.body).includes('900'), false);
+    assert.equal(JSON.stringify(response.body).includes(foreignMessage), false);
     assert.deepEqual(response.body.summaryPoints[0].references.map(reference => reference.messageId), [messageA.id]);
 
     const foreignReferenceRoute = routeFor(archive, async input => input.phase === 'plan'
