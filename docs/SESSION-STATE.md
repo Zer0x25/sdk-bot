@@ -1877,8 +1877,7 @@ transacción, checkpoint ocupado y una respuesta perdida después del commit.
 Usan almacenamiento temporal y respuestas de IA simuladas.
 
 El endpoint Brain exige clave y activación explícita, ausente en Compose.
-El Gateway todavía no invoca esta ruta de Brain. Sigue pendiente su
-integración bajo el journal.
+En esta unidad el Gateway aún no invocaba esta ruta de Brain.
 
 ## Inventario y primitiva de borrado Linux
 
@@ -1914,6 +1913,24 @@ Tras un borrado parcial y SIGKILL, un contenedor nuevo lee el mismo `resetId`
 en `wiping`.
 
 Para conectar el puente al runtime quedan pendientes la exclusión verificable
-de todos los escritores, el recibo real de Brain y el reinicio verificable.
+de todos los escritores y el reinicio verificable.
 El helper se ejecuta con espera síncrona acotada. Su uso sigue limitado a
 pruebas aisladas. BUG-083 queda abierto y el reset sigue deshabilitado.
+
+
+## Validación del recibo de Brain en Gateway
+
+El coordinador usa `POST /reset-state` con la clave de Brain detrás del
+preflight cerrado de fábrica. Verifica el ID, la época, los conteos, el
+resultado de preservación de proveedores y la finalización de
+`wal_checkpoint(TRUNCATE)`. Una respuesta ausente, inválida o con un WAL
+ocupado conserva `purging` con resultado incierto. El Gateway envía una sola
+solicitud, con plazo y tamaño máximo para la respuesta. Los journals anteriores
+con un checkpoint ocupado requieren reconciliación manual.
+
+La prueba de integración ejecuta Brain y Gateway como procesos separados en
+loopback con SQLite temporal. Verifica tanto la purga confirmada con el recibo
+guardado en el journal como el commit con un lector SQLite que impide truncar el
+WAL. En este último caso el Gateway no llama ni al cierre ni al wipe. Ambos
+casos conservan el archivo canario de proveedores. La activación de Brain sigue
+ausente de Compose, el reset sigue deshabilitado y BUG-083 continúa abierto.

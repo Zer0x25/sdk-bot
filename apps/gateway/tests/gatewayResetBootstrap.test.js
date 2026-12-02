@@ -165,8 +165,8 @@ function assertRecovery(result) {
     assert.equal(result.outcome, 'recovery');
     assert.equal(result.sqlite, false);
     assert.deepEqual(result.loaded, [
-        'index.js', 'lib/gatewayInstance.js', 'lib/httpBoundary.js', 'lib/panelContext.js', 'lib/repoPaths.js', 'services/resetJournal.js',
-        'services/resetJournalDirectory.js', 'services/resetJournalPaths.js', 'services/resetLifecycle.js',
+        'index.js', 'lib/gatewayInstance.js', 'lib/httpBoundary.js', 'lib/panelContext.js', 'lib/repoPaths.js', 'services/brainResetReceipt.js',
+        'services/resetJournal.js', 'services/resetJournalDirectory.js', 'services/resetJournalPaths.js', 'services/resetLifecycle.js',
         'services/resetProcessGuard.js', 'services/resetRecoveryServer.js', 'services/resolvedResetJournal.js'
     ]);
 }
@@ -182,17 +182,25 @@ test('an empty journal store loads the actual runtime after acquiring the PID lo
     await run.stop();
 });
 
-for (const phase of ['quiescing', 'purging', 'closing', 'wiping', 'corrupt', 'legacy', 'incomplete', 'unsupported', 'orphan-lock']) {
+for (const phase of ['quiescing', 'purging', 'closing', 'wiping', 'corrupt', 'legacy', 'incomplete', 'unsupported', 'orphan-lock', 'busy-checkpoint']) {
     test(`bootstrap isolates ${phase} and leaves state untouched across process recreation`, { timeout: 12000 }, async t => {
         const f = fixture(t);
-        const publishedPhase = phase === 'incomplete' ? 'corrupt' : phase === 'orphan-lock' ? null : phase;
+        const publishedPhase = phase === 'incomplete' ? 'corrupt' : phase === 'orphan-lock' ? null
+            : phase === 'busy-checkpoint' ? 'restart_pending' : phase;
         if (phase === 'corrupt') fs.writeFileSync(f.journalPath, '{');
         else if (phase === 'legacy') fs.writeFileSync(f.journalPath, JSON.stringify({ resetId: 'old', phase: 'restart_pending' }));
         else if (phase === 'incomplete' || phase === 'unsupported') fs.writeFileSync(f.journalPath, JSON.stringify({
             schemaVersion: phase === 'incomplete' ? 1 : 999, resetId: 'incomplete', phase: 'restart_pending'
         }));
         else if (phase === 'orphan-lock') fs.writeFileSync(path.join(f.state, '.reset-journal.lock'), '');
-        else setPhase(f.state, phase);
+        else {
+            setPhase(f.state, publishedPhase);
+            if (phase === 'busy-checkpoint') {
+                const record = JSON.parse(fs.readFileSync(f.journalPath, 'utf8'));
+                record.memory.checkpoint.busy = true;
+                fs.writeFileSync(f.journalPath, JSON.stringify(record));
+            }
+        }
         const original = fs.existsSync(f.journalPath) ? fs.readFileSync(f.journalPath, 'utf8') : null;
         let previous;
         for (let cycle = 0; cycle < 2; cycle++) {
@@ -201,9 +209,9 @@ for (const phase of ['quiescing', 'purging', 'closing', 'wiping', 'corrupt', 'le
             await run.stop();
             const [diagnostic] = run.diagnostics();
             assert.equal(diagnostic.phase, publishedPhase);
-            const active = ['quiescing', 'purging', 'closing', 'wiping'].includes(phase);
+            const active = ['quiescing', 'purging', 'closing', 'wiping', 'busy-checkpoint'].includes(phase);
             assert.equal(diagnostic.resetId, active ? 'j2-fixture' : null);
-            assert.equal(diagnostic.purged, { quiescing: false, closing: true, wiping: true }[phase] ?? null);
+            assert.equal(diagnostic.purged, { quiescing: false, closing: true, wiping: true, 'busy-checkpoint': true }[phase] ?? null);
             if (previous) assert.deepEqual(diagnostic, previous);
             previous = diagnostic;
             f.assertCanaries();

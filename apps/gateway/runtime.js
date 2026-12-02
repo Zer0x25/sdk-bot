@@ -1,4 +1,4 @@
-const { state } = require('./config');
+const { state, BRAIN_API_BASE, BRAIN_API_KEY } = require('./config');
 const { bulkUpsertContactsMetadata, cleanContactsDB, contactStore, contactIdentityFromRaw } = require('./services/contactsRepository');
 const contactSyncQueue = require('./services/contactSyncQueue');
 const { flushToDisk } = require('./services/db');
@@ -10,6 +10,7 @@ const { startStatusServer, channels } = require('./services/statusServer');
 const chatStore = require('./store/chatStore');
 const messageSyncQueue = require('./services/messageSyncQueue');
 const { isWiping, setResetCoordinator } = require('./services/factoryReset');
+const { requestBrainReset } = require('./services/brainResetClient');
 const { createResetCoordinator } = require('./services/resetCoordinator');
 const { closeGatewayResetResources } = require('./services/gatewayResetCloser');
 const { createResetLifecycle } = require('./services/resetLifecycle');
@@ -300,8 +301,7 @@ function start(journal) {
     setResetCoordinator(createResetCoordinator({
         lifecycle: createResetLifecycle(),
         journal,
-        // The deployed Brain has no validated reset receipt endpoint.
-        purge: () => { throw new Error('RESET_BRAIN_UNAVAILABLE'); },
+        purge: resetId => requestBrainReset({ baseUrl: BRAIN_API_BASE, apiKey: BRAIN_API_KEY, resetId }),
         closeResources: () => closeGatewayResetResources({
             adapters: adapters.values(),
             pumps: [legacyDispatchPump, telegramAdminInboxPump],

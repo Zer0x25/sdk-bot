@@ -125,12 +125,11 @@ comparten una entrada que comprueba `FACTORY_RESET_DISABLED` antes de invocar
 el coordinador. El CLI local rechaza la operación antes de parar procesos. Se
 retiran el borrado directo y el relanzamiento de las rutas de fábrica.
 
-El preflight del coordinador en runtime conserva el rechazo por defecto. La
-llamada a Brain queda desconectada y la primitiva de borrado conserva
-`RESET_WIPE_UNAVAILABLE`. Para habilitar el reset se requieren además inventario
-derivado de la configuración, drenaje completo, activación y validación del
-recibo de Brain y manejo verificado del reinicio y self-chat. BUG-083 sigue
-pendiente.
+El preflight del coordinador en runtime conserva el rechazo por defecto y la
+primitiva de borrado conserva `RESET_WIPE_UNAVAILABLE`. Para habilitar el reset
+se requieren además la integración del inventario, la exclusión de escritores,
+la activación explícita de Brain y el manejo verificado del reinicio y
+self-chat. BUG-083 sigue pendiente.
 
 ## Recibo durable de Brain
 
@@ -148,6 +147,16 @@ que la base, sin ventana de caducidad. Un ID usado devuelve la época y los
 conteos del primer commit, incluso tras otros resets o al reabrir la base.
 El checkpoint se informa por separado y puede devolver `busy`. Si falla
 después del commit, un reintento con el mismo ID recupera el recibo.
+
+El coordinador del Gateway dispone del cliente autenticado detrás del preflight
+cerrado. Envía una sola solicitud con plazo para cabeceras y cuerpo, sin seguir
+redirecciones. Requiere el mismo ID, una época positiva, conteos enteros
+seguros, confirmación de que los proveedores se conservaron y un checkpoint
+`TRUNCATE` completo con cero frames pendientes. Un error HTTP o de transporte,
+un recibo inválido o un checkpoint ocupado dejan el journal en `purging` con
+`purged: null`. El coordinador detiene el flujo antes de cerrar recursos u
+ordenar el wipe. Los journals previos con `busy: true` quedan disponibles para
+diagnóstico y requieren recuperación manual.
 
 Chat, generación, invalidación y limpieza por chat comprueban la época de
 admisión en sus transacciones. Brain devuelve HTTP 409 `RESET_EPOCH_CHANGED`

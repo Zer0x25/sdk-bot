@@ -160,16 +160,39 @@ test('separate processes can advance the same durable journal in order', t => {
       const j = require(process.argv[1]).createResetJournal(process.argv[2]);
       const id = process.argv[3];
       const memory = { resetId: id, epoch: 2, cleared: { messages: 3, generations: 1 },
-        checkpoint: { busy: true }, providers: { policy: 'preserve', reset: false } };
+        checkpoint: { busy: false }, providers: { policy: 'preserve', reset: false } };
       j.mark(id, 'purging'); j.mark(id, 'closing', { memory }); process.exit(23);
     `;
     const result = spawnSync(process.execPath, ['-e', script, require.resolve('../services/resetJournal'), dir, resetId], { encoding: 'utf8' });
     assert.equal(result.status, 23);
     assert.equal(journal.read().phase, 'closing');
-    assert.equal(journal.read().memory.checkpoint.busy, true);
+    assert.equal(journal.read().memory.checkpoint.busy, false);
     journal.mark(resetId, 'wiping');
     journal.mark(resetId, 'restart_pending', { report: { deleted: [], missing: [], errors: [] } });
     assert.equal(journal.canFinalize(), true);
+});
+
+test('busy receipts cannot advance the journal or auto-finalize an earlier record', t => {
+    const dir = fixture(t);
+    const journal = createResetJournal(dir);
+    const resetId = 'busy-receipt';
+    journal.begin(resetId);
+    journal.mark(resetId, 'purging');
+    const memory = { resetId, epoch: 1, cleared: { messages: 2, generations: 0 },
+        checkpoint: { busy: true }, providers: { policy: 'preserve', reset: false } };
+    assert.throws(() => journal.mark(resetId, 'closing', { memory }), { code: 'RESET_BRAIN_RECEIPT_INVALID' });
+    assert.equal(journal.read().phase, 'purging');
+
+    const filename = path.join(dir, '.reset-journal.json');
+    const earlierRecord = { ...journal.read(), phase: 'closing', purged: true, memory };
+    fs.writeFileSync(filename, JSON.stringify(earlierRecord));
+    assert.throws(() => journal.mark(resetId, 'wiping'), { code: 'RESET_BRAIN_RECEIPT_INVALID' });
+    const pending = { ...earlierRecord, phase: 'restart_pending', report: { deletedCount: 0, missingCount: 0, errors: [] } };
+    fs.writeFileSync(filename, JSON.stringify(pending));
+    assert.equal(journal.needsRecovery(), true);
+    assert.equal(journal.canFinalize(), false);
+    assert.throws(() => journal.finalize(resetId), { code: 'RESET_JOURNAL_NOT_FINALIZABLE' });
+    assert.deepEqual(journal.read(), pending);
 });
 
 function prepareFinalization(dir, resetId) {
