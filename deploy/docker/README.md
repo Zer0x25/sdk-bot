@@ -83,3 +83,20 @@ La matriz crea volúmenes y contenedores desechables con `--network none`. Usa
 el entrypoint real, un journal sintético y consultas locales firmadas. Comprueba
 la recreación tras cada transición, los cortes durante la finalización, el
 doble arranque y el rechazo de un directorio sin montaje o sobre `tmpfs`.
+
+## Matriz aislada del volumen de logs
+
+Desde la raíz, con las dependencias de Gateway instaladas, Docker local y un
+compilador C con soporte de enlazado estático:
+
+```bash
+npm ci --prefix apps/gateway
+SDK_RESET_LOG_TEST_IMAGE=sdk-bot-j4-test:local node --test deploy/docker/tests/reset-log-volume.test.cjs
+```
+
+La prueba usa la imagen local para ejecutar Node y `flock`, el código actual
+del Gateway en un montaje de solo lectura y dos volúmenes desechables. Ejecuta
+el logger y el helper reales con un recibo Brain sintético y sin red. Comprueba
+el drenaje del logger, las rotaciones, la preservación de archivos ajenos y la
+recreación tras un borrado parcial. El caso de error de cierre inyecta un fallo
+de drenaje.

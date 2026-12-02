@@ -17,17 +17,16 @@ El llamador debe aportar esas raíces desde una fuente de confianza y aportar
 las rutas de memoria, proveedores y lock del proceso Brain. Cuando Brain usa
 rutas propias para perfiles o logs, el llamador también debe aportarlas.
 Los candidatos deben ser rutas absolutas canónicas debajo de la raíz autorizada.
-Únicamente los logs del Gateway pueden coincidir con la raíz separada declarada
-para esa función.
+En el volumen separado de logs, el inventario selecciona únicamente
+`gateway.log` y las rotaciones `gateway.<n>.log` de primer nivel.
 
 El inventario protege la memoria Brain y sus sidecars, los proveedores,
 perfiles, logs y archivos de entorno, así como los locks de ambos procesos,
 la guarda del Gateway y el journal con su marcador. Rechaza colisiones,
 symlinks, enlaces duros y tipos de archivo inesperados. Comprueba que las
 raíces existan como directorios. La comprobación del montaje pertenece a la
-validación del despliegue y del journal. El resultado es un diagnóstico de
-solo lectura. Vincular esta inspección a la primitiva de borrado bajo la
-guarda de instancia queda pendiente.
+validación del despliegue. El puente aislado repite el inventario bajo la
+guarda de instancia y ancla el borrado a los descriptores aprobados.
 
 ## Contrato de un solo uso del coordinador
 
@@ -46,8 +45,19 @@ Los argumentos restantes identifican los descriptores heredados de los
 objetos protegidos. El llamador debe fijar la identidad de la raíz y su
 montaje, abrir los descriptores bajo exclusión y aportar todos los objetos
 protegidos que existan. El helper reserva también los nombres del journal y
-sus marcadores. La raíz misma queda fuera de la operación. El futuro
-inventario de logs debe seleccionar entradas dentro de su montaje.
+sus marcadores. La raíz misma queda fuera de la operación.
+
+En el layout de dos volúmenes, el preflight exige un montaje persistente en el
+punto exacto de logs, distinto del de estado, y un logger asociado a esa
+identidad. Tras el recibo de Brain, el coordinador de prueba deja de admitir
+escrituras al transporte y espera el drenaje y el cierre confirmado del worker
+antes de entrar en `wiping`. Las llamadas posteriores al logger y a sus hijos
+descartan la escritura. El puente vuelve a fijar ambos montajes, comprueba la
+identidad registrada en el preflight y exige la confirmación del cierre.
+Abre cada archivo de log bajo su propio montaje y protege el resto de ese
+volumen. Los errores de cierre conservan `closing`. Una sustitución detectada
+durante el borrado deja `wiping`. La futura conexión al runtime debe acreditar
+la exclusión de cualquier otro escritor sobre los dos montajes.
 
 La resolución usa `openat2` bajo descriptores de directorio y rechaza
 symlinks, travesías fuera de la raíz y cruces de montaje, incluso bind mounts

@@ -101,8 +101,10 @@ test('uses every configured path and separates the state volume from the log vol
     const legacyQueue = queue + '.legacy-1766000000000-41075b9c-799f-4d29-894a-44c7542dd725.jsonl';
     const preserved = [env.SDK_GATEWAY_LOCK_PATH, env.SDK_GATEWAY_LOCK_PATH + '.guard',
         env.SDK_RESET_JOURNAL_PATH, path.join(stateRoot, '.reset-journal.lock'),
-        queue + '.legacy-not-a-runtime-archive.jsonl', path.join(opts.gatewayRoot, 'contacts_db.json')];
-    for (const filename of [legacyQueue, ...preserved]) fs.writeFileSync(filename, 'canary');
+        queue + '.legacy-not-a-runtime-archive.jsonl', path.join(opts.gatewayRoot, 'contacts_db.json'),
+        path.join(gatewayLogsRoot, 'gateway.1.log.bak'), path.join(gatewayLogsRoot, 'panel.log')];
+    const logs = ['gateway.log', 'gateway.2.log'].map(name => path.join(gatewayLogsRoot, name));
+    for (const filename of [legacyQueue, ...logs, ...preserved]) fs.writeFileSync(filename, 'canary');
 
     const config = { ...opts, stateRoot, gatewayLogsRoot, env, gatewayLock: undefined, resetJournalPath: undefined };
     const entries = inspectGatewayResetInventory(config);
@@ -110,12 +112,10 @@ test('uses every configured path and separates the state volume from the log vol
         env.SDK_AUTH_DIR, env.SDK_CONTACTS_DB_PATH, env.SDK_CONTACTS_DB_PATH + '.tmp',
         env.SDK_SETTINGS_DB_PATH, env.SDK_BROADCAST_DB_PATH, env.SDK_BROADCAST_DB_PATH + '.tmp',
         archive, archive + '-wal', archive + '-shm', archive + '-journal',
-        env.SDK_ATTACHMENT_DIR, queue, queue + '.tmp', legacyQueue, gatewayLogsRoot
+        env.SDK_ATTACHMENT_DIR, queue, queue + '.tmp', legacyQueue, ...logs
     ].sort());
-    assert.deepEqual(entries.find(entry => entry.path === gatewayLogsRoot), {
-        kind: 'dir', path: gatewayLogsRoot, root: gatewayLogsRoot, relative: '.'
-    });
-    assert.ok(entries.filter(entry => entry.path !== gatewayLogsRoot).every(entry => entry.root === stateRoot));
+    assert.deepEqual(entries.filter(entry => entry.root === gatewayLogsRoot),
+        logs.toSorted().map(file => ({ kind: 'file', path: file, root: gatewayLogsRoot, relative: path.basename(file) })));
     for (const filename of [legacyQueue, ...preserved]) assert.equal(fs.readFileSync(filename, 'utf8'), 'canary');
 
     for (const target of preserved.slice(0, 4)) {
@@ -130,6 +130,13 @@ test('uses every configured path and separates the state volume from the log vol
     assert.throws(() => inspectGatewayResetInventory({
         ...config, env: { ...env, SDK_CONVERSATIONS_DB_PATH: '' }
     }), { code: 'RESET_PATH_OUTSIDE_ROOT' });
+
+    const symlink = path.join(gatewayLogsRoot, 'gateway.3.log');
+    fs.symlinkSync(opts.brainMemory, symlink);
+    assert.throws(() => inspectGatewayResetInventory(config), { code: 'RESET_SYMLINK' });
+    fs.unlinkSync(symlink);
+    fs.mkdirSync(symlink);
+    assert.throws(() => inspectGatewayResetInventory(config), { code: 'RESET_PATH_TYPE' });
 });
 
 test('rejects relative, noncanonical and out-of-root paths and conflicting targets', t => {

@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { BRAIN_STATE_DIR, GATEWAY_STATE_DIR, gatewayStatePath } = require('../lib/repoPaths');
+const { isGatewayLogFile } = require('./resetLogWriter');
 
 function invalid(code) {
     throw Object.assign(new Error(code), { code });
@@ -85,6 +86,9 @@ function planGatewayResetInventory({
     const queue = configured('SDK_MESSAGE_QUEUE_PATH');
     const logs = configured('SDK_ADMIN_WEB_LOG_GATEWAY');
     const separateLogsRoot = logs === gatewayLogsRoot ? gatewayLogsRoot : undefined;
+    if (gatewayLogsRoot !== undefined && (!separateLogsRoot || overlaps(stateRoot, separateLogsRoot))) {
+        invalid('RESET_PATH_OUTSIDE_ROOT');
+    }
     if (env.NODE_ENV === 'production' && !resetJournalPath) invalid('RESET_JOURNAL_UNCONFIGURED');
     const journal = absolutePath(resetJournalPath === undefined
         ? path.join(gatewayRoot, '.reset-journal.json') : resetJournalPath);
@@ -96,6 +100,10 @@ function planGatewayResetInventory({
         path.join(path.dirname(journal), '.reset-journal.lock'),
         path.join(stateRoot, '.reset-wipe')
     ].map(absolutePath);
+    if (separateLogsRoot) {
+        if (protectedPaths.some(file => overlaps(separateLogsRoot, file))) invalid('RESET_PROTECTED_PATH');
+        protectedPaths.push(path.join(separateLogsRoot, '.reset-wipe'));
+    }
 
     const candidates = [
         [configured('SDK_AUTH_DIR'), 'dir'],
@@ -104,24 +112,30 @@ function planGatewayResetInventory({
         [broadcasts, 'file'], [`${broadcasts}.tmp`, 'file'],
         [database, 'file'], [`${database}-wal`, 'file'], [`${database}-shm`, 'file'], [`${database}-journal`, 'file'],
         [configured('SDK_ATTACHMENT_DIR'), 'dir'],
-        [queue, 'file'], [`${queue}.tmp`, 'file'],
-        [logs, 'dir', separateLogsRoot]
+        [queue, 'file'], [`${queue}.tmp`, 'file']
     ];
 
     const entries = [];
     function addEntry(target, kind, separateRoot) {
         absolutePath(target);
         const root = separateRoot ?? stateRoot;
-        if (target !== separateRoot && !within(root, target)) invalid('RESET_PATH_OUTSIDE_ROOT');
+        if (!within(root, target)) invalid('RESET_PATH_OUTSIDE_ROOT');
         if (protectedPaths.some(file => overlaps(target, file))) invalid('RESET_PROTECTED_PATH');
         if (entries.some(entry => overlaps(target, entry.path))) invalid('RESET_PATH_OVERLAP');
         entries.push({ kind, path: target, root, relative: path.relative(root, target) || '.' });
     }
-    for (const [target, kind, separateRoot] of candidates) addEntry(target, kind, separateRoot);
+    for (const [target, kind] of candidates) addEntry(target, kind);
 
     for (const root of new Set([stateRoot, separateLogsRoot].filter(Boolean))) {
         noSymlinkComponents(root);
         if (!statIfPresent(root)?.isDirectory()) invalid('RESET_PATH_TYPE');
+    }
+    if (separateLogsRoot) {
+        for (const name of fs.readdirSync(separateLogsRoot).sort()) {
+            if (isGatewayLogFile(name)) addEntry(path.join(separateLogsRoot, name), 'file', separateLogsRoot);
+        }
+    } else {
+        addEntry(logs, 'dir');
     }
 
     const queueParent = path.dirname(queue);
@@ -139,6 +153,10 @@ function planGatewayResetInventory({
         noSymlinkComponents(target);
         const stat = statIfPresent(target);
         if (stat) protectedInodes.add(`${stat.dev}:${stat.ino}`);
+    }
+    if (separateLogsRoot) {
+        const rootStat = fs.lstatSync(separateLogsRoot);
+        if (protectedInodes.has(`${rootStat.dev}:${rootStat.ino}`)) invalid('RESET_PROTECTED_INODE');
     }
     for (const entry of entries) {
         noSymlinkComponents(entry.path);

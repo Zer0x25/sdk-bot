@@ -1904,10 +1904,16 @@ raíz, el candidato, los archivos protegidos y la guarda. Comprueba el mismo
 lote y conserva el journal en `wiping`. Las pruebas usan una guarda `flock` real,
 el helper compilado y datos temporales.
 
-Esta unidad admite una raíz de estado compartida con el journal y rechaza el
-montaje separado de logs antes de purgar. Para conectarla al runtime quedan
-pendientes el cierre verificable de todos los escritores, incluido el logger,
-la planificación en el montaje de logs, el recibo real de Brain y el reinicio
-verificable. El helper se ejecuta con espera síncrona acotada y sigue fuera del
-arranque, del runtime de producción y de las imágenes. BUG-083 queda abierto
-y el reset sigue deshabilitado.
+El puente también admite el volumen de logs separado de Compose. Exige su
+montaje exacto en el preflight y la confirmación de cierre del transporte del
+Gateway antes del borrado. Selecciona archivos de log del Gateway por su nombre
+exacto y conserva el directorio del montaje y los demás archivos. La matriz
+aislada de Docker usa dos volúmenes desechables y verifica rechazo ante montaje
+ausente o volátil, fallo de cierre, escritor activo y sustitución de un log.
+Tras un borrado parcial y SIGKILL, un contenedor nuevo lee el mismo `resetId`
+en `wiping`.
+
+Para conectar el puente al runtime quedan pendientes la exclusión verificable
+de todos los escritores, el recibo real de Brain y el reinicio verificable.
+El helper se ejecuta con espera síncrona acotada. Su uso sigue limitado a
+pruebas aisladas. BUG-083 queda abierto y el reset sigue deshabilitado.

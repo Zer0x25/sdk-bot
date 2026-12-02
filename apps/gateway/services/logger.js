@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { gatewayStatePath } = require('../lib/repoPaths');
+const { createGatewayLogWriter, GATEWAY_LOG_FILE } = require('./resetLogWriter');
 const SAFE_ERROR_NAMES = new Set([
     'Error', 'TypeError', 'RangeError', 'SyntaxError', 'ReferenceError', 'URIError',
     'EvalError', 'AggregateError', 'DOMException', 'AbortError', 'TimeoutError', 'FetchError'
@@ -12,7 +13,7 @@ const SAFE_ERROR_NAMES = new Set([
 const LOG_DIR = gatewayStatePath('SDK_ADMIN_WEB_LOG_GATEWAY');
 const TEST_MODE = process.env.SDK_BOT_TEST === '1' || process.execArgv.includes('--test');
 const TEST_LOG_FILE = process.env.SDK_TEST_LOG_PATH || path.join(os.tmpdir(), `sdk-bot-test-${process.pid}.log`);
-const LOG_FILE = TEST_MODE ? TEST_LOG_FILE : path.join(LOG_DIR, 'gateway.log');
+const LOG_FILE = TEST_MODE ? TEST_LOG_FILE : path.join(LOG_DIR, GATEWAY_LOG_FILE);
 fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
 
 /** @type {any[]} */
@@ -35,11 +36,12 @@ const targets = TEST_MODE
     ];
 
 const transport = pino.transport({ targets });
+const { sink, control: logWriter } = createGatewayLogWriter(TEST_MODE ? undefined : LOG_DIR, transport);
 
 const logger = pino({
     level: process.env.LOG_LEVEL || 'info',
     base: undefined
-}, transport);
+}, sink);
 
 function cat(category) {
     return logger.child({ cat: category });
@@ -64,4 +66,4 @@ function safeErrorLabel(error) {
     return 'UNCLASSIFIED';
 }
 
-module.exports = { logger, cat, errMsg, safeErrorLabel };
+module.exports = { logger, cat, errMsg, safeErrorLabel, logWriter };
