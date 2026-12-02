@@ -61,7 +61,7 @@ Module._load = function (request, parent) {
     const filename = Module._resolveFilename(request, parent);
     if (filename === path.join(root, 'lib/repoPaths.js')) return { ...value, GATEWAY_STATE_DIR: state };
     if (filename === path.join(root, 'services/resolvedResetJournal.js') && process.env.NODE_ENV === 'production')
-        return { createResolvedResetJournal: opts => value.createResolvedResetJournal({ ...opts, dockerStateDir: state }) };
+        return { ...value, createResolvedResetJournal: opts => value.createResolvedResetJournal({ ...opts, dockerStateDir: state }) };
     if (filename === path.join(root, 'runtime.js')) {
         return { ...value, start(_journal, instance) {
             const guardFd = require(path.join(root, 'lib/gatewayInstance'))
