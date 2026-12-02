@@ -72,7 +72,7 @@ let legacyDispatchPump;
 let telegramAdminInboxPump;
 let conversationControl;
 let attachmentStore;
-async function startGateway() {
+async function startGateway(lifecycle) {
     conversationArchive = require('./services/conversations').createArchive();
     await conversationArchive.ready;
     attachmentStore = require('./services/conversations/attachments').createAttachmentStore({ archive: conversationArchive });
@@ -103,7 +103,7 @@ async function startGateway() {
     await conversationControl.setServiceReady(true);
     archiveRetention = await require('./services/conversations/retention').startRetention(conversationArchive,
         () => log.error('Archivo: falló la purga diaria; revisar retención.'), attachmentStore);
-    internalBus.startInternalBus({ archive: conversationArchive, attachmentStore, controlService: conversationControl,
+    internalBus.startInternalBus({ lifecycle, archive: conversationArchive, attachmentStore, controlService: conversationControl,
         getAdapter: (channel, accountId) => {
             const adapter = adapters.get(channel);
             return adapter?.accountId === accountId ? adapter : null;
@@ -319,12 +319,12 @@ function start(journal) {
     process.on('SIGINT', () => { void handleExit(); });
     process.on('SIGTERM', () => { void handleExit(); });
     let ready = false;
-    startGateway().then(() => { ready = !exiting; }).catch(() => {
+    startGateway(lifecycle).then(() => { ready = !exiting; }).catch(() => {
         log.error('No se pudo iniciar el gateway/archivo; se cierra sin admitir canales.');
         void handleExit(1);
     });
 
-    startStatusServer({ isReady: () => ready && !exiting });
+    startStatusServer({ isReady: () => ready && !exiting && lifecycle.phase === 'ready' });
     require('./services/brainService').startBrainHealthWatch();
     // Compatibilidad: estas colas asumen WhatsApp por ahora.
     const replayInterval = setInterval(() => messageQueue.scheduleFlush(), 30 * 1000).unref();

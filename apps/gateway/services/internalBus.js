@@ -35,9 +35,9 @@ const { gatewayUnit, systemdUnitAction, systemctlArgv } = require('../lib/system
 const { createVerifier } = require('../lib/panelContext');
 const { readBytes, sendError, BoundaryError } = require('../lib/httpBoundary');
 const { createSessionApi } = require('./sessionApi');
+const { createResetLifecycle } = require('./resetLifecycle');
 const { requestConversationAssistance } = require('./brainService');
 const { getGlobalPolicy } = require('../config');
-const verifiedBodies = new WeakMap();
 const { spawn } = require('child_process');
 const { randomUUID } = require('node:crypto');
 const QRCode = require('qrcode');
@@ -532,7 +532,7 @@ function withTimeout(promise, ms, message) {
     ]).finally(() => { if (timer) clearTimeout(timer); });
 }
 
-async function requestPairing(phone) {
+async function requestPairing(phone, retainCodeRequest = (_promise) => {}) {
     const clean = String(phone || '').replace(/[^0-9]/g, '');
     const brainUp = !!(getBrainHealth() && getBrainHealth().status === 'ok');
     if (clean.length > 0 && clean.length < 9) {
@@ -577,6 +577,7 @@ async function requestPairing(phone) {
                 }
                 codePromise = Promise.resolve(activeSock.requestPairingCode(clean));
             }
+            retainCodeRequest(codePromise);
             const code = await withTimeout(
                 codePromise,
                 pairingCodeTimeoutMs,
@@ -676,11 +677,10 @@ function findActiveLogFile(component) {
 
 // --- SSE de logs (lee el archivo de log en vivo y difunde JSON { component, line }) ---
 /**
- * @param {http.IncomingMessage} req
  * @param {http.ServerResponse} res
  * @param {URLSearchParams} params
  */
-function streamLogs(req, res, params) {
+function streamLogs(res, params) {
     const component = params.get('component') === 'brain' ? 'brain' : 'gateway';
     const rawHist = params.get('history');
     const history = rawHist == null ? 100 : Math.min(Math.max(Number(rawHist) || 0, 0), 500);
@@ -759,7 +759,7 @@ function streamLogs(req, res, params) {
     }
 
     const iv = setInterval(tick, 1000).unref();
-    req.on('close', () => {
+    res.on('close', () => {
         closed = true;
         clearInterval(iv);
         clearInterval(hb);
@@ -773,21 +773,14 @@ function sendJson(res, code, obj) {
     res.end(JSON.stringify(obj));
 }
 
-function readBody(req) {
-    if (verifiedBodies.has(req)) {
-        try { return Promise.resolve(JSON.parse(verifiedBodies.get(req).toString('utf8') || '{}')); }
-        catch { return Promise.resolve({}); }
-    }
-    return new Promise((resolve) => {
-        let data = '';
-        req.on('data', (c) => { data += c; if (data.length > 1e6) req.destroy(); });
-        req.on('end', () => { try { resolve(JSON.parse(data || '{}')); } catch (e) { resolve({}); } });
-    });
+async function readBody(body) {
+    try { return JSON.parse(body.toString('utf8') || '{}'); }
+    catch { return {}; }
 }
 
-function routeApi(req, res, pathname, params) {
+async function routeApi(req, res, pathname, params, requestBody) {
     if (pathname === '/status' && req.method === 'GET') { sendJson(res, 200, buildStatus()); return; }
-    if (pathname === '/logs' && req.method === 'GET') { streamLogs(req, res, params); return; }
+    if (pathname === '/logs' && req.method === 'GET') { streamLogs(res, params); return; }
     if (pathname === '/logs' && req.method === 'DELETE') {
         const component = params.get('component') === 'brain' ? 'brain' : 'gateway';
         const dir = LOG_DIRS[component];
@@ -809,11 +802,19 @@ function routeApi(req, res, pathname, params) {
         try { res.write(`data: ${JSON.stringify(qrPayload())}\n\n`); } catch (e) {}
         qrClients.add(res);
         const hb = setInterval(() => { if (!res.writableEnded) res.write(': ping\n\n'); }, 15000).unref();
-        req.on('close', () => { qrClients.delete(res); clearInterval(hb); });
+        res.on('close', () => { qrClients.delete(res); clearInterval(hb); });
         return;
     }
     if (pathname === '/pairing' && req.method === 'POST') {
-        readBody(req).then((b) => requestPairing(b.phone).then((r) => sendJson(res, 200, r)));
+        const body = await readBody(requestBody);
+        let codeRequest;
+        try {
+            const result = await requestPairing(body.phone, promise => { codeRequest = promise; });
+            sendJson(res, 200, result);
+        } finally {
+            // The HTTP pairing timeout does not cancel the transport call.
+            await codeRequest?.catch(() => {});
+        }
         return;
     }
     if (pathname === '/qr/refresh' && req.method === 'POST') {
@@ -864,12 +865,13 @@ function routeApi(req, res, pathname, params) {
             }, 10000);
             if (qrRefreshTimer.unref) qrRefreshTimer.unref();
             try {
-                Promise.resolve(qrRefreshCb()).catch(() => {
+                const refresh = Promise.resolve(qrRefreshCb()).catch(() => {
                     qrRefreshInProgress = false;
                     if (qrRefreshTimer) clearTimeout(qrRefreshTimer);
                     qrRefreshTimer = null;
                 });
-                sendJson(res, 200, { success: true, message: 'Regenerando QR…' });
+                try { sendJson(res, 200, { success: true, message: 'Regenerando QR…' }); }
+                finally { await refresh; }
             }
             catch (e) {
                 qrRefreshInProgress = false;
@@ -901,7 +903,7 @@ function routeApi(req, res, pathname, params) {
         return;
     }
     if (pathname === '/telegram/settings' && req.method === 'POST') {
-        readBody(req).then(async (b) => {
+        return readBody(requestBody).then(async (b) => {
             const token = String(b.token || '').trim();
             const chatId = String(b.chatId || '').trim();
             const s = getSettingsDB();
@@ -927,7 +929,6 @@ function routeApi(req, res, pathname, params) {
                     : `Configuración guardada. ${hadToken ? 'Reinicia el gateway para aplicarla.' : 'El poller la tomará automáticamente; reinicia el gateway si no responde.'}`
             });
         }).catch(e => sendJson(res, 500, { success: false, message: errMsg(e) }));
-        return;
     }
     if (pathname === '/telegram/test' && req.method === 'POST') {
         const controller = new AbortController();
@@ -937,7 +938,7 @@ function routeApi(req, res, pathname, params) {
         let deliveryChatId = '';
         let directSendStarted = false;
         let directSendSettled = false;
-        readBody(req).then(async b => {
+        return readBody(requestBody).then(async b => {
             if (typeof b.token !== 'string' || !b.token.trim()) throw telegramFailure('TG_TOKEN_REQUIRED', 'Se requiere el token del bot');
             const token = b.token.trim();
             if (!/^[a-zA-Z0-9:_-]{1,256}$/.test(token)) throw telegramFailure('TG_TOKEN_INVALID', 'El token tiene un formato inválido.');
@@ -997,16 +998,14 @@ function routeApi(req, res, pathname, params) {
                             ? e.message : 'No se pudo procesar la prueba de Telegram.' });
             }
         }).finally(() => { res.removeListener('close', closed); });
-        return;
     }
 
     if (pathname === '/command' && req.method === 'POST') {
-        readBody(req).then((b) => runAdminCommand(b.command,
+        return readBody(requestBody).then((b) => runAdminCommand(b.command,
             { channel: 'whatsapp', accountId: activeSock?.accountId || null }).then((r) => sendJson(res, 200, r)));
-        return;
     }
     if (pathname === '/notify' && req.method === 'POST') {
-        readBody(req).then(async (b) => {
+        return readBody(requestBody).then(async (b) => {
             if (!activeSock) return sendJson(res, 500, { success: false, message: 'No socket activo' });
             if (!b.jid || !b.message) return sendJson(res, 400, { success: false, message: 'Falta jid o message' });
             const idempotencyKey = b.idempotencyKey || req.headers['idempotency-key'];
@@ -1026,24 +1025,21 @@ function routeApi(req, res, pathname, params) {
                     idempotencyKey, outboundState: error?.outboundState || null, message: errMsg(error) });
             }
         });
-        return;
     }
     if (pathname === '/reset' && req.method === 'POST') {
-        readBody(req).then((b) => {
+        return readBody(requestBody).then((b) => {
             if (b.confirm !== true) return sendJson(res, 400, { success: false, message: 'Se requiere confirm: true (el front pide confirmación antes de llamar)' });
-            performReset(!!b.clean).then(result => {
+            return performReset(!!b.clean).then(result => {
                 const unavailable = result.code === 'RESET_FACTORY_DISABLED' || result.code === 'RESET_WIPE_UNAVAILABLE';
                 sendJson(res, unavailable ? 503 : 200, result);
             });
         });
-        return;
     }
     if (pathname === '/restart' && req.method === 'POST') {
-        readBody(req).then((b) => {
+        return readBody(requestBody).then((b) => {
             if (b.confirm !== true) return sendJson(res, 400, { success: false, message: 'Se requiere confirm: true (el front pide confirmación antes de llamar)' });
-            performRestart().then((r) => sendJson(res, 200, r));
+            return performRestart().then((r) => sendJson(res, 200, r));
         });
-        return;
     }
 
     // Agenda: /contacts, /contacts/<key>, /contacts/<key>/estado|perfil
@@ -1060,39 +1056,36 @@ function routeApi(req, res, pathname, params) {
             return;
         }
         if (req.method === 'POST' && cm[1] && cm[2]) {
-            readBody(req).then(async (parsed) => {
+            return readBody(requestBody).then(async (parsed) => {
                 const context = { channel: 'whatsapp', accountId: activeSock?.accountId || null };
                 const result = cm[2] === 'estado'
                     ? await setContactEstado(cm[1], String(parsed.estado || ''), context)
                     : await setContactPerfil(cm[1], String(parsed.perfil || ''), context);
                 sendJson(res, result.success ? 200 : 400, result);
             }).catch((e) => sendJson(res, 500, { ok: false, error: errMsg(e) }));
-            return;
         }
     }
 
     // Perfiles SOUL: /profiles, /profiles/reload, /profiles/import, /profiles/<key>, /profiles/<key>/file
     if ((pathname === '/profiles' || pathname === '/api/profiles') && req.method === 'GET') {
-        getAvailableProfiles()
+        return getAvailableProfiles()
             .then(list => sendJson(res, 200, { profiles: list }))
             .catch(e => sendJson(res, 500, { error: errMsg(e) }));
-        return;
     }
     if ((pathname === '/profiles/reload' || pathname === '/api/profiles/reload') && req.method === 'POST') {
-        reloadProfiles()
+        return reloadProfiles()
             .then(r => sendJson(res, 200, r || { success: false, message: 'Brain sin respuesta' }))
             .catch(e => sendJson(res, 500, { error: errMsg(e) }));
-        return;
     }
     if ((pathname === '/profiles/import' || pathname === '/api/profiles/import') && req.method === 'POST') {
-        readBody(req).then((parsed) => {
+        return readBody(requestBody).then((parsed) => {
             const key = String(parsed.key || '').trim();
             const content = String(parsed.content || '');
             if (!key || !content) {
                 sendJson(res, 400, { success: false, message: 'Se requiere key y content' });
                 return;
             }
-            importProfileFile(key, content).then(result => {
+            return importProfileFile(key, content).then(result => {
                 if (!result) return sendJson(res, 502, { success: false, message: 'Brain sin respuesta' });
                 if (result.success !== true) {
                     return sendJson(res, 400, { success: false, message: result.detail || result.message || 'El brain rechazó el perfil' });
@@ -1100,32 +1093,29 @@ function routeApi(req, res, pathname, params) {
                 sendJson(res, 200, result);
             }).catch(e => sendJson(res, 500, { error: errMsg(e) }));
         }).catch(e => sendJson(res, 500, { success: false, message: errMsg(e) }));
-        return;
     }
 
     const pm = /^(?:\/api)?\/profiles\/([\w.-]+)(?:\/file)?$/.exec(pathname);
     if (pm) {
         const key = decodeURIComponent(pm[1]);
         if (req.method === 'GET' && pathname.endsWith('/file')) {
-            exportProfileFile(key)
+            return exportProfileFile(key)
                 .then(f => {
                     if (!f) return sendJson(res, 404, { error: `Perfil '${key}' no encontrado` });
                     sendJson(res, 200, f);
                 })
                 .catch(e => sendJson(res, 500, { error: errMsg(e) }));
-            return;
         }
         if (req.method === 'GET') {
-            getProfileDetail(key)
+            return getProfileDetail(key)
                 .then(detail => {
                     if (!detail) return sendJson(res, 404, { error: `Perfil '${key}' no encontrado` });
                     sendJson(res, 200, detail);
                 })
                 .catch(e => sendJson(res, 500, { error: errMsg(e) }));
-            return;
         }
         if (req.method === 'DELETE') {
-            deleteProfileFile(key)
+            return deleteProfileFile(key)
                 .then(result => {
                     if (!result) return sendJson(res, 502, { success: false, message: 'Brain sin respuesta' });
                     if (result.success !== true) {
@@ -1134,7 +1124,6 @@ function routeApi(req, res, pathname, params) {
                     sendJson(res, 200, result);
                 })
                 .catch(e => sendJson(res, 500, { error: errMsg(e) }));
-            return;
         }
     }
 
@@ -1155,30 +1144,53 @@ function startInternalBus(opts = {}) {
         opts.assistConversation || requestConversationAssistance,
         { getAiConfig, createAiProvider, updateAiProvider, deleteAiProvider, setAiRouting,
             reimportAiRouting, getAiModels, refreshAiModels, testAiProvider, getAiAudit });
+    const lifecycle = opts.lifecycle ?? createResetLifecycle();
     const server = http.createServer(async (req, res) => {
         let u;
         try { u = new URL(req.url || '/', 'http://gateway.local'); }
         catch { sendError(res, new BoundaryError(422, 'VALIDATION_ERROR', 'URL inválida.')); return; }
-        const params = u.searchParams;
         const pathname = u.pathname;
         const v1 = pathname === '/v1' || pathname.startsWith('/v1/');
-        let requestId;
+        let context;
+        const respondWithError = error => {
+            if (res.destroyed || res.writableEnded) return;
+            if (v1 || signedRequired || error instanceof BoundaryError) sendError(res, error, context?.requestId);
+            else if (res.headersSent) res.destroy();
+            else sendJson(res, 500, { error: errMsg(error) });
+        };
+
         try {
-            // v1 siempre exige firma. Al configurar secreto, también las rutas
-            // anteriores quedan protegidas sin cambiar su contrato de respuesta.
-            if (v1 || signedRequired) {
-                if (!secret) throw new BoundaryError(503, 'SERVICE_UNAVAILABLE', 'Frontera del panel sin configurar.');
-                const body = await readBytes(req);
-                const context = verify(req, body);
-                requestId = context.requestId;
-                verifiedBodies.set(req, body);
-                if (v1) { await sessionApi(req, res, context, pathname, verifiedBodies.get(req) || Buffer.alloc(0)); return; }
+            // Authenticate before the reset gate. Read the full request before
+            // admitting work so an incomplete upload cannot hold the drain.
+            if ((v1 || signedRequired) && !secret) {
+                throw new BoundaryError(503, 'SERVICE_UNAVAILABLE', 'Frontera del panel sin configurar.');
             }
-            routeApi(req, res, pathname, params);
-        } catch (e) {
-            if (v1 || signedRequired) sendError(res, e, requestId);
-            else sendJson(res, 500, { error: errMsg(e) });
-        }
+            const body = await readBytes(req);
+            if (v1 || signedRequired) context = verify(req, body);
+            if (res.destroyed) return;
+            if (lifecycle.phase !== 'ready') {
+                throw new BoundaryError(503, 'SERVICE_UNAVAILABLE', 'Gateway no admite trabajo durante el reset.');
+            }
+
+            const sse = req.method === 'GET' && ['/logs', '/qr', '/v1/events'].includes(pathname);
+            if (sse) {
+                const closed = new Promise(resolve => { res.once('close', resolve); });
+                const unregister = lifecycle.registerStream(() => {
+                    res.destroy();
+                    return closed;
+                });
+                res.once('close', unregister);
+            }
+
+            await lifecycle.trackOperation(async () => {
+                // A client disconnect does not retire the route's business work.
+                // Report ordinary route failures without accumulating them in the lifecycle.
+                try {
+                    if (v1) await sessionApi(req, res, context, pathname, body);
+                    else await routeApi(req, res, pathname, u.searchParams, body);
+                } catch (error) { respondWithError(error); }
+            });
+        } catch (error) { respondWithError(error); }
     });
     server.on('error', (e) => logError.error(`🔌 [BUS] Error en bus interno (${safeErrorLabel(e)}).`));
     server.listen(port, host, () => {
