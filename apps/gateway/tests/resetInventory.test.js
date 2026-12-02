@@ -57,6 +57,17 @@ test('uses SDK_RESET_JOURNAL_PATH as a protected path when no explicit path is s
     fs.linkSync(resetJournalPath, path.join(opts.gatewayRoot, 'contacts_db.json'));
     assert.throws(() => inspectGatewayResetInventory(inventoryPaths), { code: 'RESET_PROTECTED_INODE' });
 });
+test('protects the local default journal and requires an explicit one in production', t => {
+    const opts = setup(t);
+    const config = { ...opts, resetJournalPath: undefined };
+    const journal = path.join(opts.gatewayRoot, '.reset-journal.json');
+    fs.writeFileSync(journal, 'recovery');
+    fs.linkSync(journal, path.join(opts.gatewayRoot, 'contacts_db.json'));
+    assert.throws(() => inspectGatewayResetInventory(config), { code: 'RESET_PROTECTED_INODE' });
+    assert.throws(() => inspectGatewayResetInventory({ ...config, env: { NODE_ENV: 'production' } }),
+        { code: 'RESET_JOURNAL_UNCONFIGURED' });
+});
+
 test('late replacement after inspection cannot trigger fail-closed wipe', t => {
     const opts = setup(t);
     const { failClosedResetWipe } = require('../services/resetWipe');

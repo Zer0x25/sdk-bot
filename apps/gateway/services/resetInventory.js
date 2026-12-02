@@ -75,7 +75,7 @@ function inspectGatewayResetInventory({
     brainProfiles = path.join(brainRoot, 'profiles'),
     brainLogs = path.join(brainRoot, 'logs'),
     gatewayLock = gatewayStatePath('SDK_GATEWAY_LOCK_PATH', env, gatewayRoot),
-    resetJournalPath = env.SDK_RESET_JOURNAL_PATH ?? path.join(stateRoot, '.reset-journal.json')
+    resetJournalPath = env.SDK_RESET_JOURNAL_PATH
 }) {
     [gatewayRoot, stateRoot, brainRoot].forEach(absolutePath);
     if (gatewayLogsRoot !== undefined) absolutePath(gatewayLogsRoot);
@@ -86,7 +86,9 @@ function inspectGatewayResetInventory({
     const queue = configured('SDK_MESSAGE_QUEUE_PATH');
     const logs = configured('SDK_ADMIN_WEB_LOG_GATEWAY');
     const separateLogsRoot = logs === gatewayLogsRoot ? gatewayLogsRoot : undefined;
-    const journal = absolutePath(resetJournalPath);
+    if (env.NODE_ENV === 'production' && !resetJournalPath) invalid('RESET_JOURNAL_UNCONFIGURED');
+    const journal = absolutePath(resetJournalPath === undefined
+        ? path.join(gatewayRoot, '.reset-journal.json') : resetJournalPath);
     const protectedPaths = [
         brainMemory, `${brainMemory}-wal`, `${brainMemory}-shm`, `${brainMemory}-journal`, brainProviders,
         brainLock, brainProfiles, brainLogs, path.join(brainRoot, '.env'),
