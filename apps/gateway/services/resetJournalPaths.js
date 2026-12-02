@@ -31,6 +31,10 @@ function parseMountPoints(mountInfo) {
     return mountPoints;
 }
 
+function isPersistentMount(directory, mountId, fsApi = fs, mountInfoPath = MOUNT_INFO_PATH) {
+    return parseMountPoints(fsApi.readFileSync(mountInfoPath, 'utf8')).get(mountId) === directory;
+}
+
 function assertJournalTarget(filePath, fsApi) {
     try {
         const stat = fsApi.lstatSync(filePath);
@@ -110,7 +114,7 @@ function resolveResetJournalStore(options = {}) {
     function validateMount(store) {
         if (production && dockerMode) {
             try {
-                if (parseMountPoints(fsApi.readFileSync(mountInfoPath, 'utf8')).get(store.identity.mountId) !== authorizedParent) {
+                if (!isPersistentMount(authorizedParent, store.identity.mountId, fsApi, mountInfoPath)) {
                     fail('RESET_JOURNAL_STORE_UNAVAILABLE');
                 }
             } catch {
@@ -131,4 +135,4 @@ function resolveResetJournalPath(options) {
     return resolveResetJournalStore(options).filename;
 }
 
-module.exports = { resolveResetJournalPath, resolveResetJournalStore };
+module.exports = { isPersistentMount, resolveResetJournalPath, resolveResetJournalStore };

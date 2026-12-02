@@ -5,6 +5,8 @@ const { performance } = require('node:perf_hooks');
 const { requireGatewayInstanceGuard } = require('../lib/gatewayInstance');
 const { planGatewayResetInventory } = require('./resetInventory');
 const { openDirectory, sameDirectory, withJournalDirectory } = require('./resetJournalDirectory');
+const { isPersistentMount } = require('./resetJournalPaths');
+const { verifyGatewayLogWriter } = require('./resetLogWriter');
 const { getResolvedResetJournalStore } = require('./resolvedResetJournal');
 
 const READ = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
@@ -60,7 +62,7 @@ function trusted(stat) {
 
 // Internal coordinator pair for an explicitly trusted layout and helper.
 // Callers must have exclusive writers and close all writers before wipe().
-function createResetWipeBridge({ journal, instance, inventory, helperPath, timeoutMs = 15000 }) {
+function createResetWipeBridge({ journal, instance, inventory, helperPath, logWriter, timeoutMs = 15000 }) {
     const store = getResolvedResetJournalStore(journal);
     const config = { ...inventory, env: { ...inventory.env } };
     let approved;
@@ -72,25 +74,39 @@ function createResetWipeBridge({ journal, instance, inventory, helperPath, timeo
         config.resetJournalPath = store.filename;
     }
 
-    function withRoot(run) {
+    function withRoots(run, approval) {
         return withJournalDirectory(config.stateRoot, fs, root => {
             if (!sameDirectory(root.identity, store.identity)
                 || !trusted(identity(root.fd))) reject();
-            assertRoot(root);
-            return run(root);
+            if (!config.gatewayLogsRoot) {
+                assertRoots(root);
+                return run(root);
+            }
+            return withJournalDirectory(config.gatewayLogsRoot, fs, logs => {
+                if (!trusted(identity(logs.fd)) || logs.identity.mountId === root.identity.mountId
+                    || (logs.identity.dev === root.identity.dev && logs.identity.ino === root.identity.ino)
+                    || !verifyGatewayLogWriter(logWriter, config.gatewayLogsRoot, logs.identity, Boolean(approval))
+                    || (approval && !sameDirectory(approval.logs, logs.identity))) reject();
+                assertRoots(root, logs);
+                return run(root, logs);
+            });
         });
     }
 
-    function assertRoot(root) {
+    function assertRoots(root, logs) {
         root.assertCurrent();
         store.validateMount(root);
+        if (logs) {
+            logs.assertCurrent();
+            if (!isPersistentMount(config.gatewayLogsRoot, logs.identity.mountId)) reject();
+        }
     }
 
     function withPins(run) {
         const descriptors = [];
         try {
-            return run(filename => {
-                const fd = pin(filename);
+            return run((filename, root) => {
+                const fd = root ? openEntry(root.fd, filename) : pin(filename);
                 if (fd !== undefined) descriptors.push(fd);
                 return fd;
             });
@@ -106,14 +122,6 @@ function createResetWipeBridge({ journal, instance, inventory, helperPath, timeo
             throw error;
         }
         reject('RESET_WIPE_RECOVERY_REQUIRED');
-    }
-
-    function plan() {
-        const result = planGatewayResetInventory(config);
-        // A separately mounted logs root requires its own approved targets and
-        // writer shutdown. Treat it as unsupported before any Brain purge.
-        if (result.entries.some(entry => entry.root !== config.stateRoot || entry.relative === '.')) reject();
-        return result;
     }
 
     function helperIdentity(fd) {
@@ -138,12 +146,14 @@ function createResetWipeBridge({ journal, instance, inventory, helperPath, timeo
             validateLayout();
             requireGatewayInstanceGuard(instance, config.gatewayLock);
             if (journal.needsRecovery()) return false;
-            const helper = withRoot(root => withPins(keep => {
+            approved = withRoots((root, logs) => withPins(keep => {
                 noStage(root);
-                plan();
-                return helperIdentity(keep(helperPath));
+                if (logs) noStage(logs);
+                planGatewayResetInventory(config);
+                const helper = helperIdentity(keep(helperPath));
+                assertRoots(root, logs);
+                return { resetId, helper, logs: logs?.identity };
             }));
-            approved = { resetId, helper };
             return true;
         } catch {
             return false;
@@ -157,20 +167,25 @@ function createResetWipeBridge({ journal, instance, inventory, helperPath, timeo
         try {
             if (!approval || approval.resetId !== resetId) reject();
             checkJournal(resetId);
-            withRoot(root => withPins(keep => {
+            withRoots((root, logs) => withPins(keep => {
                 noStage(root);
+                if (logs) noStage(logs);
                 const helper = keep(helperPath);
                 if (!sameFile(helperIdentity(helper), approval.helper)) reject();
-                const { entries, protectedPaths } = plan();
+                const { entries, protectedPaths } = planGatewayResetInventory(config);
                 const protectedFds = [...new Set([...protectedPaths, helperPath])]
                     .map(keep).filter(fd => fd !== undefined);
-                const candidates = entries.map(entry => ({ ...entry, fd: keep(entry.path) }));
+                const pinCandidate = entry => entry.root === config.stateRoot
+                    ? { root, fd: keep(entry.path) }
+                    : { root: logs, fd: keep(entry.relative, logs) };
+                const candidates = entries.map(entry => ({ ...entry, ...pinCandidate(entry) }));
                 const deadline = performance.now() + timeoutMs;
-                for (const { relative, kind, fd } of candidates) {
+                for (const { relative, kind, fd, root: targetRoot } of candidates) {
                     checkJournal(resetId);
-                    assertRoot(root);
+                    assertRoots(root, logs);
                     const guard = requireGatewayInstanceGuard(instance, config.gatewayLock);
                     if (fd === undefined) {
+                        if (targetRoot === logs) reject('RESET_WIPE_RECOVERY_REQUIRED');
                         report.missing.push(relative);
                         continue;
                     }
@@ -181,7 +196,7 @@ function createResetWipeBridge({ journal, instance, inventory, helperPath, timeo
                     const inherited = [helper, guard, ...protectedFds];
                     const protectedArgs = inherited.map((_, index) => String(index + 5));
                     const child = spawnSync('/proc/self/fd/5', [relative, kind, ...protectedArgs], {
-                        stdio: ['ignore', 'ignore', 'ignore', root.fd, fd, ...inherited],
+                        stdio: ['ignore', 'ignore', 'ignore', targetRoot.fd, fd, ...inherited],
                         env: {}, timeout: remaining, killSignal: 'SIGKILL'
                     });
                     if (child.error || child.signal || child.status !== 0) {
@@ -190,13 +205,17 @@ function createResetWipeBridge({ journal, instance, inventory, helperPath, timeo
                     report.deleted.push(relative);
                 }
                 noStage(root);
-                assertRoot(root);
+                if (logs) noStage(logs);
+                assertRoots(root, logs);
                 requireGatewayInstanceGuard(instance, config.gatewayLock);
                 checkJournal(resetId);
                 // Confirm that the closed writers left no new candidate (for
                 // example a renamed queue archive or a replacement file).
-                if (plan().entries.some(entry => keep(entry.path) !== undefined)) reject('RESET_WIPE_RECOVERY_REQUIRED');
-            }));
+                if (planGatewayResetInventory(config).entries.some(entry => pinCandidate(entry).fd !== undefined)) {
+                    reject('RESET_WIPE_RECOVERY_REQUIRED');
+                }
+                assertRoots(root, logs);
+            }), approval);
         } catch (error) {
             report.errors.push(error.code === 'RESET_WIPE_REJECTED' ? error.code : 'RESET_WIPE_RECOVERY_REQUIRED');
         }
