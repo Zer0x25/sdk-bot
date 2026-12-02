@@ -26,8 +26,8 @@ la guarda del Gateway y el journal con su marcador. Rechaza colisiones,
 symlinks, enlaces duros y tipos de archivo inesperados. Comprueba que las
 raíces existan como directorios. La comprobación del montaje pertenece a la
 validación del despliegue y del journal. El resultado es un diagnóstico de
-solo lectura. La autorización y la protección contra carreras quedan
-pendientes para la futura operación de borrado.
+solo lectura. Vincular esta inspección a la primitiva de borrado bajo la
+guarda de instancia queda pendiente.
 
 ## Contrato de un solo uso del coordinador
 
@@ -37,13 +37,54 @@ pendientes para la futura operación de borrado.
 
 `resetLifecycle.quiesce()` devuelve `RESET_CLOSE_FAILED` con `causes`: los códigos específicos de cada cierre fallido y de cada operación admitida que falló. Un fallo de drenaje no se aplana: quien recibe el resultado distingue `RESET_RESOURCE_DRAIN_FAILED` de un fallo genérico sin perder información. Un cierre que no se detiene sigue devolviendo `RESET_QUIESCE_TIMEOUT`, y una operación admitida que falla no bloquea el drenaje de los demás recursos.
 
-La habilitación requiere una operación de borrado resistente a sustituciones concurrentes, con primitivas de directorio ancladas y verificación de límites, o mantener el rechazo. La comprobación de rutas JavaScript actual no prueba esa propiedad. El prototipo conserva un wipe inyectable para fixtures; no conectarlo a rutas reales.
+## Primitiva Linux aislada
 
-## Investigación: Linux y recuperación
+El helper `native/reset-wipe-linux.c` recibe una ruta relativa y su tipo
+(`file` o `dir`). El descriptor heredado 3 identifica la raíz autorizada abierta para lectura.
+El descriptor 4 mantiene abierto el objeto aprobado por el llamador.
+Los argumentos restantes identifican los descriptores heredados de los
+objetos protegidos. El llamador debe fijar la identidad de la raíz y su
+montaje, abrir los descriptores bajo exclusión y aportar todos los objetos
+protegidos que existan. El helper reserva también los nombres del journal y
+sus marcadores. La raíz misma queda fuera de la operación. El futuro
+inventario de logs debe seleccionar entradas dentro de su montaje.
 
-La documentación del kernel describe `openat2()` con restricciones de resolución `RESOLVE_BENEATH`, `RESOLVE_NO_SYMLINKS` y `RESOLVE_NO_XDEV`, relativas a un descriptor de directorio: https://www.kernel.org/doc/html/latest/filesystems/path-lookup.html . Esto reduce riesgos en la resolución, pero no demuestra por sí solo que una eliminación recursiva o la comparación de inodos seguida de `unlinkat` sea atómica frente a sustitución del último componente. Se requiere un helper nativo revisado, una política de montaje/propietario, pruebas de carreras y una estrategia para enlaces duros; hasta entonces se conserva el rechazo. No se añadió helper ni se habilitó borrado en ninguna plataforma.
+La resolución usa `openat2` bajo descriptores de directorio y rechaza
+symlinks, travesías fuera de la raíz y cruces de montaje, incluso bind mounts
+en el mismo dispositivo. El helper exige que la raíz y los directorios
+inspeccionados pertenezcan al UID efectivo y carezcan de escritura para
+grupo u otros. Solo admite directorios y archivos regulares sin hardlinks.
+La exclusión operativa debe impedir escritores del mismo UID o
+privilegiados en el árbol, sus ancestros y la cuarentena. Un escritor con
+esos permisos puede modificar objetos incluso mediante descriptores abiertos.
+[openat2(2)](https://man7.org/linux/man-pages/man2/openat2.2.html)
 
-El Compose actual guarda estado en `/var/lib/sdk-bot`, mientras que `GATEWAY_STATE_DIR` apunta a `/app/gateway`; ese directorio no es el volumen de estado. Guardar allí el journal por defecto no garantiza supervivencia al recrear el contenedor. Antes de conectar recovery al arranque debe existir una ruta del journal en un volumen persistente, con validación y prueba de arranque real; no se debe asumir que el prototipo ya ofrece esa garantía.
+Primero inspecciona el árbol. Después crea `.reset-wipe` con modo 0700 en
+la raíz del mismo montaje, guarda la ruta de origen y sincroniza el registro
+y sus directorios. `renameat2(RENAME_NOREPLACE)` traslada el candidato.
+El helper compara el árbol capturado con lo planeado antes de retirar
+entradas desde ese directorio privado. Una sustitución detectada se
+restaura si el padre sigue siendo el mismo y el nombre sigue libre.
+Si el origen fue ocupado, conserva ambas entradas. Un directorio de
+cuarentena existente bloquea cualquier nuevo intento.
+[renameat2(2)](https://man7.org/linux/man-pages/man2/rename.2.html)
+
+El código 0 exige completar el borrado y las sincronizaciones del
+directorio. El código 2 indica rechazo o restauración completa antes de
+borrar entradas. El código 3 o una salida por señal exigen recuperación
+manual. Los fallos intermedios pueden dejar `.reset-wipe/source` y los
+datos restantes en `.reset-wipe/entry`. Si falla la última sincronización,
+la cuarentena puede haber desaparecido y el journal deberá conservar la
+fase de recovery. La primitiva borra entradas del sistema de archivos.
+La recuperación revisa manualmente el origen y la captura.
+[fsync(2)](https://man7.org/linux/man-pages/man2/fsync.2.html)
+
+Las pruebas Linux compilan y ejecutan el helper sobre temporales con
+`node --test tests/resetWipeLinux.test.js` desde el Gateway. El binario
+sigue fuera del despliegue, el coordinador y el preflight. La integración
+necesita vincular estas operaciones a un inventario validado, al cierre
+de recursos y al journal duradero bajo la guarda de instancia.
+`failClosedResetWipe` conserva el rechazo en producción.
 
 ## Contrato del journal y del arranque
 
