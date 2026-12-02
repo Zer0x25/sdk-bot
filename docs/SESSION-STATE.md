@@ -2015,3 +2015,30 @@ replay cancelado, ni un buffer en espera produzcan trabajo o ACK tardíos.
 BUG-083 sigue abierto. Quedan los efectos legacy de lanzamiento y reinicio,
 los escritores restantes y la integración del borrado y el reinicio con
 pruebas de punta a punta. El reset de fábrica sigue deshabilitado.
+
+## Drenaje de los efectos legacy de procesos
+
+El bus registra el reinicio diferido de Gateway en el lifecycle. Al entrar
+en `quiescing`, cancela el temporizador pendiente aunque la ruta HTTP ya
+haya respondido. Los fallbacks de pairing y reconexión pasan por la misma
+guarda. Si ya se invocó `systemctl restart`, el drenaje falla antes de
+purgar. Una respuesta de error tardía de systemctl en ese estado tampoco
+provoca un `exit` de respaldo.
+
+El arranque legacy de Brain espera el evento `spawn` para responder al panel
+y usa el directorio de código de Brain con el intérprete del venv local.
+Gateway registra el proceso desde que lo lanza, admite un solo lanzamiento
+a la vez y conserva la guarda hasta observar su salida. Un hijo pendiente
+o activo impide iniciar la purga, incluso si todavía carece de health o
+lock de Brain. Si falla el lanzamiento sin crear un hijo, se permite otro
+intento. El drenaje deja el proceso existente en manos de su operador.
+
+Las pruebas con el bus firmado, un systemctl simulado y un subproceso
+descartable cubren la cancelación, una respuesta tardía, la admisión
+concurrente y los fallos de spawn. Cuando
+un efecto impide drenar, verifican que el journal queda en `quiescing` sin
+invocar la purga ni el borrado.
+
+BUG-083 sigue abierto. Quedan los escritores restantes y la conexión del
+borrado y el reinicio verificado de punta a punta. El reset de fábrica sigue
+deshabilitado.
