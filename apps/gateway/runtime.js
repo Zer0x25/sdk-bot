@@ -16,7 +16,7 @@ const { closeGatewayResetResources } = require('./services/gatewayResetCloser');
 const { registerGatewayResetWriters, registerGatewayResetRetention } = require('./services/gatewayResetWriters');
 const { createResetLifecycle } = require('./services/resetLifecycle');
 const { failClosedResetWipe } = require('./services/resetWipe');
-const { cat, safeErrorLabel } = require('./services/logger');
+const { cat, safeErrorLabel, logWriter } = require('./services/logger');
 const internalBus = require('./services/internalBus');
 const { setControlService } = require('./services/stateService');
 
@@ -338,6 +338,7 @@ function start(journal) {
             retention: archiveRetention,
             attachments: attachmentStore,
             archive: conversationArchive,
+            logWriter,
         }),
         // Preflight defaults to unavailable until drain, inventory and wipe
         // are ready. The wipe itself also fails closed.
