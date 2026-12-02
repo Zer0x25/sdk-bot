@@ -2088,3 +2088,17 @@ el reset ni conecta el wipe productivo.
 BUG-085 continúa abierto. Restan auditar otros escritores, conectar el wipe
 Linux al coordinador y verificar el reinicio desde `restart_pending` tras
 crashes y recreación. `FACTORY_RESET_DISABLED` permanece intacto.
+
+## Drenaje del writer de logs
+
+El cierre de recursos del coordinador ahora termina el transport del logger
+después de adaptadores, pumps, retención, adjuntos y archive. Así, cualquier
+flush originado por esos recursos acaba antes de cerrar el writer. Si el
+transport falla al cerrar, el drenaje devuelve `RESET_CLOSE_FAILED` y el
+coordinador no avanza al wipe. El reset sigue deshabilitado y el wipe continúa
+fail-closed; este cambio deja preparado y probado el orden del cierre, pero no
+conecta el puente a producción.
+
+Las pruebas usan recursos simulados para fijar el orden y la propagación del
+fallo, además de las pruebas existentes del puente Linux en directorios
+temporales. `FACTORY_RESET_DISABLED` permanece intacto.
