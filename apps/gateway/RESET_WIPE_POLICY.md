@@ -149,10 +149,18 @@ coordinador queda conectado, pero el bus, el CLI y la confirmación de self-chat
 siguen rechazando la operación mientras `FACTORY_RESET_DISABLED` esté activo.
 No se habilita Brain ni se ejecuta una purga o wipe.
 
-Antes de considerar la activación faltan el reinicio verificado desde
-`restart_pending`, cerrar el caso de self-chat, completar la revisión de los
-escritores y repetir la matriz de crash/recreación con la imagen que contiene
-el helper. BUG-083 no forma parte de esta unidad.
+El reinicio verificado desde `restart_pending`, el drenaje del self-chat, la
+revisión del set de escritores y las matrices J4 de crash/recreación quedaron
+cubiertos por pruebas aisladas. El PR #42 añade la prueba entre procesos y CI
+pasó en Node 22 y 24, Brain y contratos. La revisión estática integral no
+encontró un bypass de la guarda ni recovery que cargue runtime con un journal
+incompleto. La integración dormida de BUG-085 queda cerrada.
+
+La activación es una unidad separada. Antes de considerarla hay que verificar
+el valor efectivo de `BRAIN_RESET_STATE_ENABLED` cargado desde `brain/.env` y
+revisar la configuración real del despliegue. Las pruebas no ejecutan Brain ni
+el wipe real. Mantener `FACTORY_RESET_DISABLED` activo hasta completar esa
+unidad. BUG-083 no forma parte de esta unidad.
 
 ## Recibo durable de Brain
 

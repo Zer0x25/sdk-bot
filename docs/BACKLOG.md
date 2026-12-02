@@ -341,7 +341,7 @@ alcance.
   las órdenes incluyen `--no-ask-password`. Las pruebas usan fixtures de
   cgroups, locks y llamadas simuladas, sin reiniciar servicios del host.
 
-- **BUG-085 — abierto, reset de fábrica seguro:** el journal persistente,
+- **BUG-085 — cerrado como integración dormida:** el journal persistente,
   recovery fail-closed, recibo durable de Brain y drenaje de escritores y
   procesos ya están integrados. La solicitud firmada y confirmada `/reset`
   queda fuera de la espera de drenaje sobre sí misma, mientras las operaciones
@@ -376,6 +376,9 @@ alcance.
   el reset. La prueba aislada proceso-a-proceso cubre el dispatch, la salida del
   proceso anterior y la finalización del journal por el bootstrap de reemplazo.
   El PR #42 se integró como `5c216c9`; CI de Gateway, Brain y contratos pasó, y
-  la revisión independiente del dispatch quedó aprobada. BUG-085 sigue abierto
-  hasta la revisión integral previa a cualquier activación. Mantener el reset
-  deshabilitado. Evidencia en `SESSION-STATE.md`.
+  la revisión estática integral no encontró bypass ni recovery que vuelva al
+  runtime normal con journal incompleto. Mantener el reset deshabilitado. La
+  activación queda fuera de BUG-085: antes habrá que comprobar el valor efectivo
+  de `BRAIN_RESET_STATE_ENABLED` cargado desde `brain/.env` y revisar el entorno
+  de despliegue en una unidad separada. No se ejecutó una purga real. Evidencia
+  en `SESSION-STATE.md`.

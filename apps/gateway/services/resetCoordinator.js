@@ -67,7 +67,7 @@ function createResetCoordinator({ lifecycle, journal, purge, closeResources, wip
                 lifecycle.fail(); return { ok: false, code: 'RESET_PARTIAL', purged, report };
             }
             journal.mark(resetId, 'restart_pending', { report });
-            // Keep journal until a separately verified restart/recovery flow exists.
+            // Keep the journal for the replacement bootstrap to validate and finalize.
             return { ok: true, code: 'RESET_RESTART_PENDING', purged, memory, report };
         } catch {
             lifecycle.fail();

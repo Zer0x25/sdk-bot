@@ -2149,14 +2149,15 @@ Validación en temporales y Docker local, sin servicios productivos:
 - Matriz del volumen separado de logs con mounts desechables: 7/7 pruebas.
 - `docker compose config --quiet` con una clave sintética: pasa.
 
-BUG-085 permanece abierto. La auditoría del set actual de writers no halló otro
-writer fuera de las barreras registradas. El dispatch de reinicio ya está
-conectado después de un `RESET_RESTART_PENDING` completo: el bus HTTP espera el
-evento `finish` (y cubre la desconexión prematura), y el dispatcher impide
+BUG-085 se cierra como integración dormida. La auditoría del set de escritores
+no halló escritores fuera de las barreras registradas. El dispatch de reinicio
+ya está conectado después de un `RESET_RESTART_PENDING` completo: el bus HTTP
+espera el evento `finish` (y cubre la desconexión prematura), y el dispatcher impide
 duplicados y resultados parciales. En self-chat, el acuse se envía antes de
 iniciar el coordinador y la confirmación sale del conjunto de handlers activos.
 El lifecycle excluye del drenaje solo al handler que devuelve la confirmación;
-mensajes concurrentes que no la consumen siguen dentro del drenaje. Si la confirmación llega
+mensajes concurrentes que no la consumen siguen dentro del drenaje. Si la
+confirmación llega
 desde un pump durable, se termina su ACK antes de iniciar el coordinator para
 que el cierre del pump no espere su propia llamada; si el ACK no se confirma,
 el reset se cancela y el coordinator no se ejecuta. El acuse saliente de
@@ -2166,8 +2167,10 @@ La prueba de subprocesos ahora recorre el `RESET_RESTART_PENDING`, la salida del
 proceso anterior, el arranque de reemplazo y la finalización del journal durable
 en un mismo escenario aislado. El PR #42 quedó fusionado en `main` como
 `5c216c9`; CI de Gateway (Node 22 y 24), Brain y contratos pasó, y la revisión
-independiente del dispatcher fue aprobada. BUG-085 sigue abierto hasta una
-revisión integral antes de cualquier activación.
+estática integral no encontró bypass ni ruta de recovery que admita runtime con
+journal incompleto. La activación sigue fuera de este cierre: verificar el
+valor efectivo de `BRAIN_RESET_STATE_ENABLED` desde `brain/.env` y el despliegue
+real en una unidad separada.
 `FACTORY_RESET_DISABLED` sigue en `true`; no se ejecutó Brain, wipe ni servicio
 productivo.
 
