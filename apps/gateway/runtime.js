@@ -11,6 +11,7 @@ const chatStore = require('./store/chatStore');
 const messageSyncQueue = require('./services/messageSyncQueue');
 const { isWiping, setResetCoordinator } = require('./services/factoryReset');
 const { createResetCoordinator } = require('./services/resetCoordinator');
+const { closeGatewayResetResources } = require('./services/gatewayResetCloser');
 const { createResetLifecycle } = require('./services/resetLifecycle');
 const { failClosedResetWipe } = require('./services/resetWipe');
 const { cat, safeErrorLabel } = require('./services/logger');
@@ -301,14 +302,13 @@ function start(journal) {
         journal,
         // The deployed Brain has no validated reset receipt endpoint.
         purge: () => { throw new Error('RESET_BRAIN_UNAVAILABLE'); },
-        closeResources: async () => {
-            for (const adapter of adapters.values()) await adapter.disconnect();
-            await legacyDispatchPump?.close();
-            await telegramAdminInboxPump?.close();
-            await archiveRetention.close();
-            await attachmentStore.close();
-            await conversationArchive.close();
-        },
+        closeResources: () => closeGatewayResetResources({
+            adapters: adapters.values(),
+            pumps: [legacyDispatchPump, telegramAdminInboxPump],
+            retention: archiveRetention,
+            attachments: attachmentStore,
+            archive: conversationArchive,
+        }),
         // Preflight defaults to unavailable until drain, inventory and wipe
         // are ready. The wipe itself also fails closed.
         wipe: failClosedResetWipe

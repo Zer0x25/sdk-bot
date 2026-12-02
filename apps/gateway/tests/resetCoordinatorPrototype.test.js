@@ -8,6 +8,7 @@ const { createArchive } = require('../services/conversations');
 const { createResetLifecycle } = require('../services/resetLifecycle');
 const { createResetJournal } = require('../services/resetJournal');
 const { createResetCoordinator } = require('../services/resetCoordinator');
+const { closeGatewayResetResources } = require('../services/gatewayResetCloser');
 const { requestBrainReset } = require('../services/brainResetClient');
 
 function fixture(t) {
@@ -68,6 +69,40 @@ test('real temporary SQLite archive and authenticated Brain fixture: partial wip
         assert.equal(createResetJournal(dir).needsRecovery(), true);
         assert.equal(createResetLifecycle({ recovery: true }).phase, 'recovery');
     } finally { await archive.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+test('rejected adapter and retention closes still close the SQLite archive and preserve recovery', async t => {
+    const dir = fixture(t), lifecycle = createResetLifecycle(), journal = createResetJournal(dir);
+    const archive = createArchive({ path: path.join(dir, 'conversations.db') });
+    t.after(() => archive.close());
+    await archive.ready;
+    const events = [];
+    const coordinator = createResetCoordinator({
+        lifecycle, journal, preflight: async () => true,
+        purge: async resetId => memoryReceipt(resetId),
+        closeResources: () => closeGatewayResetResources({
+            adapters: [
+                { async disconnect() { events.push('whatsapp'); throw Error('adapter fixture'); } },
+                { async disconnect() { events.push('telegram'); } },
+            ],
+            pumps: [
+                undefined,
+                { async close() { events.push('pump'); } },
+            ],
+            retention: { close() { events.push('retention'); throw Error('retention fixture'); } },
+            attachments: { async close() { events.push('attachments'); } },
+            archive: { async close() { await archive.close(); events.push('archive'); } },
+        }),
+        wipe: async () => { events.push('wipe'); },
+    });
+
+    assert.deepEqual(await coordinator.run('close1'), {
+        ok: false, code: 'RESET_POST_PURGE_FAILED', purged: true,
+    });
+    assert.deepEqual(events, ['whatsapp', 'telegram', 'pump', 'retention', 'attachments', 'archive']);
+    assert.equal(lifecycle.phase, 'terminal');
+    assert.equal(journal.read().phase, 'closing');
+    assert.equal(journal.needsRecovery(), true);
 });
 
 test('unconfirmed Brain response reports uncertainty and never wipes', async t => {
