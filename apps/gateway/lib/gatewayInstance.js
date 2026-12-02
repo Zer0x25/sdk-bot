@@ -5,6 +5,8 @@ const { spawnSync } = require('node:child_process');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { inspectProcess } = require('../services/resetProcessGuard');
 
+const instances = new WeakMap();
+
 function failure(code, cause) {
     return Object.assign(new Error(code, { cause }), { code });
 }
@@ -112,10 +114,25 @@ async function acquireGatewayInstance(filename, { allowRestart, createParent, en
             } catch { /* leave the file if the owner cannot be verified */ }
             try { fs.closeSync(fd); } catch { /* the kernel closes descriptors on exit */ }
         });
+        const instance = Object.freeze({});
+        instances.set(instance, { filename, fd, guard, stat });
+        return instance;
     } catch (error) {
         fs.closeSync(fd);
         throw error;
     }
 }
 
-module.exports = { acquireGatewayInstance };
+function requireGatewayInstanceGuard(instance, filename) {
+    const held = instances.get(instance);
+    if (!held || held.filename !== filename) throw failure('GATEWAY_LOCK_INVALID');
+    const owner = readOwner(filename);
+    const guard = fs.lstatSync(`${filename}.guard`);
+    if (owner?.pid !== process.pid || owner.stat.nlink !== 1 || !sameFile(owner.stat, held.stat)
+        || guard.nlink !== 1 || !sameFile(guard, held.guard) || !sameFile(fs.fstatSync(held.fd), held.guard)) {
+        throw failure('GATEWAY_LOCK_INVALID');
+    }
+    return held.fd;
+}
+
+module.exports = { acquireGatewayInstance, requireGatewayInstanceGuard };
