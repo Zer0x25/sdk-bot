@@ -1877,5 +1877,19 @@ transacción, checkpoint ocupado y una respuesta perdida después del commit.
 Usan almacenamiento temporal y respuestas de IA simuladas.
 
 El endpoint Brain exige clave y activación explícita, ausente en Compose.
-El Gateway todavía no invoca esta ruta de Brain. Continúan pendientes la
-integración bajo el journal, el inventario y la primitiva de borrado segura.
+El Gateway todavía no invoca esta ruta de Brain. Sigue pendiente su
+integración bajo el journal.
+
+## Inventario y primitiva de borrado Linux
+
+El inventario usa la configuración efectiva del Gateway y reconoce el volumen
+de estado y el montaje independiente de logs. La primitiva Linux utiliza una
+cuarentena privada para verificar la identidad antes de retirar un archivo o
+árbol. Las pruebas temporales cubren sustituciones justo antes del traslado,
+cambios de descendientes, conservación ante un nombre de origen ocupado,
+borrado parcial, fallo de sincronización y SIGKILL. Una prueba adicional
+rechazó un montaje bind en el mismo dispositivo y preservó su canario.
+
+El helper queda disponible para pruebas aisladas. Siguen pendientes la
+integración con inventario, guardas y journal en producción, la conexión a
+Brain y el reinicio verificable. El reset permanece deshabilitado.
