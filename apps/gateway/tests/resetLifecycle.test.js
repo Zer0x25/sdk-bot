@@ -19,6 +19,28 @@ test('quiesce blocks admission, closes timers and streams, waits for admitted wo
     assert.equal(lifecycle.phase, 'quiescent');
 });
 
+test('only the handler that confirms reset is excluded from quiesce', async () => {
+    const lifecycle = createResetLifecycle();
+    let releaseInitiator, releaseOrdinary, markResetInitiator;
+    const initiator = lifecycle.trackOperation((_signal, mark) => {
+        markResetInitiator = mark;
+        return new Promise(resolve => { releaseInitiator = resolve; });
+    });
+    const ordinary = lifecycle.trackOperation(() => new Promise(resolve => { releaseOrdinary = resolve; }));
+    await new Promise(resolve => setImmediate(resolve));
+
+    markResetInitiator();
+    const draining = lifecycle.quiesce(1000);
+    releaseOrdinary();
+    await ordinary;
+    assert.deepEqual(await draining, { ok: true });
+    assert.equal(lifecycle.phase, 'quiescent');
+
+    // The actual reset coordinator completes the initiator after quiescence.
+    releaseInitiator();
+    await initiator;
+});
+
 test('undrained work is terminal and does not reopen admission', async () => {
     const lifecycle = createResetLifecycle();
     let release;

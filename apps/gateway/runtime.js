@@ -10,6 +10,7 @@ const { startStatusServer, channels } = require('./services/statusServer');
 const chatStore = require('./store/chatStore');
 const messageSyncQueue = require('./services/messageSyncQueue');
 const { isWiping, setResetCoordinator } = require('./services/factoryReset');
+const { completeCleanReset, releaseCleanResetConfirmation } = require('./services/resetCleanFlow');
 const { requestBrainReset } = require('./services/brainResetClient');
 const { createResetCoordinator } = require('./services/resetCoordinator');
 const { closeGatewayResetResources } = require('./services/gatewayResetCloser');
@@ -75,10 +76,21 @@ let attachmentStore;
 async function startGateway(lifecycle) {
     function runChannelWork(channel, work) {
         if (lifecycle.phase !== 'ready') return;
-        const operation = work().catch(error => {
-            logError.error(`Evento de ${channel} no procesado (${safeErrorLabel(error)}).`);
-        });
-        void lifecycle.trackOperation(() => operation);
+        void lifecycle.trackOperation((_signal, markResetInitiator) =>
+            Promise.resolve().then(() => work(markResetInitiator)).catch(error => {
+                logError.error(`Evento de ${channel} no procesado (${safeErrorLabel(error)}).`);
+            }));
+    }
+
+    async function onResetAckUncertain(result) {
+        releaseCleanResetConfirmation();
+        try {
+            await result.adapter.sendMessage(result.remoteJid, {
+                text: 'No se confirmó de forma durable el mensaje de confirmación; no se ejecutó el reset. Envía `/reset-clean` y confirma de nuevo.'
+            });
+        } catch (error) {
+            logError.error(`No se pudo informar el ACK incierto del reset (${safeErrorLabel(error)}).`);
+        }
     }
 
     conversationArchive = require('./services/conversations').createArchive();
@@ -161,7 +173,7 @@ async function startGateway(lifecycle) {
     whatsapp.on('message', stdMsg => {
         if (lifecycle.phase !== 'ready') return;
         if (stdMsg.archiveMessageId) { void legacyDispatchPump.trigger(); return; }
-        runChannelWork('WhatsApp', () => handleIncomingMessage(stdMsg));
+        runChannelWork('WhatsApp', markResetInitiator => handleIncomingMessage(stdMsg, { onResetInitiator: markResetInitiator }));
     });
 
     whatsapp.on('capture_status', status => { channels.whatsapp.capture = status; });
@@ -201,13 +213,25 @@ async function startGateway(lifecycle) {
 
     legacyDispatchPump = require('./services/conversations/legacyDispatch').createLegacyDispatchPump({
         archive: conversationArchive,
-        dispatch: (message, acknowledge) => handleIncomingMessage(message, { onDurableComplete: acknowledge }),
+        onResetConfirmed: result => completeCleanReset(result.adapter, result.remoteJid),
+        onResetAckUncertain,
+        dispatch: async (message, acknowledge) => {
+            const result = await handleIncomingMessage(message, {
+                onDurableComplete: acknowledge,
+                deferResetCoordinator: true
+            });
+            return result;
+        },
         isReady: channel => channels[channel]?.connection === 'open',
         onError: (error) => logError.error(`Replay durable falló (${safeErrorLabel(error)}); queda pendiente.`)
     });
     telegramAdminInboxPump = require('./services/conversations/telegramAdminInbox').createTelegramAdminInboxPump({
         archive: conversationArchive,
-        dispatch: message => handleIncomingMessage(message),
+        onResetConfirmed: result => completeCleanReset(result.adapter, result.remoteJid),
+        onResetAckUncertain,
+        dispatch: async message => {
+            return handleIncomingMessage(message, { deferResetCoordinator: true });
+        },
         isReady: channel => channels[channel]?.connection === 'open',
         onError: error => logError.error(`Comando Telegram quedó con resultado incierto (${safeErrorLabel(error)}); no se repetirá automáticamente.`),
         onUncertain: count => logError.error(`Telegram conserva ${count} comando(s) administrativo(s) con resultado incierto; revisar antes de repetirlos.`)
@@ -225,7 +249,7 @@ async function startGateway(lifecycle) {
         // ÚNICO dueño de getUpdates. Los mensajes de clientes usan el replay
         // durable; el texto administrativo se procesa desde su inbox SQLite.
         if (stdMsg.archiveMessageId) { void legacyDispatchPump.trigger(); return; }
-        runChannelWork('Telegram', () => handleIncomingMessage(stdMsg));
+        runChannelWork('Telegram', markResetInitiator => handleIncomingMessage(stdMsg, { onResetInitiator: markResetInitiator }));
     });
     telegram.on('admin_inbox_pending', () => {
         if (lifecycle.phase === 'ready') void telegramAdminInboxPump.trigger();

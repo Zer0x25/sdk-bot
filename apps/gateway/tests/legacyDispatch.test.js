@@ -74,6 +74,60 @@ test('BUG-045: archive commit survives crash before pipeline wake and replays on
     await replay.close();
 });
 
+test('reset confirmation ACKs its durable dispatch and exits the pump before coordinator starts', { timeout: 3000 }, async t => {
+    const f = await fixture(t);
+    const archive = await f.open();
+    const account = await archive.registerAccount({ channel: 'telegram', providerKey: 'telegram_bot:42' });
+    await archive.captureTelegramBatch({ accountId: account.id, updates: [
+        { updateId: '701', message: telegramInput(account.id, {
+            content: { type: 'text', text: 'BORRAR-TODO' }, legacyDispatch: envelope('BORRAR-TODO')
+        }) }
+    ] });
+    const order = [];
+    let pump;
+    pump = createLegacyDispatchPump({
+        archive,
+        isReady: () => true,
+        dispatch: async () => ({ resetCleanConfirmation: true }),
+        onResetConfirmed: async () => {
+            order.push('coordinator');
+            await pump.close();
+            assert.equal((await archive.pendingLegacyDispatches()).length, 0);
+            return { success: true };
+        }
+    });
+
+    await pump.trigger();
+    assert.deepEqual(order, ['coordinator']);
+    assert.equal((await archive.pendingLegacyDispatches()).length, 0);
+});
+
+test('uncertain durable dispatch ACK blocks the reset callback', async () => {
+    let resetCalls = 0;
+    let uncertainCalls = 0;
+    const entry = { messageId: 'fixture-message', attempts: 0, message: {
+        channel: 'whatsapp', remoteId: 'whatsapp:admin@s.whatsapp.net', rawId: 'admin@s.whatsapp.net',
+        text: 'BORRAR-TODO', metadata: {}
+    } };
+    const archive = {
+        pendingLegacyDispatches: async () => [entry],
+        markLegacyDispatched: async () => ({ status: 'uncertain' }),
+        retryLegacyDispatch: async () => {}
+    };
+    const pump = createLegacyDispatchPump({
+        archive,
+        isReady: () => true,
+        dispatch: async () => ({ resetCleanConfirmation: true }),
+        onResetConfirmed: async () => { resetCalls++; },
+        onResetAckUncertain: async () => { uncertainCalls++; }
+    });
+
+    await pump.trigger();
+    await pump.close();
+    assert.equal(resetCalls, 0);
+    assert.equal(uncertainCalls, 1);
+});
+
 test('v2 migration adds the outbox but leaves unreceipted historic rows untouched', async t => {
     const f = await fixture(t);
     let archive = await f.open();

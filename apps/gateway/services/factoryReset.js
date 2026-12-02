@@ -40,11 +40,17 @@ function setResetCoordinator(coordinator) { resetCoordinator = coordinator; }
 async function requestCoordinatedFactoryReset() {
     if (FACTORY_RESET_DISABLED) return { success: false, code: 'RESET_FACTORY_DISABLED', message: FACTORY_RESET_DISABLED_MESSAGE };
     if (!resetCoordinator) return { success: false, code: 'RESET_WIPE_UNAVAILABLE', message: 'El reset seguro todavía no está disponible.' };
+    // From this point onward even shutdown handlers must not flush cached state
+    // back over files that the coordinator may already have wiped.
+    setWiping(true);
     const result = await resetCoordinator.run(randomUUID());
+    // A rejected preflight did not start quiescence or touch state, so the
+    // runtime can continue normally. Other outcomes stay fail-closed.
+    if (!result.ok && result.code === 'RESET_WIPE_UNAVAILABLE') setWiping(false);
     return {
         success: result.ok,
         code: result.code,
-        message: result.ok ? 'Borrado completado. Reinicio pendiente.' : 'El reset de fábrica no se completó.'
+        message: result.ok ? 'Reset limpio completado. Se solicitará el reinicio del Gateway.' : 'El reset de fábrica no se completó.'
     };
 }
 
