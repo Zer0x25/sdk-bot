@@ -1850,3 +1850,18 @@ operación con `5b5bed4`. La imagen pasó J4 sobre volúmenes desechables. La
 instancia conservó `sdk-bot-production-state`, devolvió HTTP 200 en `/ready`
 y sirvió la sesión del Panel. El dominio público devolvía 530 y WhatsApp
 reconectaba desde antes del rebuild. J5 quedó para revisión en una rama local.
+
+## Cierre de recursos tras la purga
+
+El coordinador pasa a intentar todos los cierres, en orden de dependencias,
+cuando un recurso rechaza el suyo. Una prueba con dos fallos inducidos y un
+archivo SQLite temporal comprobó que el worker cerró, el lifecycle quedó
+terminal y el journal conservó la fase `closing`. Ante un cierre que no
+responde sigue aplicando el plazo global del coordinador.
+
+Se descarta portar el wipe con `rmSync`, la purga sin recibo de época, el
+coordinador paralelo y los cambios del Panel y del CLI que quitaban el
+bloqueo de fábrica. El inventario derivado de la configuración efectiva, el
+recibo de Brain, el drenaje de admisión y el reinicio verificable requieren
+sus propias pruebas. El reset permanece deshabilitado y BUG-083 sigue
+pendiente.
