@@ -334,3 +334,21 @@ alcance.
   con fixtures de otro arranque, mismo arranque, PID distinto y puerto ocupado;
   además, reinicio de brain y respuestas HTTP locales. Pendiente: comprobar
   Termux:Boot tras reiniciar Android y observar estabilidad bajo batería.
+
+- **BUG-083 — corregido:** el gateway podía intentar reinicios interactivos de
+  systemd cuando heredaba variables que no demostraban ser dueño de una unit.
+  `systemdScope.js` detecta el ámbito y la propiedad de la unit antes de delegar;
+  las órdenes incluyen `--no-ask-password`. Las pruebas usan fixtures de
+  cgroups, locks y llamadas simuladas, sin reiniciar servicios del host.
+
+- **BUG-085 — abierto, reset de fábrica seguro:** el journal persistente,
+  recovery fail-closed, recibo durable de Brain y drenaje de escritores y
+  procesos ya están integrados. La solicitud firmada y confirmada `/reset`
+  queda fuera de la espera de drenaje sobre sí misma, mientras las operaciones
+  anteriores todavía bloquean y las solicitudes nuevas reciben 503. Siguen
+  pendientes la auditoría de escritores restantes, la conexión del wipe Linux
+  al coordinador y la verificación del reinicio desde `restart_pending`.
+  Mantener `FACTORY_RESET_DISABLED` hasta que pase la matriz de crashes y
+  reinicios con estado temporal y revisión final. Evidencia reciente en
+  `SESSION-STATE.md`; la aceptación por criterio queda en el PR que cierre cada
+  unidad.

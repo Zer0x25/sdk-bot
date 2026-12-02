@@ -24,7 +24,7 @@ function deferred() {
     return { ready, release };
 }
 
-async function setup(t, { archive, signed = true, processEffectDeps } = {}) {
+async function setup(t, { archive, signed = true, processEffectDeps, requestFactoryReset } = {}) {
     const temp = withTempDbPaths();
     t.after(() => temp.restore());
     const oldSecret = process.env.SDK_PANEL_GATEWAY_SECRET;
@@ -40,7 +40,7 @@ async function setup(t, { archive, signed = true, processEffectDeps } = {}) {
     });
     const bus = require('../services/internalBus');
     const lifecycle = createResetLifecycle();
-    const server = bus.startInternalBus({ port: 0, lifecycle, archive, processEffectDeps });
+    const server = bus.startInternalBus({ port: 0, lifecycle, archive, processEffectDeps, requestFactoryReset });
     await once(server, 'listening');
     t.after(async () => {
         bus.resetInProgressForTests();
@@ -302,4 +302,73 @@ test('a failed Brain spawn can be retried, and an observed child exit releases t
     assert.equal(spawnBrain.mock.callCount(), 2);
     assert.equal(await exited.ready, 0);
     assert.deepEqual(await lifecycle.quiesce(), { ok: true });
+});
+
+test('a signed factory reset drains admitted work without waiting for its own HTTP operation', { timeout: 10000 }, async t => {
+    const resetBody = JSON.stringify({ confirm: true, clean: true });
+    const quiescing = deferred();
+    const finishAdmittedWork = deferred();
+    const admittedWorkStarted = deferred();
+    const purgeStarted = deferred();
+    let factoryRequests = 0;
+    let purges = 0;
+    let coordinator;
+    const { lifecycle, request } = await setup(t, {
+        requestFactoryReset: async () => {
+            factoryRequests++;
+            const result = await coordinator.run('signed-http-reset');
+            return { success: result.ok, code: result.code, message: 'fixture result', report: result.report };
+        }
+    });
+
+    lifecycle.registerQuiescer(() => quiescing.release());
+    const admittedWork = lifecycle.trackOperation(async () => {
+        admittedWorkStarted.release();
+        await finishAdmittedWork.ready;
+    });
+    await admittedWorkStarted.ready;
+
+    const journalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'reset-bus-http-journal-'));
+    t.after(() => fs.rmSync(journalDir, { recursive: true, force: true }));
+    const journal = createResetJournal(journalDir);
+    coordinator = createResetCoordinator({
+        lifecycle,
+        journal,
+        preflight: async () => true,
+        timeoutMs: 1000,
+        purge: async resetId => {
+            purges++;
+            purgeStarted.release();
+            return {
+                resetId,
+                epoch: 1,
+                cleared: { messages: 0, generations: 0 },
+                checkpoint: { busy: false },
+                providers: { policy: 'preserve', reset: false }
+            };
+        },
+        closeResources: async () => {},
+        wipe: async () => ({ errors: [], deleted: [], missing: [] })
+    });
+
+    assert.equal((await request('/reset', { method: 'POST', body: resetBody, authorize: false })).status, 401);
+    assert.equal(factoryRequests, 0, 'unauthenticated requests never enter the reset coordinator');
+    assert.equal((await request('/reset', { method: 'POST', body: JSON.stringify({ confirm: false, clean: true }) })).status, 400);
+    assert.equal(factoryRequests, 0, 'unconfirmed requests never enter the reset coordinator');
+
+    const responsePromise = request('/reset', { method: 'POST', body: resetBody });
+    await quiescing.ready;
+    assert.equal(lifecycle.phase, 'quiescing');
+    assert.equal(purges, 0, 'the existing operation still holds the drain');
+    assert.equal((await request('/status')).status, 503, 'new work is rejected during the drain');
+
+    finishAdmittedWork.release();
+    await admittedWork;
+    await purgeStarted.ready;
+    const response = await responsePromise;
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).code, 'RESET_RESTART_PENDING');
+    assert.equal(factoryRequests, 1);
+    assert.equal(purges, 1);
+    assert.equal(journal.read().phase, 'restart_pending');
 });

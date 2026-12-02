@@ -1836,7 +1836,7 @@ La ruta autenticada de fábrica y el self-chat comparten la entrada que
 rechaza con `RESET_FACTORY_DISABLED` antes de invocarlo. El CLI rechaza antes
 de inspeccionar o detener procesos. Las rutas de fábrica ya no tienen un
 borrado o relanzamiento directo. El preflight y la primitiva de borrado
-siguen fallando de forma cerrada. BUG-083 sigue pendiente.
+siguen fallando de forma cerrada. BUG-085 sigue pendiente.
 
 En pruebas aisladas, un POST firmado al Gateway real devolvió 503 tras dos
 arranques sobre el mismo almacenamiento temporal. El almacén del journal
@@ -1863,7 +1863,7 @@ Se descarta portar el wipe con `rmSync`, la purga sin recibo de época, el
 coordinador paralelo y los cambios del Panel y del CLI que quitaban el
 bloqueo de fábrica. El inventario derivado de la configuración efectiva, el
 recibo de Brain, el drenaje de admisión y el reinicio verificable requieren
-sus propias pruebas. El reset permanece deshabilitado y BUG-083 sigue
+sus propias pruebas. El reset permanece deshabilitado y BUG-085 sigue
 pendiente.
 
 ## Recibo de purga en Brain
@@ -1915,7 +1915,7 @@ en `wiping`.
 Para conectar el puente al runtime quedan pendientes la exclusión verificable
 de todos los escritores y el reinicio verificable.
 El helper se ejecuta con espera síncrona acotada. Su uso sigue limitado a
-pruebas aisladas. BUG-083 queda abierto y el reset sigue deshabilitado.
+pruebas aisladas. BUG-085 queda abierto y el reset sigue deshabilitado.
 
 
 ## Validación del recibo de Brain en Gateway
@@ -1933,7 +1933,7 @@ loopback con SQLite temporal. Verifica tanto la purga confirmada con el recibo
 guardado en el journal como el commit con un lector SQLite que impide truncar el
 WAL. En este último caso el Gateway no llama ni al cierre ni al wipe. Ambos
 casos conservan el archivo canario de proveedores. La activación de Brain sigue
-ausente de Compose, el reset sigue deshabilitado y BUG-083 continúa abierto.
+ausente de Compose, el reset sigue deshabilitado y BUG-085 continúa abierto.
 
 ## Drenaje de escritores locales del Gateway
 
@@ -1950,7 +1950,7 @@ Una prueba con archivos temporales retuvo esos cuatro trabajos durante
 que cada trabajo admitido queda reflejado en disco y que las llamadas tardías
 no recrean los archivos tras un wipe simulado. El reset sigue deshabilitado.
 Quedan pendientes las fronteras de admisión del bus y canales, la exclusión
-del resto de productores y escritores, y el reinicio verificable. BUG-083
+del resto de productores y escritores, y el reinicio verificable. BUG-085
 continúa abierto.
 
 ## Admisión y drenaje del bus interno del Gateway
@@ -1968,7 +1968,7 @@ pruebas en loopback cubren firma y permisos, rechazo de nuevas solicitudes,
 cierre de SSE y persistencia de `quiescing` sin purga si el transporte excede
 el plazo de drenaje.
 
-BUG-083 sigue abierto. Quedan pendientes los productores de WhatsApp y
+BUG-085 sigue abierto. Quedan pendientes los productores de WhatsApp y
 Telegram, los escritores restantes y los efectos desacoplados de lanzamiento
 de Brain y reinicio legacy. La futura activación del reset también debe
 coordinar su propia solicitud HTTP con la barrera de admisión. El borrado y el
@@ -1992,7 +1992,7 @@ comprueba el bloqueo de la purga y verifica que un socket antiguo no vuelve a
 escribir después del wipe simulado. También verifica el fallo de lote y la
 carrera con una inicialización de auth pendiente.
 
-BUG-083 sigue abierto. Quedan por drenar los buffers y timers del handler,
+BUG-085 sigue abierto. Quedan por drenar los buffers y timers del handler,
 cerrar los demás escritores, conectar el borrado a su preflight definitivo
 y verificar el reinicio. El reset de fábrica sigue deshabilitado.
 
@@ -2012,7 +2012,7 @@ generación y un enriquecimiento con efectos locales y comprueba que la
 purga espera a ambos. También verifica que ni el self-chat en cola, ni el
 replay cancelado, ni un buffer en espera produzcan trabajo o ACK tardíos.
 
-BUG-083 sigue abierto. Quedan los efectos legacy de lanzamiento y reinicio,
+BUG-085 sigue abierto. Quedan los efectos legacy de lanzamiento y reinicio,
 los escritores restantes y la integración del borrado y el reinicio con
 pruebas de punta a punta. El reset de fábrica sigue deshabilitado.
 
@@ -2039,6 +2039,20 @@ concurrente y los fallos de spawn. Cuando
 un efecto impide drenar, verifican que el journal queda en `quiescing` sin
 invocar la purga ni el borrado.
 
-BUG-083 sigue abierto. Quedan los escritores restantes y la conexión del
+BUG-085 sigue abierto. Quedan los escritores restantes y la conexión del
 borrado y el reinicio verificado de punta a punta. El reset de fábrica sigue
+deshabilitado.
+
+## Solicitud de reset como iniciadora del drenaje
+
+La solicitud `/reset` firmada y confirmada se registra en el lifecycle, pero
+el drenaje no espera su propia operación HTTP. Las demás solicitudes admitidas
+siguen dentro de la barrera y las nuevas reciben 503 desde que empieza
+`quiescing`. Las solicitudes sin firma válida o sin confirmación no obtienen
+la excepción. Una prueba por loopback verifica que el reset espera una operación
+anterior, alcanza `restart_pending` sin timeout y no inicia la purga antes de
+que esa operación termine.
+
+BUG-085 sigue abierto. Restan la auditoría final de escritores, conectar el wipe
+seguro y probar crashes y reinicios entre procesos. El reset continúa
 deshabilitado.
