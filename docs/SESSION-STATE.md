@@ -1952,3 +1952,24 @@ no recrean los archivos tras un wipe simulado. El reset sigue deshabilitado.
 Quedan pendientes las fronteras de admisión del bus y canales, la exclusión
 del resto de productores y escritores, y el reinicio verificable. BUG-083
 continúa abierto.
+
+## Admisión y drenaje del bus interno del Gateway
+
+El bus y la sonda de readiness consultan el mismo lifecycle que el
+coordinador. El bus conserva la verificación de firma y rechaza las nuevas
+solicitudes con HTTP 503 al salir de `ready`. La admisión empieza al completar
+la recepción y verificación del cuerpo. El drenaje espera las promesas de
+las rutas v1 y legacy admitidas, incluso si el cliente se desconecta o si
+vence el plazo HTTP del código de pairing antes de que el transporte responda.
+
+El drenaje cierra los streams de QR, logs y eventos de conversaciones. Espera
+también la lectura del archivo que un stream de conversaciones ya inició. Las
+pruebas en loopback cubren firma y permisos, rechazo de nuevas solicitudes,
+cierre de SSE y persistencia de `quiescing` sin purga si el transporte excede
+el plazo de drenaje.
+
+BUG-083 sigue abierto. Quedan pendientes los productores de WhatsApp y
+Telegram, los escritores restantes y los efectos desacoplados de lanzamiento
+de Brain y reinicio legacy. La futura activación del reset también debe
+coordinar su propia solicitud HTTP con la barrera de admisión. El borrado y el
+reset de fábrica conservan sus guardas.

@@ -215,7 +215,10 @@ function streamEvents(req, res, context, archive) {
 async function startEventStream(req, res, context, archive, resume) {
     let closed = false;
     let replaying = true;
-    let draining = false;
+    /** @type {Promise<void>|null} */
+    let liveDrain = null;
+    let resolveClosed;
+    const streamClosed = new Promise(resolve => { resolveClosed = resolve; });
     let queue = [];
     let queueBytes = 0;
     let epoch = null;
@@ -234,6 +237,7 @@ async function startEventStream(req, res, context, archive, resume) {
         unsubscribe();
         queue = [];
         queueBytes = 0;
+        resolveClosed();
     }
     function end() {
         cleanup();
@@ -284,11 +288,16 @@ async function startEventStream(req, res, context, archive, resume) {
         }
         queue.push(event);
         queueBytes += bytes;
-        if (!replaying) void drainLive();
+        if (!replaying) startLiveDrain();
+    }
+    function startLiveDrain() {
+        if (closed || liveDrain) return;
+        liveDrain = drainLive().finally(() => {
+            liveDrain = null;
+            if (queue.length) startLiveDrain();
+        });
     }
     async function drainLive() {
-        if (closed || replaying || draining) return;
-        draining = true;
         try {
             while (!closed && queue.length) {
                 const event = queue.shift();
@@ -308,9 +317,6 @@ async function startEventStream(req, res, context, archive, resume) {
             }
         } catch {
             if (!closed) abort();
-        } finally {
-            draining = false;
-            if (!closed && !replaying && queue.length) void drainLive();
         }
     }
 
@@ -356,6 +362,7 @@ async function startEventStream(req, res, context, archive, resume) {
             let expired = false;
             while (!closed && replayed < through) {
                 const page = await archive.eventsPage({ after: String(replayed), through: watermark.seq, limit: EVENT_REPLAY_PAGE_SIZE });
+                if (closed) return;
                 assertValid('EventCursor', page.snapshot);
                 if (page.snapshot.dataEpoch !== watermark.dataEpoch) {
                     await resyncAtLatest('epoch_changed');
@@ -400,7 +407,10 @@ async function startEventStream(req, res, context, archive, resume) {
         }
         if (closed) return;
         replaying = false;
-        void drainLive();
+        startLiveDrain();
+        // Closing the response stops delivery, but an archive read may still be running.
+        await streamClosed;
+        await liveDrain;
     } catch (error) {
         cleanup();
         if (res.headersSent) { if (!res.destroyed) res.destroy(); return; }
