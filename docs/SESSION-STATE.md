@@ -1934,3 +1934,21 @@ guardado en el journal como el commit con un lector SQLite que impide truncar el
 WAL. En este último caso el Gateway no llama ni al cierre ni al wipe. Ambos
 casos conservan el archivo canario de proveedores. La activación de Brain sigue
 ausente de Compose, el reset sigue deshabilitado y BUG-083 continúa abierto.
+
+## Drenaje de escritores locales del Gateway
+
+El lifecycle de fábrica cancela los lotes pendientes de agenda e historial de
+WhatsApp y los intervalos locales de replay, campañas y limpieza de la caché.
+Los guardados diferidos de contactos y settings dejan de admitir cambios,
+cancelan los timers pendientes y esperan los writes y renames en curso.
+El replay JSONL y el tick de campañas rechazan nuevas entradas y esperan que el
+trabajo admitido termine de persistir su resultado. El volcado de salida y la
+recarga de caché respetan el mismo bloqueo de escritura.
+
+Una prueba con archivos temporales retuvo esos cuatro trabajos durante
+`quiescing`. Comprobó que la purga solo empieza tras completar los guardados,
+que cada trabajo admitido queda reflejado en disco y que las llamadas tardías
+no recrean los archivos tras un wipe simulado. El reset sigue deshabilitado.
+Quedan pendientes las fronteras de admisión del bus y canales, la exclusión
+del resto de productores y escritores, y el reinicio verificable. BUG-083
+continúa abierto.

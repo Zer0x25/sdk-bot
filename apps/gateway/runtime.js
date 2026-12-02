@@ -13,6 +13,7 @@ const { isWiping, setResetCoordinator } = require('./services/factoryReset');
 const { requestBrainReset } = require('./services/brainResetClient');
 const { createResetCoordinator } = require('./services/resetCoordinator');
 const { closeGatewayResetResources } = require('./services/gatewayResetCloser');
+const { registerGatewayResetWriters } = require('./services/gatewayResetWriters');
 const { createResetLifecycle } = require('./services/resetLifecycle');
 const { failClosedResetWipe } = require('./services/resetWipe');
 const { cat, safeErrorLabel } = require('./services/logger');
@@ -27,7 +28,7 @@ chatStore.configure({
     maxPerChat: Number(process.env.GATEWAY_PRELOAD_MAX_PER_CHAT) || 200,
     chatTtlMs: Number(process.env.GATEWAY_PRELOAD_CHAT_TTL_MS) || 30 * 60 * 1000,
 });
-chatStore.startCleanup(Number(process.env.GATEWAY_PRELOAD_CLEANUP_MS) || 10 * 60 * 1000);
+const chatCleanup = chatStore.startCleanup(Number(process.env.GATEWAY_PRELOAD_CLEANUP_MS) || 10 * 60 * 1000);
 
 const log = cat('CORE');
 const logError = cat('ERROR');
@@ -298,8 +299,10 @@ async function handleExit(exitCode = 0) {
 }
 
 function start(journal) {
+    const lifecycle = createResetLifecycle();
+    registerGatewayResetWriters(lifecycle);
     setResetCoordinator(createResetCoordinator({
-        lifecycle: createResetLifecycle(),
+        lifecycle,
         journal,
         purge: resetId => requestBrainReset({ baseUrl: BRAIN_API_BASE, apiKey: BRAIN_API_KEY, resetId }),
         closeResources: () => closeGatewayResetResources({
@@ -324,9 +327,12 @@ function start(journal) {
     startStatusServer({ isReady: () => ready && !exiting });
     require('./services/brainService').startBrainHealthWatch();
     // Compatibilidad: estas colas asumen WhatsApp por ahora.
-    setInterval(() => messageQueue.scheduleFlush(), 30 * 1000).unref();
+    const replayInterval = setInterval(() => messageQueue.scheduleFlush(), 30 * 1000).unref();
     broadcastService.setIsConnected(() => channels.whatsapp.connection === 'open' || channels.telegram.connection === 'open');
-    setInterval(() => { broadcastService.tick(); }, 10 * 1000).unref();
+    const broadcastInterval = setInterval(() => { void broadcastService.tick(); }, 10 * 1000).unref();
+    for (const timer of [chatCleanup, replayInterval, broadcastInterval]) {
+        lifecycle.registerTimer(() => clearInterval(timer));
+    }
 }
 
 module.exports = { start, getAdapter };

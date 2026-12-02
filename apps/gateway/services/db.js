@@ -35,6 +35,31 @@ let cachedContactsDB = null;
 let saveContactsTimer = null;
 /** @type {NodeJS.Timeout|null} */
 let saveSettingsTimer = null;
+let writesStopped = false;
+/** @type {Set<Promise<void>>} */
+const activeSaves = new Set();
+
+function canWrite() {
+    return !writesStopped && !isWiping();
+}
+
+/** @param {() => Promise<void>} save @param {string} file */
+function trackSave(save, file) {
+    if (!canWrite()) return;
+    const active = Promise.resolve().then(save).catch(error => {
+        logError.error(`Error al guardar ${file} (${safeErrorLabel(error)}).`);
+    });
+    activeSaves.add(active);
+    void active.then(() => activeSaves.delete(active));
+}
+
+async function stopForReset() {
+    writesStopped = true;
+    if (saveContactsTimer) clearTimeout(saveContactsTimer);
+    if (saveSettingsTimer) clearTimeout(saveSettingsTimer);
+    saveContactsTimer = saveSettingsTimer = null;
+    await Promise.all(activeSaves);
+}
 
 // Debounce de guardado: se lee del snapshot vigente al programar cada guardado.
 function saveDelayMs(snap = getEffectiveSnapshot()) {
@@ -62,6 +87,7 @@ function stripBOM(str) {
 }
 
 function loadDataOnStartup() {
+    if (writesStopped) return;
     log.info("📂 Cargando bases de datos en memoria...");
     
     try {
@@ -122,16 +148,13 @@ function getContactsDB() {
 // -------------------------------------------------------------
 /** @param {SettingsDB} settings */
 function saveSettingsDB(settings) {
+    if (!canWrite()) return false;
     cachedSettingsDB = settings;
     if (saveSettingsTimer) clearTimeout(saveSettingsTimer);
-    saveSettingsTimer = setTimeout(async () => {
-        // 🧹 Reset limpio en curso: no reescribir las DBs recién borradas
-        if (isWiping()) return;
-        try {
-            await settingsRepository.save(cachedSettingsDB);
-        } catch (e) {
-            logError.error(`Error al guardar settings_db.json (${safeErrorLabel(e)}).`);
-        }
+    saveSettingsTimer = setTimeout(() => {
+        saveSettingsTimer = null;
+        const settings = cachedSettingsDB;
+        trackSave(() => settingsRepository.save(settings), 'settings_db.json');
     }, saveDelayMs());
     saveSettingsTimer.unref?.();
     return true;
@@ -139,6 +162,7 @@ function saveSettingsDB(settings) {
 
 /** @param {ContactsDB} db */
 function saveContactsDB(db) {
+    if (!canWrite()) return false;
     // Los listeners (índices RAM) solo necesitan enterarse si la caché se
     // REEMPLAZA (objeto nuevo). Las mutaciones del mismo objeto las mantiene
     // el propio contactsRepository de forma incremental; notificar en cada
@@ -148,17 +172,14 @@ function saveContactsDB(db) {
     cachedContactsDB = db;
     if (replaced) notifyContactsCache();
     if (saveContactsTimer) clearTimeout(saveContactsTimer);
-    saveContactsTimer = setTimeout(async () => {
-        // 🧹 Reset limpio en curso: no reescribir las DBs recién borradas
-        if (isWiping()) return;
-        try {
-            // Write atómico: .tmp + rename (máxima seguridad contra cortes)
+    saveContactsTimer = setTimeout(() => {
+        saveContactsTimer = null;
+        const contacts = cachedContactsDB;
+        trackSave(async () => {
             const tmpPath = `${CONTACTS_FILE_PATH}.tmp`;
-            await fsPromises.writeFile(tmpPath, JSON.stringify(cachedContactsDB, null, 2));
+            await fsPromises.writeFile(tmpPath, JSON.stringify(contacts, null, 2));
             await fsPromises.rename(tmpPath, CONTACTS_FILE_PATH);
-        } catch (e) {
-            logError.error(`Error al guardar contacts_db.json (${safeErrorLabel(e)}).`);
-        }
+        }, 'contacts_db.json');
     }, saveDelayMs());
     saveContactsTimer.unref?.();
     return true;
@@ -170,7 +191,7 @@ function saveContactsDB(db) {
 function flushToDisk() {
     // 🧹 Reset limpio en curso: la caché RAM es justamente lo que se quiere
     // perder; volcarla a disco resistiría el wipe (recrearía las DBs borradas).
-    if (isWiping()) {
+    if (!canWrite()) {
         log.info("🧹 Reset limpio en curso: se omite el volcado de DBs a disco.");
         return;
     }
@@ -198,6 +219,7 @@ module.exports = {
     getContactsDB,
     saveContactsDB,
     flushToDisk,
+    stopForReset,
     loadDataOnStartup,
     onContactsCacheUpdate
 };
