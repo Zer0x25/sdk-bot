@@ -107,22 +107,32 @@ function performFactoryReset() {
  * manual/dev solo exit(0) y el admin relanza (`npm start`). Margen de 500ms
  * para que la respuesta HTTP/WhatsApp llegue antes de morir.
  * (SDK_RESET_NO_EXIT=1: solo tests — el proceso del runner no muere)
+ *
+ * @param {{resolveAction?: typeof systemdUnitAction, exec?: typeof execFile,
+ *   exit?: (code: number) => void, lifecycle?: ReturnType<typeof import('./resetLifecycle').createResetLifecycle>,
+ *   onDispatch?: () => void}} [deps]
  */
 function restartGatewayProcess(deps = {}) {
     const resolveAction = deps.resolveAction || systemdUnitAction;
     const run = deps.exec || execFile;
     const exit = deps.exit || process.exit;
-    setTimeout(() => {
-        if (process.env.SDK_RESET_NO_EXIT === '1') return;
+    const { lifecycle, onDispatch } = deps;
+    lifecycle?.assertReady();
+    const canRestart = () => !lifecycle || lifecycle.phase === 'ready';
+    const timer = setTimeout(() => {
+        unregister?.();
+        if (!canRestart() || process.env.SDK_RESET_NO_EXIT === '1') return;
         const action = resolveAction(gatewayUnit(), { lockPath: lockFiles().gateway });
+        onDispatch?.();
         if (!action) return exit(0);
         run('systemctl', systemctlArgv(action, 'restart'), (error) => {
-            if (error) {
+            if (error && canRestart()) {
                 logError.error(`systemctl restart del gateway falló (${safeErrorLabel(error)}); saliendo.`);
                 exit(0);
             }
         });
     }, 500);
+    const unregister = lifecycle?.registerTimer(() => clearTimeout(timer));
 }
 
 // Conserva el contrato booleano del código base: true indica solicitud, no confirmación.

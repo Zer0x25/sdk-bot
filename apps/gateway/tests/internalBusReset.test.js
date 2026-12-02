@@ -2,11 +2,12 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { once } = require('node:events');
+const { spawn } = require('node:child_process');
+const { EventEmitter, once } = require('node:events');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { setImmediate: nextTurn } = require('node:timers/promises');
+const { setImmediate: nextTurn, setTimeout: delay } = require('node:timers/promises');
 const { actorId, signContext } = require('../lib/panelContext');
 const { createResetLifecycle } = require('../services/resetLifecycle');
 const { createResetCoordinator } = require('../services/resetCoordinator');
@@ -23,7 +24,7 @@ function deferred() {
     return { ready, release };
 }
 
-async function setup(t, { archive, signed = true } = {}) {
+async function setup(t, { archive, signed = true, processEffectDeps } = {}) {
     const temp = withTempDbPaths();
     t.after(() => temp.restore());
     const oldSecret = process.env.SDK_PANEL_GATEWAY_SECRET;
@@ -39,9 +40,10 @@ async function setup(t, { archive, signed = true } = {}) {
     });
     const bus = require('../services/internalBus');
     const lifecycle = createResetLifecycle();
-    const server = bus.startInternalBus({ port: 0, lifecycle, archive });
+    const server = bus.startInternalBus({ port: 0, lifecycle, archive, processEffectDeps });
     await once(server, 'listening');
     t.after(async () => {
+        bus.resetInProgressForTests();
         bus.clearSock();
         bus.resetQrForTests();
         bus.setPairingCodeRequester(null);
@@ -55,7 +57,7 @@ async function setup(t, { archive, signed = true } = {}) {
             : {};
         return fetch('http://127.0.0.1:' + server.address().port + target, { method, headers, body, signal });
     }
-    return { bus, lifecycle, request };
+    return { bus, lifecycle, request, tmpDir: temp.tmpDir };
 }
 
 test('quiescence closes all three SSE routes and waits for admitted legacy and v1 work', { timeout: 10000 }, async t => {
@@ -172,4 +174,132 @@ test('a timed-out local legacy pairing call blocks purge until the quiescence de
     assert.equal(purges, 0);
     assert.equal((await request('/pairing', pairing)).status, 503);
     transport.release();
+});
+
+const postAction = { method: 'POST', body: JSON.stringify({ confirm: true }) };
+
+function verifyPurgeBlocked(lifecycle, dir, resetId) {
+    const journal = createResetJournal(dir);
+    const coordinator = createResetCoordinator({
+        lifecycle, journal, preflight: async () => true,
+        purge: async () => assert.fail('purged during a legacy process effect'),
+        closeResources: async () => assert.fail('closed resources during a legacy process effect'),
+        wipe: async () => assert.fail('wiped during a legacy process effect')
+    });
+    return coordinator.run(resetId).then(result => {
+        assert.equal(result.code, 'RESET_CLOSE_FAILED');
+        assert.equal(result.purged, false);
+        assert.equal(journal.read().phase, 'quiescing');
+        return result.causes.map(cause => cause.code);
+    });
+}
+
+test('quiescence cancels the pending restart acknowledged by the signed bus', { timeout: 10000 }, async t => {
+    delete process.env.SDK_RESET_NO_EXIT;
+    const resolveAction = t.mock.fn(() => null);
+    const exec = t.mock.fn();
+    const exit = t.mock.fn();
+    const { lifecycle, request } = await setup(t, { processEffectDeps: { restartDeps: { resolveAction, exec, exit } } });
+    const response = await request('/restart', postAction);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).success, true);
+    assert.deepEqual(await lifecycle.quiesce(), { ok: true });
+    assert.equal((await request('/restart', postAction)).status, 503);
+    await delay(550);
+    for (const effect of [resolveAction, exec, exit]) assert.equal(effect.mock.callCount(), 0);
+});
+
+test('a dispatched systemctl request blocks purge and cannot fall back to exit during quiescence', { timeout: 10000 }, async t => {
+    delete process.env.SDK_RESET_NO_EXIT;
+    const dispatched = deferred();
+    const exit = t.mock.fn();
+    const { lifecycle, request, tmpDir } = await setup(t, { processEffectDeps: { restartDeps: {
+        resolveAction: () => ({ scope: 'user', args: ['--user'], unit: 'gateway-fixture' }),
+        exec: (command, args, done) => dispatched.release({ command, args, done }),
+        exit
+    } } });
+    assert.equal((await (await request('/restart', postAction)).json()).success, true);
+    const { command, args, done } = await dispatched.ready;
+    assert.deepEqual([command, ...args], ['systemctl', '--user', 'restart', 'gateway-fixture']);
+    assert.deepEqual(await verifyPurgeBlocked(lifecycle, tmpDir, 'legacy-restart'), ['RESET_LEGACY_RESTART_DISPATCHED']);
+    done(new Error('fixture systemctl failure after submission'));
+    assert.equal(exit.mock.callCount(), 0);
+});
+
+test('a reconnect failure after quiescence begins cannot schedule a legacy restart', { timeout: 10000 }, async t => {
+    delete process.env.SDK_RESET_NO_EXIT;
+    const exit = t.mock.fn();
+    const resolveAction = t.mock.fn(() => null);
+    const { bus, lifecycle, request, tmpDir } = await setup(t, { processEffectDeps: { restartDeps: { resolveAction, exit } } });
+    const authPath = path.join(tmpDir, 'pairing-auth');
+    fs.mkdirSync(authPath);
+    const previousAuth = process.env.SDK_AUTH_DIR;
+    process.env.SDK_AUTH_DIR = authPath;
+    t.after(() => {
+        if (previousAuth === undefined) delete process.env.SDK_AUTH_DIR;
+        else process.env.SDK_AUTH_DIR = previousAuth;
+    });
+    const entered = deferred();
+    const reconnect = deferred();
+    bus.setResetReconnect(async () => {
+        entered.release();
+        await reconnect.ready;
+        throw new Error('fixture reconnect failure');
+    });
+    const response = request('/reset', postAction);
+    await entered.ready;
+    const draining = lifecycle.quiesce();
+    reconnect.release();
+    assert.equal((await response).status, 503);
+    assert.deepEqual(await draining, { ok: true });
+    await delay(550);
+    assert.equal(resolveAction.mock.callCount(), 0);
+    assert.equal(exit.mock.callCount(), 0);
+});
+
+test('Brain spawn is single-flight and its lifetime blocks purging', { timeout: 10000 }, async t => {
+    const child = new EventEmitter();
+    child.unref = t.mock.fn();
+    const launch = deferred();
+    const spawnBrain = t.mock.fn((command, args, opts) => {
+        launch.release({ command, args, opts });
+        return child;
+    });
+    const { lifecycle, request, tmpDir } = await setup(t, { processEffectDeps: { spawnBrain } });
+    const first = request('/brain/start', postAction);
+    const { command, args, opts } = await launch.ready;
+    assert.equal(command.endsWith(path.join('brain', 'venv', 'bin', 'python')), true);
+    assert.deepEqual(args, ['main.py']);
+    assert.equal(opts.cwd.endsWith(path.join('apps', 'brain')), true);
+    assert.equal(opts.detached, true);
+    assert.equal((await (await request('/brain/start', postAction)).json()).success, false);
+    assert.equal(spawnBrain.mock.callCount(), 1);
+    const result = verifyPurgeBlocked(lifecycle, tmpDir, 'legacy-brain');
+    await nextTurn();
+    assert.equal(lifecycle.phase, 'quiescing');
+    child.pid = 12345;
+    child.emit('spawn');
+    child.emit('error', Error('fixture error after spawn'));
+    assert.equal((await (await first).json()).success, true);
+    assert.equal(child.unref.mock.callCount(), 1);
+    assert.deepEqual(await result, ['RESET_LEGACY_BRAIN_ACTIVE']);
+    assert.equal((await request('/brain/start', postAction)).status, 503);
+    child.emit('exit', 0);
+});
+
+test('a failed Brain spawn can be retried, and an observed child exit releases the guard', { timeout: 10000 }, async t => {
+    let attempts = 0;
+    const exited = deferred();
+    const spawnBrain = t.mock.fn((_command, _args, opts) => {
+        if (++attempts === 1) return spawn(path.join(tmpDir, 'missing-python'), [], opts);
+        const child = spawn(process.execPath, ['-e', 'process.exit(0)'], opts);
+        child.once('exit', exited.release);
+        return child;
+    });
+    const { lifecycle, request, tmpDir } = await setup(t, { processEffectDeps: { spawnBrain } });
+    assert.equal((await (await request('/brain/start', postAction)).json()).success, false);
+    assert.equal((await (await request('/brain/start', postAction)).json()).success, true);
+    assert.equal(spawnBrain.mock.callCount(), 2);
+    assert.equal(await exited.ready, 0);
+    assert.deepEqual(await lifecycle.quiesce(), { ok: true });
 });

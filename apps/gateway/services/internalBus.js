@@ -36,9 +36,9 @@ const { createVerifier } = require('../lib/panelContext');
 const { readBytes, sendError, BoundaryError } = require('../lib/httpBoundary');
 const { createSessionApi } = require('./sessionApi');
 const { createResetLifecycle } = require('./resetLifecycle');
+const { createLegacyProcessEffects } = require('./legacyProcessEffects');
 const { requestConversationAssistance } = require('./brainService');
 const { getGlobalPolicy } = require('../config');
-const { spawn } = require('child_process');
 const { randomUUID } = require('node:crypto');
 const QRCode = require('qrcode');
 const { buildStatus } = require('./statusServer');
@@ -443,10 +443,6 @@ function isGatewayServiceActive(deps = {}) {
     } catch { return true; }
 }
 
-function scheduleRestart() {
-    restartGatewayProcess();
-}
-
 /** El gateway inyecta un callback para forzar re-emisión de QR fresco. */
 function setQrRefresh(cb) {
     if (typeof cb === 'function') qrRefreshCb = cb;
@@ -495,30 +491,6 @@ async function reloadTelegramAdapter() {
     }
 }
 
-/**
- * Enciende el brain (proceso Python) si está caído. No bloquea: el spawn
- * corre desacoplado y el healthcheck del gateway lo detectará en ~10s.
- * Usa las mismas env que el desarrollo manual y el despliegue legacy
- * (BRAIN_PORT=5100, bind 0.0.0.0).
- * @returns {{success: boolean, message: string}}
- */
-function startBrainProcess() {
-    const brainDir = BRAIN_STATE_DIR;
-    const env = Object.assign({}, process.env, {
-        BRAIN_PORT: process.env.BRAIN_PORT || 5100,
-        BRAIN_HOST: process.env.BRAIN_HOST || '0.0.0.0',
-        LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8', TZ: 'America/Santiago'
-    });
-    try {
-        const child = spawn(path.join(brainDir, 'venv', 'bin', 'python'), ['main.py'], { cwd: brainDir, env, detached: true, stdio: 'ignore' });
-        child.unref();
-        log.info('🔌 [BUS] Brain encendido bajo demanda (spawn python3 main.py)');
-        return { success: true, message: 'Brain encendiéndose… estará listo en ~10s (el dashboard lo reflejará).' };
-    } catch (e) {
-        return { success: false, message: `No se pudo encender el brain: ${errMsg(e)}` };
-    }
-}
-
 /** Rechaza si la promesa no resuelve en ms (evita bloquear el flujo de pairing). */
 function withTimeout(promise, ms, message) {
     /** @type {any} */
@@ -532,7 +504,7 @@ function withTimeout(promise, ms, message) {
     ]).finally(() => { if (timer) clearTimeout(timer); });
 }
 
-async function requestPairing(phone, retainCodeRequest = (_promise) => {}) {
+async function requestPairing(phone, retainCodeRequest = (_promise) => {}, scheduleRestart = () => restartGatewayProcess()) {
     const clean = String(phone || '').replace(/[^0-9]/g, '');
     const brainUp = !!(getBrainHealth() && getBrainHealth().status === 'ok');
     if (clean.length > 0 && clean.length < 9) {
@@ -614,7 +586,7 @@ async function requestPairing(phone, retainCodeRequest = (_promise) => {}) {
 }
 
 
-async function performReset(clean = false) {
+async function performReset(clean = false, scheduleRestart = () => restartGatewayProcess()) {
     if (clean) return requestCoordinatedFactoryReset();
     if (resetInProgress) return { success: false, message: 'Reset ya en curso…' };
     resetInProgress = true;
@@ -633,8 +605,8 @@ async function performReset(clean = false) {
         try {
             await resetReconnectCb();
         } catch (e) {
-            logError.error(`🧹 reset-reconnect falló (${safeErrorLabel(e)}); haciendo restart clásico.`);
             scheduleRestart();
+            logError.error(`🧹 reset-reconnect falló (${safeErrorLabel(e)}); programado restart clásico.`);
         }
         return { success: true, message: `Sesión ${deleted ? 'eliminada' : 'ya borrada'}; escanea el QR nuevo en el panel.` };
     }
@@ -642,10 +614,10 @@ async function performReset(clean = false) {
     return { success: true, message: `Sesión ${deleted ? 'eliminada' : 'ya borrada'}; reiniciando gateway…` };
 }
 
-async function performRestart() {
+async function performRestart(scheduleRestart = () => restartGatewayProcess()) {
     if (resetInProgress) return { success: false, message: 'Reinicio ya en curso…' };
-    resetInProgress = true;
     scheduleRestart();
+    resetInProgress = true;
     return { success: true, message: 'Lanzando gateway…' };
 }
 
@@ -778,7 +750,7 @@ async function readBody(body) {
     catch { return {}; }
 }
 
-async function routeApi(req, res, pathname, params, requestBody) {
+async function routeApi(req, res, pathname, params, requestBody, effects) {
     if (pathname === '/status' && req.method === 'GET') { sendJson(res, 200, buildStatus()); return; }
     if (pathname === '/logs' && req.method === 'GET') { streamLogs(res, params); return; }
     if (pathname === '/logs' && req.method === 'DELETE') {
@@ -809,7 +781,7 @@ async function routeApi(req, res, pathname, params, requestBody) {
         const body = await readBody(requestBody);
         let codeRequest;
         try {
-            const result = await requestPairing(body.phone, promise => { codeRequest = promise; });
+            const result = await requestPairing(body.phone, promise => { codeRequest = promise; }, effects.scheduleRestart);
             sendJson(res, 200, result);
         } finally {
             // The HTTP pairing timeout does not cancel the transport call.
@@ -889,7 +861,7 @@ async function routeApi(req, res, pathname, params, requestBody) {
         return;
     }
     if (pathname === '/brain/start' && req.method === 'POST') {
-        sendJson(res, 200, startBrainProcess());
+        sendJson(res, 200, await effects.startBrain());
         return;
     }
     if (pathname === '/telegram/settings' && req.method === 'GET') {
@@ -1029,7 +1001,7 @@ async function routeApi(req, res, pathname, params, requestBody) {
     if (pathname === '/reset' && req.method === 'POST') {
         return readBody(requestBody).then((b) => {
             if (b.confirm !== true) return sendJson(res, 400, { success: false, message: 'Se requiere confirm: true (el front pide confirmación antes de llamar)' });
-            return performReset(!!b.clean).then(result => {
+            return performReset(!!b.clean, effects.scheduleRestart).then(result => {
                 const unavailable = result.code === 'RESET_FACTORY_DISABLED' || result.code === 'RESET_WIPE_UNAVAILABLE';
                 sendJson(res, unavailable ? 503 : 200, result);
             });
@@ -1038,7 +1010,7 @@ async function routeApi(req, res, pathname, params, requestBody) {
     if (pathname === '/restart' && req.method === 'POST') {
         return readBody(requestBody).then((b) => {
             if (b.confirm !== true) return sendJson(res, 400, { success: false, message: 'Se requiere confirm: true (el front pide confirmación antes de llamar)' });
-            return performRestart().then((r) => sendJson(res, 200, r));
+            return performRestart(effects.scheduleRestart).then((r) => sendJson(res, 200, r));
         });
     }
 
@@ -1145,6 +1117,7 @@ function startInternalBus(opts = {}) {
         { getAiConfig, createAiProvider, updateAiProvider, deleteAiProvider, setAiRouting,
             reimportAiRouting, getAiModels, refreshAiModels, testAiProvider, getAiAudit });
     const lifecycle = opts.lifecycle ?? createResetLifecycle();
+    const effects = createLegacyProcessEffects(lifecycle, opts.processEffectDeps);
     const server = http.createServer(async (req, res) => {
         let u;
         try { u = new URL(req.url || '/', 'http://gateway.local'); }
@@ -1187,7 +1160,7 @@ function startInternalBus(opts = {}) {
                 // Report ordinary route failures without accumulating them in the lifecycle.
                 try {
                     if (v1) await sessionApi(req, res, context, pathname, body);
-                    else await routeApi(req, res, pathname, u.searchParams, body);
+                    else await routeApi(req, res, pathname, u.searchParams, body, effects);
                 } catch (error) { respondWithError(error); }
             });
         } catch (error) { respondWithError(error); }
