@@ -1,4 +1,5 @@
 // @ts-check
+/* global AbortController */
 /**
  * 🧠 CLIENTE DEL BRAIN (HTTP) + ORQUESTACIÓN DE RESPUESTA IA.
  *
@@ -594,20 +595,22 @@ const brainHealth = {
     lastError: null
 };
 
-async function checkBrainHealth() {
+async function checkBrainHealth(signal) {
     try {
         const response = await fetch(`${BRAIN_API_BASE}/health`, {
             method: 'GET',
             headers: authHeaders(),
-            signal: AbortSignal.timeout(BRAIN_HEALTH_TIMEOUT_MS)
+            signal: AbortSignal.any([AbortSignal.timeout(BRAIN_HEALTH_TIMEOUT_MS), signal].filter(Boolean))
         });
         const data = /** @type {any} */ (await response.json());
+        if (signal?.aborted) return brainHealth;
         brainHealth.reachable = true;
         brainHealth.status = (data && data.status) || 'ok';
         brainHealth.health = data;
         brainHealth.lastError = null;
         brainHealth.checkedAt = Date.now();
     } catch (e) {
+        if (signal?.aborted) return brainHealth;
         brainHealth.reachable = false;
         brainHealth.status = null;
         brainHealth.health = null;
@@ -665,10 +668,25 @@ async function getChatHistory(userJid, opts = {}) {
  * Llamar una vez al iniciar el gateway.
  */
 function startBrainHealthWatch() {
+    const controller = new AbortController();
+    let stopped = false;
+    let running;
+    const check = () => {
+        if (stopped || running) return running;
+        running = checkBrainHealth(controller.signal).catch(() => {}).finally(() => { running = undefined; });
+        return running;
+    };
     // Sondeo inmediato para no arrancar el panel con estado desconocido.
-    checkBrainHealth().catch(() => {});
-    const t = setInterval(() => { checkBrainHealth().catch(() => {}); }, BRAIN_HEALTH_INTERVAL_MS);
+    void check();
+    const t = setInterval(() => { void check(); }, BRAIN_HEALTH_INTERVAL_MS);
     if (t.unref) t.unref();
+    return async () => {
+        if (stopped) return running;
+        stopped = true;
+        clearInterval(t);
+        controller.abort();
+        await running;
+    };
 }
 
 // ---------------------------------------------------------------------------
