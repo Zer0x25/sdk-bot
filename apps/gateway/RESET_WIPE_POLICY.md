@@ -49,8 +49,32 @@ comparten una entrada que comprueba `FACTORY_RESET_DISABLED` antes de invocar
 el coordinador. El CLI local rechaza la operación antes de parar procesos. Se
 retiran el borrado directo y el relanzamiento de las rutas de fábrica.
 
-El preflight del coordinador en runtime conserva el rechazo por defecto. El Brain
-desplegado carece del endpoint de recibo validado y la primitiva de borrado conserva
+El preflight del coordinador en runtime conserva el rechazo por defecto. La
+llamada a Brain queda desconectada y la primitiva de borrado conserva
 `RESET_WIPE_UNAVAILABLE`. Para habilitar el reset se requieren además inventario
-derivado de la configuración, drenaje completo, recibo real de Brain y manejo
-verificado del reinicio y self-chat. J5 no habilita el reset ni cierra BUG-083.
+derivado de la configuración, drenaje completo, activación y validación del
+recibo de Brain y manejo verificado del reinicio y self-chat. BUG-083 sigue
+pendiente.
+
+## Recibo durable de Brain
+
+`POST /reset-state` exige una clave válida y la activación explícita
+`BRAIN_RESET_STATE_ENABLED=1`. El cuerpo requiere `resetId` y
+`providers: "preserve"`. La activación queda fuera de la configuración de
+despliegue y del flujo de fábrica. `POST /reset-memory` conserva el alcance
+de un chat.
+
+Brain guarda el ID, la época y los conteos borrados en la base de memoria.
+La purga de mensajes y generaciones, el avance de época y el recibo se
+confirman en una sola transacción SQLite con sincronización `FULL`. La
+base y los archivos de proveedores se conservan. Los recibos duran lo mismo
+que la base, sin ventana de caducidad. Un ID usado devuelve la época y los
+conteos del primer commit, incluso tras otros resets o al reabrir la base.
+El checkpoint se informa por separado y puede devolver `busy`. Si falla
+después del commit, un reintento con el mismo ID recupera el recibo.
+
+Chat, generación, invalidación y limpieza por chat comprueban la época de
+admisión en sus transacciones. Brain devuelve HTTP 409 `RESET_EPOCH_CHANGED`
+si alguna intenta leer contexto o escribir datos con una época anterior.
+La garantía de idempotencia depende de conservar la base y sus recibos al
+cambiar de almacenamiento o restaurar un respaldo.
