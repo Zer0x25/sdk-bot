@@ -73,6 +73,14 @@ let telegramAdminInboxPump;
 let conversationControl;
 let attachmentStore;
 async function startGateway(lifecycle) {
+    function runChannelWork(channel, work) {
+        if (lifecycle.phase !== 'ready') return;
+        const operation = work().catch(error => {
+            logError.error(`Evento de ${channel} no procesado (${safeErrorLabel(error)}).`);
+        });
+        void lifecycle.trackOperation(() => operation);
+    }
+
     conversationArchive = require('./services/conversations').createArchive();
     await conversationArchive.ready;
     attachmentStore = require('./services/conversations/attachments').createAttachmentStore({ archive: conversationArchive });
@@ -118,10 +126,12 @@ async function startGateway(lifecycle) {
     // 1. Iniciar WhatsApp
     const whatsapp = new WhatsappAdapter({ archive: conversationArchive, attachmentStore });
     adapters.set('whatsapp', whatsapp);
+    lifecycle.registerQuiescer(() => whatsapp.stopForReset());
 
     // Conectar eventos del adaptador de WhatsApp
     whatsapp.on('qr', ({ qr }) => {
-        internalBus.handleConnectionUpdate({ qr }, whatsapp); // Simulate for old internalBus
+        if (lifecycle.phase !== 'ready') return;
+        runChannelWork('WhatsApp', () => internalBus.handleConnectionUpdate({ qr }, whatsapp));
         log.info('\n--- ESCANEA ESTE CÓDIGO QR CON TU WHATSAPP ---');
         require('qrcode-terminal').generate(qr, { small: true });
     });
@@ -137,6 +147,7 @@ async function startGateway(lifecycle) {
         channels.whatsapp.reconnectAttempt = whatsapp.reconnectAttempt || 0;
         // 'sin_sesion' | 'logged_out' en standby; null al abrir/reconectar
         channels.whatsapp.lastDisconnectReason = detail || null;
+        if (lifecycle.phase !== 'ready') return;
         if (status === 'open') {
             channels.whatsapp.lastConnectAt = new Date().toISOString();
             void legacyDispatchPump.trigger();
@@ -145,12 +156,14 @@ async function startGateway(lifecycle) {
     });
 
     whatsapp.on('message', stdMsg => {
+        if (lifecycle.phase !== 'ready') return;
         if (stdMsg.archiveMessageId) { void legacyDispatchPump.trigger(); return; }
-        void handleIncomingMessage(stdMsg).catch(error => logError.error(`Mensaje WhatsApp no procesado (${safeErrorLabel(error)}).`));
+        runChannelWork('WhatsApp', () => handleIncomingMessage(stdMsg));
     });
 
     whatsapp.on('capture_status', status => { channels.whatsapp.capture = status; });
     whatsapp.on('archived_message', ({ raw, source }) => {
+        if (lifecycle.phase !== 'ready') return;
         if (source === 'live') chatStore.upsertMessage(raw);
         else messageSyncQueue.push([raw]);
     });
@@ -160,17 +173,20 @@ async function startGateway(lifecycle) {
     });
 
     whatsapp.on('contact_sync', ({ contacts, source }) => {
+        if (lifecycle.phase !== 'ready') return;
         log.info(`📇 [${source}] ${contacts.length} contactos encolados`);
         contactSyncQueue.push(contacts);
     });
 
     whatsapp.on('presence_update', ({ id, presences }) => {
+        if (lifecycle.phase !== 'ready') return;
         handlePresenceUpdate(id, presences);
     });
 
     // 2. Iniciar Telegram
     const telegram = new TelegramAdapter({ archive: conversationArchive, attachmentStore });
     adapters.set('telegram', telegram);
+    lifecycle.registerQuiescer(() => telegram.stopForReset());
     internalBus.setTelegramChatIdResolver((token, options) => telegram.discoverChatId(token, options));
     internalBus.setTelegramTestSender(async ({ token, chatId, idempotencyKey, message }) => {
         if (telegram.token !== token || !telegram.pollerActive || !telegram.accountId) return { handled: false };
@@ -194,22 +210,29 @@ async function startGateway(lifecycle) {
         onUncertain: count => logError.error(`Telegram conserva ${count} comando(s) administrativo(s) con resultado incierto; revisar antes de repetirlos.`)
     });
 
+    lifecycle.registerQuiescer(() => legacyDispatchPump.close());
+    lifecycle.registerQuiescer(() => telegramAdminInboxPump.close());
+
     telegram.on('ready', () => {
         log.info('👑 ADMIN TG DETECTADO.');
     });
 
     telegram.on('message', stdMsg => {
+        if (lifecycle.phase !== 'ready') return;
         // ÚNICO dueño de getUpdates. Los mensajes de clientes usan el replay
         // durable; el texto administrativo se procesa desde su inbox SQLite.
         if (stdMsg.archiveMessageId) { void legacyDispatchPump.trigger(); return; }
-        void handleIncomingMessage(stdMsg).catch(error => logError.error(`Mensaje Telegram no procesado (${safeErrorLabel(error)}).`));
+        runChannelWork('Telegram', () => handleIncomingMessage(stdMsg));
     });
-    telegram.on('admin_inbox_pending', () => { void telegramAdminInboxPump.trigger(); });
+    telegram.on('admin_inbox_pending', () => {
+        if (lifecycle.phase === 'ready') void telegramAdminInboxPump.trigger();
+    });
 
     telegram.on('connection', ({ status, detail }) => {
         channels.telegram.connection = status;
         // 'token_invalido' en standby; null al conectar bien
         channels.telegram.lastDisconnectReason = detail || null;
+        if (lifecycle.phase !== 'ready') return;
         if (status === 'open') {
             channels.telegram.lastConnectAt = new Date().toISOString();
             void legacyDispatchPump.trigger();

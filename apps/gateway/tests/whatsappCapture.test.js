@@ -365,7 +365,7 @@ test('unknown live self output pauses automation after checking accepted outbox 
     const calls = [];
     stateService.setNumberState = async (...args) => { calls.push(args); return { success: true }; };
     try {
-        const adapter = Object.create(WhatsappAdapter.prototype);
+        const adapter = new WhatsappAdapter();
         adapter.accountId = 'wa-account-fixture';
         adapter.archive = { outboundIntents: async () => [] };
         adapter.deferUnknownSelfHandoff({ remote: '200@s.whatsapp.net', providerMessageId: 'phone-send',
@@ -392,7 +392,7 @@ test('unmatched self echo pauses automation after the local-send correlation win
     const calls = [];
     stateService.setNumberState = async (...args) => { calls.push(args); return { success: true }; };
     try {
-        const adapter = Object.create(WhatsappAdapter.prototype);
+        const adapter = new WhatsappAdapter();
         adapter.accountId = 'wa-account-fixture';
         adapter.archive = { outboundIntents: async () => [{ accountId: 'wa-account-fixture', channel: 'whatsapp',
             destination: '200@s.whatsapp.net', state: 'sending' }] };

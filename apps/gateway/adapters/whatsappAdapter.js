@@ -46,6 +46,11 @@ class WhatsappAdapter extends ChannelAdapter {
         this.versionRefreshAttempted = false;
         this.attachmentStore = attachmentStore || null;
         this.attachmentTasks = new Set();
+        this.channelTasks = new Set();
+        this.selfEchoTimers = new Set();
+        this.stoppingForReset = false;
+        this.resetStop = null;
+        this.keyBatchUncertain = false;
         this.mediaTasks = new Set();
         this.attachmentControllers = new Set();
         this.capture = archive ? createWhatsappCapture(archive, {
@@ -120,6 +125,7 @@ class WhatsappAdapter extends ChannelAdapter {
     }
 
     scheduleReconnect(refreshWebVersion = false) {
+        if (this.stoppingForReset) return;
         this.reconnectAttempt += 1;
         const delay = this.getReconnectDelay();
         log.warn(`↻ Esperando ${(delay / 1000).toFixed(0)}s antes de reconectar a WhatsApp (intento ${this.reconnectAttempt})...`);
@@ -130,7 +136,20 @@ class WhatsappAdapter extends ChannelAdapter {
         }, delay);
     }
 
-    async connect(options = {}) {
+    trackChannelTask(task) {
+        const pending = this.channelTasks;
+        // Observe settlement without creating an unhandled rejected finally chain.
+        pending.add(task);
+        void task.then(() => pending.delete(task), () => pending.delete(task));
+        return task;
+    }
+
+    connect(options = {}) {
+        if (this.stoppingForReset) return Promise.resolve();
+        return this.trackChannelTask(this.openSocket(options));
+    }
+
+    async openSocket(options) {
         const freshQr = options.freshQr === true;
 
         // No destruir el socket si ya hay un QR vigente o pairing en curso:
@@ -168,6 +187,7 @@ class WhatsappAdapter extends ChannelAdapter {
             if (this.attachmentTasks.size) await Promise.allSettled([...this.attachmentTasks]);
         }
 
+        if (revision !== this.connectRevision) return;
         const { state: authState, saveCreds } = await this.loadAuth(AUTH_DIR);
         if (revision !== this.connectRevision) return;
 
@@ -185,7 +205,19 @@ class WhatsappAdapter extends ChannelAdapter {
         if (revision !== this.connectRevision) return;
         this.sock = this.makeSocket({
             printQRInTerminal: false,
-            auth: authState,
+            auth: authState.keys ? { ...authState, keys: {
+                ...authState.keys,
+                set: data => {
+                    if (this.stoppingForReset) return Promise.resolve();
+                    const write = Promise.resolve().then(() => authState.keys.set(data)).catch(error => {
+                        // Baileys' multi-file store rejects on the first error. Other
+                        // files in the same batch may still be writing on this process.
+                        this.keyBatchUncertain = true;
+                        throw error;
+                    });
+                    return this.trackChannelTask(write);
+                }
+            } } : authState,
             logger: pino({ level: 'silent' }),
             // syncFullHistory:true restaurado: WhatsApp envia el historial por
             // chunks y el stream se estabiliza. El 515 no era por esto.
@@ -201,8 +233,8 @@ class WhatsappAdapter extends ChannelAdapter {
         // Eventos Baileys
         sock.ev.on('creds.update', () => {
             if (this.sock !== sock) return;
-            void Promise.resolve().then(() => { if (this.sock === sock) return saveCreds(); })
-                .catch(() => { if (this.sock === sock) this.captureFailure('WA_CREDENTIAL_SAVE_FAILED'); });
+            this.trackChannelTask(Promise.resolve().then(() => { if (this.sock === sock) return saveCreds(); })
+                .catch(() => { if (this.sock === sock) this.captureFailure('WA_CREDENTIAL_SAVE_FAILED'); }));
         });
 
         sock.ev.on('connection.update', (update) => {
@@ -244,7 +276,7 @@ class WhatsappAdapter extends ChannelAdapter {
                 if (loggedOut) {
                     const msg = '🚪 El cliente DESVINCULÓ el bot desde su móvil (WhatsApp > Dispositivos vinculados). El bot quedó en standby (no se borró nada). Si revincula el mismo número, solo genera un QR nuevo y sigue igual; si usa otro número, se reinicia el pairing desde cero.';
                     log.warn('🚪 WhatsApp desvinculó la sesión; el gateway queda en standby.');
-                    if (internalBus && internalBus.notifyAdmin) internalBus.notifyAdmin(msg);
+                    if (internalBus.notifyAdmin) this.trackChannelTask(internalBus.notifyAdmin(msg));
                     this.setKnownAdminPhone('');
                 }
 
@@ -276,11 +308,11 @@ class WhatsappAdapter extends ChannelAdapter {
                 if (this.archive && sock.user) {
                     try {
                         const session = socketIdentity(sock.user);
-                        void this.archive.registerAccount({ channel: 'whatsapp', providerKey: session.providerKey })
+                        this.trackChannelTask(this.archive.registerAccount({ channel: 'whatsapp', providerKey: session.providerKey })
                             .then(account => {
                                 if (this.sock === sock && revision === this.connectRevision) this.accountId = account.id;
                             })
-                            .catch(() => { if (this.sock === sock) this.captureFailure('WA_ACCOUNT_ARCHIVE_FAILED'); });
+                            .catch(() => { if (this.sock === sock) this.captureFailure('WA_ACCOUNT_ARCHIVE_FAILED'); }));
                     } catch (error) {
                         this.captureFailure(error?.code || 'WA_ACCOUNT_IDENTITY_INVALID');
                     }
@@ -303,7 +335,7 @@ class WhatsappAdapter extends ChannelAdapter {
                 if (adminPhone && knownPhone && adminPhone !== knownPhone) {
                     const msg = `⚠️ Número de WhatsApp del bot CAMBIÓ: antes '${knownPhone}', ahora '${adminPhone}'. Se borra la sesión y se reinicia el pairing desde cero.`;
                         log.warn('⚠️ La identidad de WhatsApp vinculada cambió; se reiniciará el pairing.');
-                    if (internalBus && internalBus.notifyAdmin) internalBus.notifyAdmin(msg);
+                    if (internalBus.notifyAdmin) this.trackChannelTask(internalBus.notifyAdmin(msg));
                     this.setKnownAdminPhone(adminPhone);
                     try {
                         fs.rmSync(AUTH_DIR, { recursive: true, force: true });
@@ -321,7 +353,8 @@ class WhatsappAdapter extends ChannelAdapter {
                 log.info(`✅ ¡Conectado a WhatsApp con éxito!`);
                 this.emit('ready', { adminPhone, adminLid });
                 
-                this.sendPresenceUpdate('available').catch(e => logError.error(`⚠️ Error enviando estado de presencia WA (${safeErrorLabel(e)}).`));
+                this.trackChannelTask(this.sendPresenceUpdate('available')
+                    .catch(e => logError.error(`⚠️ Error enviando estado de presencia WA (${safeErrorLabel(e)}).`)));
             }
         });
 
@@ -404,12 +437,18 @@ class WhatsappAdapter extends ChannelAdapter {
         const providerMessageId = observation.providerMessageId;
         const startedAt = Date.now();
         const scheduleCheck = delay => {
-            const timer = setTimeout(() => { void check(); }, delay);
+            if (this.stoppingForReset) return;
+            const timer = setTimeout(() => {
+                this.selfEchoTimers.delete(timer);
+                this.trackChannelTask(check());
+            }, delay);
+            this.selfEchoTimers.add(timer);
             timer.unref?.();
         };
         const check = async () => {
             try {
                 const intents = await this.archive.outboundIntents({ conversationId, limit: 500 });
+                if (this.stoppingForReset) return;
                 if (providerMessageId && intents.some(intent => intent.providerMessageId === providerMessageId
                     && intent.state === 'accepted')) return;
                 const pendingLocalSend = intents.some(intent => intent.state === 'sending'
@@ -447,7 +486,7 @@ class WhatsappAdapter extends ChannelAdapter {
             this.capture.enqueue(msg, session, source).then(observation => {
                 if (this.sock !== sock) return;
                 if (observation.scope === 'administration') {
-                    if (source === 'live') return this.processLive(sock, msg, session);
+                    if (source === 'live') return this.trackChannelTask(this.processLive(sock, msg, session));
                     return;
                 }
                 if (observation.scope !== 'individual') return;
@@ -463,7 +502,7 @@ class WhatsappAdapter extends ChannelAdapter {
                     || observation.result.message.content.type === 'oversized') return;
                 // The archive records fromMe independently of the legacy echo guard.
                 if (msg.key.fromMe) return;
-                return this.processLive(sock, msg, session, observation);
+                return this.trackChannelTask(this.processLive(sock, msg, session, observation));
             }).catch(error => {
                 const code = error.code || 'WA_CAPTURE_FAILED';
                 if (!reported.has(code)) { reported.add(code); this.captureFailure(code); }
@@ -600,6 +639,23 @@ class WhatsappAdapter extends ChannelAdapter {
         }));
     }
 
+    stopForReset() {
+        this.stoppingForReset = true;
+        this.resetStop ??= this.drainForReset();
+        return this.resetStop;
+    }
+
+    async drainForReset() {
+        for (const timer of this.selfEchoTimers) clearTimeout(timer);
+        this.selfEchoTimers.clear();
+        const [disconnected] = await Promise.allSettled([
+            this.disconnect(), Promise.allSettled([...this.channelTasks])
+        ]);
+        if (disconnected.status === 'rejected' || this.keyBatchUncertain) {
+            throw Object.assign(new Error('No se confirmó el drenaje de WhatsApp.'), { code: 'RESET_WHATSAPP_DRAIN_FAILED' });
+        }
+    }
+
     async disconnect() {
         this.connectRevision++;
         if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
@@ -656,7 +712,9 @@ class WhatsappAdapter extends ChannelAdapter {
                 const ext = (audio.mimetype || '').includes('mp4') ? 'm4a' : 'ogg';
                 return await this.transcribe(buffer, `wa-audio.${ext}`, { language: 'es', signal });
             } finally {
-                if (this.sock === sock && !signal.aborted) void sock.sendPresenceUpdate('paused', remoteJid).catch(() => {});
+                if (this.sock === sock && !signal.aborted) {
+                    this.trackChannelTask(sock.sendPresenceUpdate('paused', remoteJid).catch(() => {}));
+                }
             }
         }, () => this.sock === sock, transcript => {
             this.emit('message', new StandardMessage({

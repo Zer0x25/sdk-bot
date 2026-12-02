@@ -1973,3 +1973,25 @@ Telegram, los escritores restantes y los efectos desacoplados de lanzamiento
 de Brain y reinicio legacy. La futura activación del reset también debe
 coordinar su propia solicitud HTTP con la barrera de admisión. El borrado y el
 reset de fábrica conservan sus guardas.
+
+## Drenaje de los adaptadores y el replay de canales
+
+En `quiescing`, Gateway detiene los adaptadores antes de solicitar la purga a
+Brain. WhatsApp invalida el socket, cancela la reconexión y los timers de
+verificación de mensajes propios, y espera la inicialización de auth, los
+guardados de credenciales, las escrituras de claves y el trabajo admitido
+de captura. Si un lote de claves falla, el journal se mantiene en
+`quiescing`: Baileys puede rechazar el lote antes de que terminen de escribir
+sus demás archivos. Telegram cancela el polling sin iniciar una nueva
+generación y espera el polling, la captura y sus operaciones pendientes.
+
+El runtime deja de admitir eventos de canal y cierra los pumps de replay
+durable y comandos de Telegram. La prueba usa el almacenamiento multiarchivo
+de Baileys y SQLite en temporales. Retiene escrituras y un commit de Telegram,
+comprueba el bloqueo de la purga y verifica que un socket antiguo no vuelve a
+escribir después del wipe simulado. También verifica el fallo de lote y la
+carrera con una inicialización de auth pendiente.
+
+BUG-083 sigue abierto. Quedan por drenar los buffers y timers del handler,
+cerrar los demás escritores, conectar el borrado a su preflight definitivo
+y verificar el reinicio. El reset de fábrica sigue deshabilitado.
