@@ -1,13 +1,15 @@
 import {
   createContext,
   useContext,
+  useLayoutEffect,
+  useRef,
   useState,
   type Dispatch,
   type MouseEvent,
   type ReactNode,
   type SetStateAction
 } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   Bot,
   ChartNoAxesColumnIncreasing,
@@ -35,8 +37,49 @@ const navigation = [
   { to: '/settings', label: 'Ajustes', icon: SlidersHorizontal }
 ];
 
+function conversationIdFromPath(pathname: string) {
+  const segment = /^\/([^/]+)$/.exec(pathname)?.[1];
+  if (!segment) return null;
+  try {
+    const id = decodeURIComponent(segment);
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AppShell({ children, recovery = false }: { children: ReactNode; recovery?: boolean }) {
   const [assistantDraftDirty, setAssistantDraftDirty] = useState(false);
+  const location = useLocation();
+  const previousPathname = useRef(location.pathname);
+  const returnFocusConversationId = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    const previousConversationId = conversationIdFromPath(previousPathname.current);
+    const currentConversationId = conversationIdFromPath(location.pathname);
+    previousPathname.current = location.pathname;
+    const isMobile = typeof window.matchMedia === 'function'
+      && window.matchMedia('(max-width: 760px)').matches;
+
+    if (currentConversationId) {
+      returnFocusConversationId.current = currentConversationId;
+      if (isMobile) document.querySelector<HTMLAnchorElement>('.mobile-back-button')?.focus({ preventScroll: true });
+      return;
+    }
+
+    if (location.pathname !== '/' || !previousConversationId) return;
+    const conversationId = returnFocusConversationId.current ?? previousConversationId;
+    returnFocusConversationId.current = null;
+    if (!isMobile) return;
+
+    const expectedPathSuffix = `/${encodeURIComponent(conversationId)}`;
+    const conversationLink = Array.from(document.querySelectorAll<HTMLAnchorElement>('.conversation-card'))
+      .find(link => new URL(link.href).pathname.endsWith(expectedPathSuffix));
+    const listFallback = document.querySelector<HTMLElement>('.conversation-list')
+      ?? document.querySelector<HTMLInputElement>('.conversation-column input[type="search"]');
+    (conversationLink ?? listFallback)?.focus({ preventScroll: true });
+  }, [location.pathname]);
+
   function guardNavigation(event: MouseEvent<HTMLAnchorElement>) {
     if (!assistantDraftDirty || new URL(event.currentTarget.href).pathname === window.location.pathname) return;
     if (!window.confirm('Hay cambios sin guardar en Asistente. ¿Descartar el borrador y salir?')) {

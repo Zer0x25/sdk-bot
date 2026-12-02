@@ -9,7 +9,7 @@ const { withTempDbPaths } = require('./helpers/tmpPaths');
 const temporary = withTempDbPaths();
 const { signContext, createVerifier, actorId, requireCapability } = require('../lib/panelContext');
 const { resolveActor } = require('../../panel/identity');
-const { proxy, responseContract } = require('../../panel/proxy');
+const { proxy, responseContract, upstreamTimeoutFor } = require('../../panel/proxy');
 const { readBytes, sendError } = require('../lib/httpBoundary');
 const { startInternalBus } = require('../services/internalBus');
 const { state, getGlobalPolicy } = require('../config');
@@ -463,6 +463,57 @@ test('proxy valida cada respuesta v1 con su contrato y no deja pasar rutas sin e
     assert.equal(responseContract('POST', '/v1/conversations/00000000-0000-4000-8000-000000000001/release', 200), 'TakeoverConfirmedResponse');
     assert.equal(responseContract('PATCH', '/v1/conversations/00000000-0000-4000-8000-000000000001', 200), 'TakeoverConfirmedResponse');
     assert.equal(responseContract('GET', '/v1/unknown', 200), null);
+});
+
+test('proxy asigna 20 s solo al POST autenticado de envío humano', () => {
+    const path = '/v1/conversations/00000000-0000-4000-8000-000000000001/messages';
+    assert.equal(upstreamTimeoutFor('POST', path, true), 20000);
+    assert.equal(upstreamTimeoutFor('POST', path, false), 5000);
+    assert.equal(upstreamTimeoutFor('GET', path, true), 5000);
+    assert.equal(upstreamTimeoutFor('POST', `${path}/extra`, true), 5000);
+    assert.equal(upstreamTimeoutFor('POST', path, true, { timeoutMs: 80, humanSendTimeoutMs: 160 }), 160);
+});
+
+test('proxy espera hasta el deadline especial del envío humano y conserva el general en otras rutas', async () => {
+    const conversationId = crypto.randomUUID();
+    const clientMessageId = crypto.randomUUID();
+    let attempts = 0;
+    const upstream = http.createServer((req, res) => {
+        attempts += 1;
+        req.resume();
+        req.on('end', () => setTimeout(() => {
+            if (res.destroyed) return;
+            if (req.method === 'POST' && req.url === `/v1/conversations/${conversationId}/messages`) {
+                res.writeHead(202, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ messageId: crypto.randomUUID(), clientMessageId }));
+            } else {
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ items: [], nextCursor: null,
+                    snapshot: { dataEpoch: crypto.randomUUID(), seq: '0' } }));
+            }
+        }, 120));
+    });
+    const upstreamUrl = await listen(upstream);
+    const front = http.createServer((req, res) => proxy(req, res, req.url, {
+        internal: upstreamUrl, secret, actor, requestId: crypto.randomUUID(), v1: true,
+        timeoutMs: 50, humanSendTimeoutMs: 250
+    }));
+    const frontUrl = await listen(front);
+    try {
+        const sendResponse = await fetch(`${frontUrl}/v1/conversations/${conversationId}/messages`, {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ expectedVersion: '1', clientMessageId, text: 'Mensaje' })
+        });
+        assert.equal(sendResponse.status, 202);
+        const sendBody = await sendResponse.json();
+        assertValid('SendMessageResponse', sendBody);
+        assert.equal(sendBody.clientMessageId, clientMessageId);
+
+        const pageResponse = await fetch(`${frontUrl}/v1/conversations`);
+        const timeout = await errorResponse(pageResponse, 503);
+        assert.equal(timeout.error.code, 'TIMEOUT');
+        assert.equal(attempts, 2);
+    } finally { await close(front); await close(upstream); }
 });
 
 test('proxy conserva las respuestas exitosas de takeover, envío y release v1', async () => {

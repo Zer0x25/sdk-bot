@@ -89,7 +89,7 @@ function jsonResponse(value: unknown, status = 200) {
   });
 }
 
-function installApiMock(options: { empty?: boolean; listError?: boolean; pagination?: boolean; listPagination?: boolean; cursorExpired?: boolean; media?: boolean; mediaAvailable?: boolean; assistant?: boolean; assistantOlderReference?: boolean; reconciliation?: boolean; reconciliationExisting?: boolean; globalPaused?: boolean; controlMode?: 'ignored_off' | 'ignored_human' | 'unassigned_human' | 'other_human' } = {}) {
+function installApiMock(options: { empty?: boolean; listError?: boolean; pagination?: boolean; listPagination?: boolean; cursorExpired?: boolean; media?: boolean; mediaAvailable?: boolean; assistant?: boolean; assistantOlderReference?: boolean; reconciliation?: boolean; reconciliationExisting?: boolean; globalPaused?: boolean; sendOutcome?: 'success' | 'mismatched_success' | 'definitive_error' | 'uncertain'; controlMode?: 'ignored_off' | 'ignored_human' | 'unassigned_human' | 'other_human' } = {}) {
   let markedRead = false;
   let sentBody: { text?: string; clientMessageId?: string } | null = options.reconciliationExisting
     ? { text: 'respuesta que quedó incierta', clientMessageId: '11111111-1111-4111-8111-111111111111' } : null;
@@ -169,6 +169,14 @@ function installApiMock(options: { empty?: boolean; listError?: boolean; paginat
     }
     if (url.pathname === `/api/v1/conversations/${conversationId}/messages` && init?.method === 'POST' && options.reconciliation) {
       sentBody = typeof init.body === 'string' ? JSON.parse(init.body) as { text?: string; clientMessageId?: string } : null;
+      if (options.sendOutcome === 'success' || options.sendOutcome === 'mismatched_success') {
+        return jsonResponse({ messageId: '99999999-9999-4999-8999-999999999999',
+          clientMessageId: options.sendOutcome === 'mismatched_success'
+            ? 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' : sentBody?.clientMessageId }, 202);
+      }
+      if (options.sendOutcome === 'definitive_error') {
+        return jsonResponse({ error: { code: 'CONTROL_VERSION_CONFLICT', message: 'El control cambió.' } }, 409);
+      }
       return jsonResponse({ error: { code: 'OUTBOUND_DELIVERY_UNKNOWN', message: 'Entrega sin confirmar.' } }, 409);
     }
     if (url.pathname === `/api/v1/conversations/${conversationId}/pending-resume` && options.reconciliation) {
@@ -406,6 +414,8 @@ describe('inbox shell and real API integration', () => {
     const composer = screen.getByRole('textbox', { name: 'Escribir mensaje' });
     await user.type(composer, 'Respuesta de prueba');
     await user.click(screen.getByRole('button', { name: 'Enviar mensaje' }));
+    expect(await screen.findByText('Entrega sin confirmar. Revisa el chat; volver a enviar puede crear un duplicado.')).toBeInTheDocument();
+    expect(composer).toHaveValue('Respuesta de prueba');
     await user.click(await screen.findByRole('button', { name: 'Conciliar antes de enviar otra vez' }));
 
     const panel = await screen.findByRole('region', { name: 'Conciliar entregas inciertas' });
@@ -426,6 +436,50 @@ describe('inbox shell and real API integration', () => {
     expect(JSON.parse(String(reconciliations[0][1]?.body))).toMatchObject({ state: 'rejected',
       note: 'Revisé el chat y no aparece la salida.' });
     expect(screen.getByRole('button', { name: 'Enviar mensaje' })).toBeEnabled();
+  });
+
+  it('clears the submitted draft only after a matching send confirmation', async () => {
+    const fetchMock = installApiMock({ reconciliation: true, sendOutcome: 'success' });
+    const user = userEvent.setup();
+    renderApp(`/inbox/${conversationId}`);
+
+    await screen.findByText('¿En qué puedo ayudarte?');
+    const composer = screen.getByRole('textbox', { name: 'Escribir mensaje' });
+    await user.type(composer, 'Respuesta confirmada');
+    await user.click(screen.getByRole('button', { name: 'Enviar mensaje' }));
+
+    await waitFor(() => expect(composer).toHaveValue(''));
+    const sent = fetchMock.mock.calls.find(([input, init]) => new URL(String(input), 'http://panel.local').pathname
+      === `/api/v1/conversations/${conversationId}/messages` && init?.method === 'POST');
+    expect(JSON.parse(String(sent?.[1]?.body))).toMatchObject({ text: 'Respuesta confirmada' });
+  });
+
+  it('keeps the draft when a definitive send error occurs', async () => {
+    installApiMock({ reconciliation: true, sendOutcome: 'definitive_error' });
+    const user = userEvent.setup();
+    renderApp(`/inbox/${conversationId}`);
+
+    await screen.findByText('¿En qué puedo ayudarte?');
+    const composer = screen.getByRole('textbox', { name: 'Escribir mensaje' });
+    await user.type(composer, 'Respuesta rechazada');
+    await user.click(screen.getByRole('button', { name: 'Enviar mensaje' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('El control cambió.');
+    expect(composer).toHaveValue('Respuesta rechazada');
+  });
+
+  it('keeps the draft uncertain when the response does not confirm its client message ID', async () => {
+    installApiMock({ reconciliation: true, sendOutcome: 'mismatched_success' });
+    const user = userEvent.setup();
+    renderApp(`/inbox/${conversationId}`);
+
+    await screen.findByText('¿En qué puedo ayudarte?');
+    const composer = screen.getByRole('textbox', { name: 'Escribir mensaje' });
+    await user.type(composer, 'Respuesta sin correlación');
+    await user.click(screen.getByRole('button', { name: 'Enviar mensaje' }));
+
+    expect(await screen.findByText('Entrega sin confirmar. Revisa el chat; volver a enviar puede crear un duplicado.')).toBeInTheDocument();
+    expect(composer).toHaveValue('Respuesta sin correlación');
   });
 
   it('counts outgoing text by Unicode code point and UTF-8 bytes without truncating oversized drafts', async () => {

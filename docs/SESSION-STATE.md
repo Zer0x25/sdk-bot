@@ -2220,3 +2220,28 @@ Unidad integrada en `main` (`5c216c9`, PR #42):
 - No se usaron proveedores ni cuentas de canal reales. BUG-086–088 quedan cerrados
   con el commit local de esta unidad. El informe móvil/teclado F4 permanece en
   [F4-MOVIL-TECLADO](F4-MOVIL-TECLADO.md), sin duplicarlo aquí.
+
+## Validación integrada del envío desde bandeja — 2026-12-02
+
+- La regresión independiente `inbox-send.integration.test.tsx` recorre el envío
+  desde App con API/transporte simulado: el ACK lento de Ana sigue asociado a su
+  conversación después de abrir Lucía; el borrador nuevo de Lucía permanece
+  intacto y la respuesta aparece una sola vez al volver a Ana. Si se simula que el
+  proveedor aceptó y se perdió la respuesta, la entrega queda incierta al cambiar
+  de chat, se muestra en conciliación y no se repite el POST. Una sesión sin
+  `messages:send` mantiene compositor/botón deshabilitados y no emite POST. El
+  spec enfocado pasa 3/3.
+- El hilo solo limpia el borrador tras una respuesta con `messageId` y
+  `clientMessageId` coincidentes. `App.test.tsx` comprueba respuesta coincidente,
+  error definitivo con borrador conservado y `202` sin correlación marcado como
+  incierto. El deadline del navegador cubre fetch y lectura del cuerpo (25 s);
+  solo el POST humano tiene 20 s de proxy. Los fallos ambiguos no se reintentan.
+  `api.test.ts` pasa 3/3 y `panelBoundary.test.js` prueba respuesta lenta y timeout
+  de rutas no relacionadas con el envío.
+- El regreso móvil ahora restaura el foco a la conversación elegida; el recorrido
+  Playwright de teclado pasa 3/3 en 320×720, 390×844 y 1440×900. Evidencia de
+  viewport y límites: [F4-MOVIL-TECLADO](F4-MOVIL-TECLADO.md).
+- `cd apps/gateway && npm run check` terminó con exit 0: Panel 84/84,
+  `panelWebBuild` 1/1, Gateway 626/626, lint, typecheck y builds. `git diff --check`
+  está limpio. Los envíos y el proveedor son simulados; no se usó una cuenta real
+  ni se hizo entrega live. BUG-089–091 quedan cerrados con esta unidad.

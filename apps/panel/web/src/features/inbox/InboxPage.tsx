@@ -54,6 +54,7 @@ export function InboxPage() {
   const [optimisticMessages, setOptimisticMessages] = useState<Message[]>([]);
   const [uncertainSends, setUncertainSends] = useState<Array<{
     conversationId: string; text: string; clientMessageId: string; state: 'in_progress' | 'delivery_unknown';
+    onConfirmed?: () => void;
   }>>([]);
   const [pendingTakeoverId, setPendingTakeoverId] = useState<string | null>(null);
   const [controlNotice, setControlNotice] = useState<string | null>(null);
@@ -420,7 +421,8 @@ export function InboxPage() {
   }
 
   const sendMutation = useMutation<Awaited<ReturnType<typeof sendConversationMessage>>, Error,
-    { conversationId: string; text: string; clientMessageId: string; expectedVersion: string; handledThroughInboundSeq?: string }>({
+    { conversationId: string; text: string; clientMessageId: string; expectedVersion: string; handledThroughInboundSeq?: string;
+      onConfirmed?: () => void }>({
     mutationFn: variables => sendConversationMessage(variables.conversationId, {
       expectedVersion: variables.expectedVersion,
       clientMessageId: variables.clientMessageId,
@@ -448,7 +450,22 @@ export function InboxPage() {
       };
       setOptimisticMessages(previous => [...previous.filter(message => message.clientMessageId !== variables.clientMessageId), optimistic]);
     },
-    onSuccess: (_result, variables) => {
+    onSuccess: (result, variables) => {
+      if (result?.clientMessageId !== variables.clientMessageId || typeof result.messageId !== 'string' || !result.messageId) {
+        setUncertainSends(previous => [...previous.filter(item => item.clientMessageId !== variables.clientMessageId
+          || item.conversationId !== variables.conversationId), {
+          conversationId: variables.conversationId,
+          text: variables.text,
+          clientMessageId: variables.clientMessageId,
+          state: 'delivery_unknown',
+          onConfirmed: variables.onConfirmed
+        }]);
+        setOptimisticMessages(previous => previous.map(message => message.clientMessageId === variables.clientMessageId
+          ? { ...message, deliveryStatus: 'delivery_unknown' } : message));
+        void queryClient.invalidateQueries({ queryKey: ['inbox', 'outbound-reconciliations', variables.conversationId] });
+        return;
+      }
+      variables.onConfirmed?.();
       setUncertainSends(previous => previous.filter(item => item.clientMessageId !== variables.clientMessageId
         || item.conversationId !== variables.conversationId));
       setOptimisticMessages(previous => previous.map(message => message.clientMessageId === variables.clientMessageId
@@ -474,7 +491,8 @@ export function InboxPage() {
           conversationId: variables.conversationId,
           text: variables.text,
           clientMessageId: variables.clientMessageId,
-          state
+          state,
+          onConfirmed: variables.onConfirmed
         }]);
         setOptimisticMessages(previous => previous.map(message => message.clientMessageId === variables.clientMessageId
           ? { ...message, deliveryStatus: inProgress ? 'sending' : 'delivery_unknown' } : message));
@@ -499,10 +517,12 @@ export function InboxPage() {
     });
     const delivered = uncertainSends.filter(item => item.conversationId === conversationId && confirmed.has(item.clientMessageId));
     if (!delivered.length) return;
+    for (const item of delivered) item.onConfirmed?.();
     setUncertainSends(previous => previous.filter(item => item.conversationId !== conversationId || !confirmed.has(item.clientMessageId)));
   }, [messages, conversationId, uncertainSends]);
 
-  function submitMessage(text: string, clientMessageId: string = crypto.randomUUID(), retryConfirmed = false) {
+  function submitMessage(text: string, clientMessageId: string = crypto.randomUUID(), retryConfirmed = false,
+    onConfirmed?: () => void) {
     if (!conversationId || !selectedConversation || !text.trim()
       || sendMutation.isPending && sendMutation.variables?.conversationId === conversationId) return;
     if (uncertainSends.some(item => item.conversationId === conversationId) && !retryConfirmed) return;
@@ -512,6 +532,7 @@ export function InboxPage() {
       text,
       clientMessageId,
       expectedVersion: selectedConversation.control.controlVersion,
+      onConfirmed,
       ...(latestInboundSeq && isAtLatest ? { handledThroughInboundSeq: latestInboundSeq } : {})
     });
   }
@@ -520,7 +541,7 @@ export function InboxPage() {
     const uncertainSend = uncertainSends.find(item => item.conversationId === conversationId);
     if (!uncertainSend) return;
     if (uncertainSend.state !== 'in_progress') return;
-    submitMessage(uncertainSend.text, uncertainSend.clientMessageId, true);
+    submitMessage(uncertainSend.text, uncertainSend.clientMessageId, true, uncertainSend.onConfirmed);
   }
 
   function prepareAssistance() {
@@ -557,7 +578,8 @@ export function InboxPage() {
   const handleResolve = useCallback(() => runControlActionRef.current('resolve'), []);
   const handleReopen = useCallback(() => runControlActionRef.current('reopen'), []);
   const handleTakeover = useCallback(() => runControlActionRef.current('takeover'), []);
-  const handleSubmitMessage = useCallback((text: string) => submitMessageRef.current(text), []);
+  const handleSubmitMessage = useCallback((text: string, onConfirmed: () => void) =>
+    submitMessageRef.current(text, undefined, false, onConfirmed), []);
   const handleRestoreDraft = useCallback((_text: string) => {}, []);
   const handleRetryUncertainSend = useCallback(() => retryUncertainSendRef.current(), []);
   const handleOpenReleaseOptions = useCallback(() => openReleaseOptionsRef.current(), []);

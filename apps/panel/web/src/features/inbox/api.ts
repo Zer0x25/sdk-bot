@@ -94,7 +94,16 @@ async function getJson<T>(pathname: string, signal?: AbortSignal): Promise<T> {
   return body as T;
 }
 
-async function postJson<T>(pathname: string, body: unknown, idempotencyKey?: string): Promise<T> {
+interface PostJsonOptions {
+  timeoutMs?: number;
+  uncertainOnTransportFailure?: boolean;
+}
+
+const UNCERTAIN_SEND_MESSAGE = 'El envío no quedó confirmado. Revisa el chat y concilia el intento antes de volver a enviar; no se reintentó automáticamente.';
+
+async function postJson<T>(pathname: string, body: unknown, idempotencyKey?: string, options: PostJsonOptions = {}): Promise<T> {
+  const deadline = options.timeoutMs === undefined ? undefined : AbortSignal.timeout(options.timeoutMs);
+  const uncertainSendError = (status = 0) => new PanelApiError(status, 'OUTBOUND_DELIVERY_UNKNOWN', UNCERTAIN_SEND_MESSAGE);
   let response: Response;
   try {
     response = await fetch(`/api/v1${pathname}`, {
@@ -105,19 +114,27 @@ async function postJson<T>(pathname: string, body: unknown, idempotencyKey?: str
         'content-type': 'application/json',
         ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {})
       },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      ...(deadline ? { signal: deadline } : {})
     });
   } catch (error) {
+    if (options.uncertainOnTransportFailure) throw uncertainSendError();
     if (error instanceof Error && error.name === 'AbortError') throw error;
     throw new PanelApiError(0, null, 'No se pudo conectar con el servicio de conversaciones.');
   }
 
   let payload: unknown;
   try { payload = await response.json(); }
-  catch { throw new PanelApiError(502, null, 'El servicio devolvió una respuesta inválida.'); }
+  catch {
+    if (options.uncertainOnTransportFailure) throw uncertainSendError(deadline?.aborted ? 0 : 502);
+    throw new PanelApiError(502, null, 'El servicio devolvió una respuesta inválida.');
+  }
   if (!response.ok) {
     const error = (payload as ErrorPayload)?.error;
     const code = typeof error?.code === 'string' ? error.code : null;
+    if (options.uncertainOnTransportFailure && response.status >= 500) {
+      throw uncertainSendError(response.status);
+    }
     const message = typeof error?.message === 'string'
       ? error.message
       : response.status === 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.'
@@ -261,7 +278,8 @@ async function fetchConversationUpdate<T>(conversationId: string, body: unknown,
 }
 
 export function sendConversationMessage(conversationId: string, request: SendMessageRequest) {
-  return postJson<SendMessageResponse>(`/conversations/${encodeURIComponent(conversationId)}/messages`, request);
+  return postJson<SendMessageResponse>(`/conversations/${encodeURIComponent(conversationId)}/messages`, request, undefined,
+    { timeoutMs: 25_000, uncertainOnTransportFailure: true });
 }
 
 export function getMessages(conversationId: string, input: { cursor?: PageCursor }, signal?: AbortSignal) {

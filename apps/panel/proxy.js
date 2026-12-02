@@ -68,9 +68,16 @@ function attachmentResponseHeaders(headers, requestId) {
         'X-Content-Type-Options': 'nosniff', 'X-Request-Id': requestId };
 }
 
+function upstreamTimeoutFor(method, pathname, v1, { timeoutMs = 5000, humanSendTimeoutMs = 20000 } = {}) {
+    if (v1 && method === 'POST' && /^\/v1\/conversations\/[^/]+\/messages$/.test(pathname)) {
+        return humanSendTimeoutMs;
+    }
+    return timeoutMs;
+}
+
 async function proxy(req, res, targetPath, {
     internal, secret, actor, requestId, v1 = false, sessionExpiresAt,
-    timeoutMs = 5000, idleMs = 45000, streamMaxMs = 12 * 60 * 60 * 1000
+    timeoutMs = 5000, humanSendTimeoutMs = 20000, idleMs = 45000, streamMaxMs = 12 * 60 * 60 * 1000
 }) {
     try {
         const body = await readBytes(req, { timeoutMs });
@@ -79,6 +86,8 @@ async function proxy(req, res, targetPath, {
         if (!targetPath.startsWith('/') || targetPath.startsWith('//') || target.origin !== new URL(internal).origin || target.protocol !== 'http:') {
             throw new BoundaryError(503, 'SERVICE_UNAVAILABLE', 'Destino del gateway inválido.');
         }
+        const upstreamTimeoutMs = upstreamTimeoutFor(req.method || '', target.pathname, v1,
+            { timeoutMs, humanSendTimeoutMs });
         const headers = upstreamHeaders(req, target, body);
         const attachmentDownload = v1 && isAttachmentDownload(req.method, target.pathname);
         if (v1 || secret) Object.assign(headers, signContext({
@@ -104,7 +113,7 @@ async function proxy(req, res, targetPath, {
             }
         };
         const deadline = setTimeout(() => fail(new BoundaryError(503, 'TIMEOUT', 'Tiempo de respuesta agotado.')),
-            attachmentDownload ? Math.max(timeoutMs, 30000) : timeoutMs);
+            attachmentDownload ? Math.max(timeoutMs, 30000) : upstreamTimeoutMs);
         const preq = http.request(target, { method: req.method, headers }, (upstream) => {
             pres = upstream;
             const isStream = stream && upstream.statusCode === 200 &&
@@ -178,4 +187,4 @@ async function proxy(req, res, targetPath, {
     }
 }
 
-module.exports = { proxy, upstreamHeaders, responseContract };
+module.exports = { proxy, upstreamHeaders, responseContract, upstreamTimeoutFor };

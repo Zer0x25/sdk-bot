@@ -81,7 +81,7 @@ interface Props {
   sendBusy: boolean;
   sendError: Error | null;
   uncertainSend: { text: string; clientMessageId: string; state: 'in_progress' | 'delivery_unknown' } | null;
-  onSubmitMessage(text: string): void;
+  onSubmitMessage(text: string, onConfirmed: () => void): void;
   onRetryUncertainSend(): void;
   onRestoreUncertainDraft(text: string): void;
 }
@@ -182,6 +182,14 @@ function ConversationThreadComponent(props: Props) {
   const atLatestRef = useRef(true);
   const previousScroll = useRef({ height: 0, top: 0 });
   const [draft, setDraft] = useState('');
+  const draftRevision = useRef(0);
+  const draftConversationId = useRef(conversationId);
+  draftConversationId.current = conversationId;
+
+  function updateDraft(value: string) {
+    draftRevision.current += 1;
+    setDraft(value);
+  }
 
   // Drawer: Escape cierra, focus trap, retorno de foco al disparador.
   useEffect(() => {
@@ -287,11 +295,21 @@ function ConversationThreadComponent(props: Props) {
   }
 
   function submitDraft() {
-    if (composerEnabled) onSubmitMessage(draft);
+    if (!composerEnabled || !conversationId) return;
+    const submittedText = draft;
+    const submittedConversationId = conversationId;
+    const submittedRevision = draftRevision.current;
+    onSubmitMessage(submittedText, () => {
+      if (draftConversationId.current !== submittedConversationId
+        || draftRevision.current !== submittedRevision) return;
+      draftRevision.current += 1;
+      setDraft('');
+    });
   }
 
   // Reset draft when switching conversations.
   useEffect(() => {
+    draftRevision.current += 1;
     setDraft('');
   }, [conversationId]);
 
@@ -493,7 +511,7 @@ function ConversationThreadComponent(props: Props) {
                     </button>
                   ))}
                 </div>
-                <button className="thread-control-button is-primary" type="button" onClick={() => { setDraft(assistance.draft); onUseAssistedDraft(assistance.draft); }}>
+                <button className="thread-control-button is-primary" type="button" onClick={() => { updateDraft(assistance.draft); onUseAssistedDraft(assistance.draft); }}>
                   Usar borrador en el compositor
                 </button>
               </div>
@@ -723,7 +741,7 @@ function ConversationThreadComponent(props: Props) {
                 aria-label="Escribir mensaje"
                 placeholder={composerStatus || 'Escribe una respuesta…'}
                 value={draft}
-                onChange={event => setDraft(event.target.value)}
+                onChange={event => updateDraft(event.target.value)}
                 onKeyDown={handleComposerKeyDown}
                 disabled={!canSend || sendBusy}
                 rows={2}
@@ -757,7 +775,7 @@ function ConversationThreadComponent(props: Props) {
                 {uncertainSend.state === 'delivery_unknown' && !uncertainSameDraft && actor?.capabilities.includes('conversations:read') && (
                   <>
                     <button className="text-button" type="button" onClick={onOpenReconciliations}>Conciliar antes de enviar otra vez</button>
-                    <button className="text-button" type="button" onClick={() => { setDraft(uncertainSend.text); onRestoreUncertainDraft(uncertainSend.text); }}>Restaurar borrador pendiente</button>
+                    <button className="text-button" type="button" onClick={() => { updateDraft(uncertainSend.text); onRestoreUncertainDraft(uncertainSend.text); }}>Restaurar borrador pendiente</button>
                   </>
                 )}
               </div>
