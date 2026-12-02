@@ -345,9 +345,11 @@ alcance.
   recovery fail-closed, recibo durable de Brain y drenaje de escritores y
   procesos ya están integrados. La solicitud firmada y confirmada `/reset`
   queda fuera de la espera de drenaje sobre sí misma, mientras las operaciones
-  anteriores todavía bloquean y las solicitudes nuevas reciben 503. Siguen
-  pendientes la auditoría de escritores restantes, la conexión del wipe Linux
-  al coordinador y la verificación del reinicio desde `restart_pending`.
+  anteriores todavía bloquean y las solicitudes nuevas reciben 503. La
+  retención diaria del archivo ahora se cancela y drena dentro de `quiescing`,
+  antes de purgar Brain. Siguen pendientes la auditoría de escritores restantes,
+  la conexión del wipe Linux al coordinador y la verificación del reinicio desde
+  `restart_pending`.
   Mantener `FACTORY_RESET_DISABLED` hasta que pase la matriz de crashes y
   reinicios con estado temporal y revisión final. Evidencia reciente en
   `SESSION-STATE.md`; la aceptación por criterio queda en el PR que cierre cada

@@ -13,7 +13,7 @@ const { isWiping, setResetCoordinator } = require('./services/factoryReset');
 const { requestBrainReset } = require('./services/brainResetClient');
 const { createResetCoordinator } = require('./services/resetCoordinator');
 const { closeGatewayResetResources } = require('./services/gatewayResetCloser');
-const { registerGatewayResetWriters } = require('./services/gatewayResetWriters');
+const { registerGatewayResetWriters, registerGatewayResetRetention } = require('./services/gatewayResetWriters');
 const { createResetLifecycle } = require('./services/resetLifecycle');
 const { failClosedResetWipe } = require('./services/resetWipe');
 const { cat, safeErrorLabel } = require('./services/logger');
@@ -111,6 +111,7 @@ async function startGateway(lifecycle) {
     await conversationControl.setServiceReady(true);
     archiveRetention = await require('./services/conversations/retention').startRetention(conversationArchive,
         () => log.error('Archivo: falló la purga diaria; revisar retención.'), attachmentStore);
+    registerGatewayResetRetention(lifecycle, archiveRetention);
     internalBus.startInternalBus({ lifecycle, archive: conversationArchive, attachmentStore, controlService: conversationControl,
         getAdapter: (channel, accountId) => {
             const adapter = adapters.get(channel);

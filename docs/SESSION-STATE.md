@@ -2056,3 +2056,16 @@ que esa operación termine.
 BUG-085 sigue abierto. Restan la auditoría final de escritores, conectar el wipe
 seguro y probar crashes y reinicios entre procesos. El reset continúa
 deshabilitado.
+
+## Drenaje de la retención del archivo
+
+La purga diaria del archivo de conversaciones puede coincidir con un reset. El
+runtime registra ahora el cierre de retención como quiescer: cancela el intervalo
+y espera el sweep ya iniciado antes de que el coordinator llame a Brain. Si el
+sweep no termina dentro del límite global, el coordinator falla cerrado sin
+purga. La prueba retiene el sweep en curso y comprueba que Brain no se llama
+hasta liberar el trabajo; también verifica que el intervalo queda cancelado.
+
+BUG-085 sigue abierto. Restan la auditoría de escritores y efectos desacoplados,
+conectar el wipe Linux con su preflight, y verificar `restart_pending` tras
+crashes y recreación. El reset continúa deshabilitado.
