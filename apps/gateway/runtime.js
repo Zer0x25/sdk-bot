@@ -3,7 +3,7 @@ const { bulkUpsertContactsMetadata, cleanContactsDB, contactStore, contactIdenti
 const contactSyncQueue = require('./services/contactSyncQueue');
 const { flushToDisk } = require('./services/db');
 const { getCountryFromPhone } = require('./services/metadataService');
-const { handleIncomingMessage, handlePresenceUpdate, drainConversation, drainAllConversations } = require('./handlers/messageHandler');
+const { handleIncomingMessage, handlePresenceUpdate, drainConversation, drainAllConversations, stopForReset: stopMessageHandler } = require('./handlers/messageHandler');
 const messageQueue = require('./services/messageQueue');
 const broadcastService = require('./services/broadcastService');
 const { startStatusServer, channels } = require('./services/statusServer');
@@ -324,6 +324,7 @@ async function handleExit(exitCode = 0) {
 function start(journal) {
     const lifecycle = createResetLifecycle();
     registerGatewayResetWriters(lifecycle);
+    lifecycle.registerQuiescer(stopMessageHandler);
     setResetCoordinator(createResetCoordinator({
         lifecycle,
         journal,
