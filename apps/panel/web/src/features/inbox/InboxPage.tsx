@@ -647,13 +647,14 @@ export function InboxPage() {
   const canOverrideOwner = Boolean(control?.ownerId && actor && actor.id !== control.ownerId
     && actor.capabilities.includes('control:override'));
   const ownerCanAct = Boolean(!control?.ownerId || actor?.id === control.ownerId || canOverrideOwner);
+  const ownerCanSend = Boolean(control?.ownerId && actor?.id === control.ownerId);
   const controlConfirmed = control?.status === 'confirmed';
   const currentControlBusy = controlMutation.isPending && controlMutation.variables?.conversationId === conversationId;
   const currentControlError = controlMutation.isError && controlMutation.variables?.conversationId === conversationId
     ? asError(controlMutation.error) : null;
   const pendingResumeError = pendingResumeQuery.isError ? asError(pendingResumeQuery.error) : null;
   const canTakeover = Boolean(actor?.capabilities.includes('control:write') && controlConfirmed
-    && control?.lifecycle === 'open' && control?.accessPolicy !== 'ignored'
+    && control?.lifecycle === 'open'
     && !selectedConversation?.requiresReview && ownerCanAct && !currentControlBusy);
   const canRelease = Boolean(actor?.capabilities.includes('control:write') && controlConfirmed
     && control?.automationMode === 'human' && ownerCanAct && !currentControlBusy);
@@ -663,11 +664,23 @@ export function InboxPage() {
     && control?.lifecycle === 'resolved' && !currentControlBusy);
   const canSend = Boolean(actor?.capabilities.includes('messages:send') && selectedAccount?.capabilities.reply
     && selectedAccount.status === 'connected' && controlConfirmed && control?.automationMode === 'human'
-    && control.lifecycle === 'open' && !selectedConversation?.requiresReview && ownerCanAct);
+    && control.lifecycle === 'open' && control.accessPolicy !== 'ignored'
+    && !selectedConversation?.requiresReview && ownerCanSend);
   const canReconcile = Boolean(actor?.capabilities.includes('conversations:read')
     && actor.capabilities.includes('messages:send') && ownerCanAct);
   const effectiveAccessAllowed = control?.accessPolicy === 'allowed'
     || control?.accessPolicy === 'neutral' && sessionQuery.data?.policy.globalMode === 'allowed_all';
+  const releaseAutomationBlockers = [
+    control?.accessPolicy === 'ignored' ? 'el contacto está ignorado' : null,
+    control?.accessPolicy === 'neutral' && sessionQuery.data?.policy.globalMode === 'ignored_all'
+      ? 'el modo global impide responder a contactos neutros' : null,
+    control?.requiresReview || selectedConversation?.requiresReview ? 'la conversación requiere revisión' : null,
+    sessionQuery.data?.policy.globalPaused ? 'la pausa global está activa' : null,
+    control?.lifecycle === 'resolved' ? 'el chat está resuelto y necesita una entrada nueva para reabrirse' : null
+  ].filter((reason): reason is string => Boolean(reason));
+  const releaseAutomationWarning = releaseAutomationBlockers.length
+    ? `La IA no responderá tras la devolución mientras sigan activos estos bloqueos: ${releaseAutomationBlockers.join('; ')}.`
+    : null;
   const canAssist = Boolean(actor?.capabilities.includes('admin:write') && actor.capabilities.includes('conversations:read')
     && selectedAccount?.channel === 'whatsapp' && effectiveAccessAllowed && controlConfirmed
     && control?.lifecycle === 'open' && !control?.requiresReview && !selectedConversation?.requiresReview);
@@ -762,6 +775,7 @@ export function InboxPage() {
         controlError={currentControlError}
         controlNotice={controlNotice}
         releaseOptionsOpen={releaseOptionsOpen}
+        releaseAutomationWarning={releaseAutomationWarning}
         pendingResume={pendingResumeQuery.data}
         pendingResumeLoading={pendingResumeQuery.isLoading || pendingResumeQuery.isFetching}
         pendingResumeError={pendingResumeError}

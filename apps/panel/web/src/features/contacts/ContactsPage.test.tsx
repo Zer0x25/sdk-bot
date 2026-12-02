@@ -119,6 +119,15 @@ describe('contact management', () => {
     expect(await screen.findByRole('heading', { name: 'Contactos' })).toBeInTheDocument();
     expect(await screen.findByText('Ana Pérez')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /Ana Pérez/ })).getByText('WhatsApp')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Contacto' })).toBeInTheDocument();
+    const contactRow = screen.getByRole('row', { name: /Ana Pérez/ });
+    expect(within(contactRow).getByText('WhatsApp').closest('td')).toHaveAttribute('data-label', 'Canal');
+    expect(within(contactRow).getByRole('combobox', { name: 'Permiso de Ana Pérez' }).closest('td'))
+      .toHaveAttribute('data-label', 'Permiso');
+    expect(within(contactRow).getByRole('combobox', { name: 'Perfil IA de Ana Pérez' }).closest('td'))
+      .toHaveAttribute('data-label', 'Perfil IA');
+    expect(within(contactRow).getByRole('link', { name: 'Abrir chat' }).closest('td'))
+      .toHaveAttribute('data-label', 'Conversación');
     expect(screen.queryByText('111@s.whatsapp.net')).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Permiso de Ana Pérez' }), 'ignored');

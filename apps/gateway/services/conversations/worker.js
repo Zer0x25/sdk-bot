@@ -1481,12 +1481,12 @@ function claimOutboundIntent(input) {
         const expected = current.controlSnapshot;
         const control = current.conversationId ? controlState(current.conversationId) : null;
         const policy = controlPolicy();
-        const ownerAllowed = !control?.ownerId || control.ownerId === current.actorId || current.policy?.overrideOwner === true;
+        const ownerAllowed = Boolean(control?.ownerId && control.ownerId === current.actorId);
         const eligible = control && !control.requiresReview && !policy.requiresReview && control.lifecycle === 'open'
             && control.status === 'confirmed' && control.automationMode === 'human' && control.accessPolicy !== 'ignored'
             && ownerAllowed;
         let rejection = null;
-        if (control?.ownerId && control.ownerId !== current.actorId && !ownerAllowed) rejection = 'OUTBOUND_CONTROL_OWNER_CONFLICT';
+        if (control && !ownerAllowed) rejection = 'OUTBOUND_CONTROL_OWNER_CONFLICT';
         else if (!authority.serviceReady || authority.mode !== 'sqlite' || !expected
             || expected.conversationId !== current.conversationId || expected.controlVersion !== control?.controlVersion
             || expected.contextVersion !== control?.contextVersion || expected.policyVersion !== policy.policyVersion || !eligible) {

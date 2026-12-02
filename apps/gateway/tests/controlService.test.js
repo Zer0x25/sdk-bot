@@ -251,6 +251,73 @@ test('F5.4 API uses signed actor identity, expectedVersion and durable operation
     assert.equal(profileUpdate.response.conversation.control.profileKey, 'default');
 });
 
+test('F6 panel send requires claiming an unowned human handoff first', async t => {
+    const previousSecret = process.env.SDK_PANEL_GATEWAY_SECRET;
+    process.env.SDK_PANEL_GATEWAY_SECRET = 'test-unowned-human-handoff-panel-secret-32-bytes';
+    t.after(() => { if (previousSecret === undefined) delete process.env.SDK_PANEL_GATEWAY_SECRET;
+        else process.env.SDK_PANEL_GATEWAY_SECRET = previousSecret; });
+    const { archive, accountId, migrationId } = await fixture(t, ['111']);
+    await cutover(archive, migrationId);
+    const service = createControlService(archive, { drainConversation: () => ({ drained: true }) });
+    const target = await service.resolveLegacyTarget({ targetId: '111', channel: 'whatsapp', accountId });
+    await service.setLegacyControl({ targetId: '111', channel: 'whatsapp', accountId,
+        action: 'customer_handoff', reason: 'customer_request' });
+    const unowned = await archive.controlState(target.conversationId);
+    assert.equal(unowned.automationMode, 'human');
+    assert.equal(unowned.ownerId, null);
+
+    let providerCalls = 0;
+    const adapter = Object.assign(new ChannelAdapter('whatsapp'), { archive, accountId,
+        async sendMessageRaw() { providerCalls += 1; return { key: { id: `human-provider-${providerCalls}` } }; }
+    });
+    const route = createSessionApi(() => ({ globalMode: 'allowed_all', globalPaused: false,
+        policyVersion: '1' }), archive, () => ({}), () => 'connected', service, () => adapter);
+    const actor = { id: randomUUID(), capabilities: ['control:write', 'messages:send'] };
+    async function request(method, pathname, body = null, headers = {}, requestActor = actor) {
+        let status, response;
+        const res = { writeHead(value) { status = value; }, end(value) { response = JSON.parse(value); } };
+        try {
+            await route({ method, url: pathname, headers }, res,
+                { actor: requestActor, requestId: randomUUID() }, pathname,
+                body === null ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body)));
+        } catch (error) { return { status: error.status, response: { code: error.code, message: error.message } }; }
+        return { status, response };
+    }
+
+    const sendPath = `/v1/conversations/${target.conversationId}/messages`;
+    const blocked = await request('POST', sendPath, { expectedVersion: unowned.controlVersion,
+        clientMessageId: randomUUID(), text: 'respuesta antes de reclamar' });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.response.code, 'CONTROL_OWNER_CONFLICT');
+    assert.match(blocked.response.message, /Toma el control antes de responder/);
+    assert.equal(providerCalls, 0);
+
+    const takeover = await request('POST', `/v1/conversations/${target.conversationId}/takeover`,
+        { expectedVersion: unowned.controlVersion }, { 'idempotency-key': 'claim-unowned-human-001' });
+    assert.equal(takeover.status, 200, JSON.stringify(takeover));
+    assert.equal(takeover.response.conversation.control.ownerId, actor.id);
+    const overrideActor = { id: randomUUID(), capabilities: ['control:write', 'control:override', 'messages:send'] };
+    const directOverrideSend = await request('POST', sendPath, {
+        expectedVersion: takeover.response.conversation.control.controlVersion,
+        clientMessageId: randomUUID(), text: 'respuesta sin tomar control explícito'
+    }, {}, overrideActor);
+    assert.equal(directOverrideSend.status, 409);
+    assert.equal(directOverrideSend.response.code, 'CONTROL_OWNER_CONFLICT');
+    assert.equal(providerCalls, 0);
+
+    const overrideTakeover = await request('POST', `/v1/conversations/${target.conversationId}/takeover`, {
+        expectedVersion: takeover.response.conversation.control.controlVersion, overrideOwner: true
+    }, { 'idempotency-key': 'override-takeover-001' }, overrideActor);
+    assert.equal(overrideTakeover.status, 200, JSON.stringify(overrideTakeover));
+    assert.equal(overrideTakeover.response.conversation.control.ownerId, overrideActor.id);
+    const sent = await request('POST', sendPath, {
+        expectedVersion: overrideTakeover.response.conversation.control.controlVersion,
+        clientMessageId: randomUUID(), text: 'respuesta después de reclamar'
+    }, {}, overrideActor);
+    assert.equal(sent.status, 202);
+    assert.equal(providerCalls, 1);
+});
+
 test('BUG-075 authenticated reconciliation correlates accepted output before advancing pending inbound', async t => {
     const previousSecret = process.env.SDK_PANEL_GATEWAY_SECRET;
     process.env.SDK_PANEL_GATEWAY_SECRET = 'test-outbound-reconciliation-secret-32-bytes';

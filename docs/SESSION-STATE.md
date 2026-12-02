@@ -1735,6 +1735,11 @@ Cierres históricos: commits F2C.1/F2C.2/F2D/F2E.1 están en el log local; F2B.3
   (46/46), `npm run build`; `git diff --check` limpio. Se usaron respuestas API
   simuladas. No se hizo inspección visual con navegador/viewport móvil ni se usaron
   canales reales. Evidencia: [F4.4](F4.4-LISTAS-INFINITAS.md).
+- Seguimiento de usabilidad móvil/teclado 2026-12-02: navegación y Contactos se
+  verificaron en 320 × 720 y 390 × 844 con labels visibles, tarjetas sin overflow,
+  búsqueda de altura normal y foco por Tab/Enter. E2E con fixtures pasó en ambas
+  dimensiones y axe pasó 4/4. La verificación integral del árbol compartido reportó
+  71/72; ver límite exacto en [F4 móvil/teclado](F4-MOVIL-TECLADO.md).
 
 ## U4-IA — proveedores y cascada (sin publicar)
 
@@ -2182,3 +2187,36 @@ Unidad integrada en `main` (`5c216c9`, PR #42):
   `git diff --check`: limpios.
 - Los reinicios se simularon con fixtures; no se reinició systemd/Docker ni se
   ejecutó un reset real.
+
+## Seguimiento F6 — propiedad de handoff y devolución a IA — 2026-12-02
+
+- La revisión de `SPEC-OPERATIVA-V1.md` confirmó que `human` con `ownerId=null`
+  puede originarse en un handoff, pero exige TakeControl antes de enviar. El
+  takeover en ese estado sí está permitido y asigna el actor autenticado. Se
+  registró BUG-086: la ruta de sesión y el claim directo del outbox aceptaban
+  mensajes sin propietario; además, `control:override` permitía enviar como otro
+  owner sin takeover. La ruta y el worker ahora exigen owner igual al actor; un
+  operador con override puede transferir el control explícitamente y luego enviar.
+  El panel bloquea el envío en ambos casos y deja visible TakeControl donde está
+  autorizado.
+- Se registró BUG-087: el hilo no bloqueaba ni explicaba `accessPolicy=ignored`,
+  y escondía TakeControl en un estado donde sirve para detener IA sin autorizar
+  respuestas manuales. Ahora el envío queda bloqueado con motivo visible y la
+  toma de control sigue disponible.
+- Se registró BUG-088: la devolución a IA no advertía antes de mostrar sus
+  opciones sobre bloqueos conocidos por la sesión/hilo. El panel avisa por
+  contacto ignorado, `ignored_all`, revisión, pausa global o lifecycle resuelto;
+  `policy.updated` y resync invalidan la sesión cacheada para refrescarlo. El
+  fallback de vista previa se conserva cuando no hay aviso local.
+- Regresiones: `controlService.test.js` y `outboundIntent.test.js`, 25/25; `App.test.tsx`,
+  27/27; `composer-isolation.test.tsx`, 3/3 tras completar su fixture con la
+  política y snapshot obligatorios por `SessionResponse`. Gateway lint/typecheck,
+  panel typecheck y `git diff --check` pasan. El primer `npm run check` integrado
+  encontró que el fixture de composer-isolation omitía campos requeridos de
+  `SessionResponse`; se completó y la prueba pasa. Tras endurecer también la ruta
+  de `control:override`, el check final `cd apps/gateway && npm run check` terminó
+  con exit 0: Panel 75/75, `panelWebBuild` 1/1, Gateway 624/624, lint,
+  typecheck y builds pasan. `git diff --check` limpio.
+- No se usaron proveedores ni cuentas de canal reales. BUG-086–088 quedan cerrados
+  con el commit local de esta unidad. El informe móvil/teclado F4 permanece en
+  [F4-MOVIL-TECLADO](F4-MOVIL-TECLADO.md), sin duplicarlo aquí.

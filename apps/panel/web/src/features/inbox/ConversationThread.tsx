@@ -53,6 +53,7 @@ interface Props {
   controlError: Error | null;
   controlNotice: string | null;
   releaseOptionsOpen: boolean;
+  releaseAutomationWarning?: string | null;
   pendingResume?: PendingResumeResponse;
   pendingResumeLoading: boolean;
   pendingResumeError: Error | null;
@@ -115,6 +116,8 @@ function messageBody(content: Message['content']) {
 
 const timeFormatter = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit' });
 const searchTimeFormatter = new Intl.DateTimeFormat('es-CL', { dateStyle: 'short', timeStyle: 'short' });
+const MAX_OUTGOING_MESSAGE_CODE_POINTS = 4096;
+const MAX_OUTGOING_MESSAGE_UTF8_BYTES = 16 * 1024;
 
 function formatTime(timestamp: string) {
   const date = new Date(timestamp);
@@ -162,7 +165,7 @@ function ConversationThreadComponent(props: Props) {
     onMessageSearchInputChange, onLoadMoreMessageSearch, onRetryMessageSearch,
     actor, account, canTakeover, canRelease, canResolve, canReopen, canSend, canAssist, assistance,
     assistanceLoading, assistanceError, onPrepareAssistance, onUseAssistedDraft, controlBusy, controlError,
-    controlNotice, releaseOptionsOpen, pendingResume, pendingResumeLoading, pendingResumeError, selectedPendingIds,
+    controlNotice, releaseOptionsOpen, releaseAutomationWarning, pendingResume, pendingResumeLoading, pendingResumeError, selectedPendingIds,
     onTakeover, onRelease, onOpenPendingResume, onTogglePendingResume, onReleaseFutureOnly,
     onReleaseSelectedPending, onCancelReleaseOptions, onResolve, onReopen, sendBusy, sendError,
     uncertainSend, onSubmitMessage, onRetryUncertainSend, onRestoreUncertainDraft, canReconcile, reconciliationOpen,
@@ -279,8 +282,12 @@ function ConversationThreadComponent(props: Props) {
   function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      onSubmitMessage(draft);
+      submitDraft();
     }
+  }
+
+  function submitDraft() {
+    if (composerEnabled) onSubmitMessage(draft);
   }
 
   // Reset draft when switching conversations.
@@ -290,20 +297,30 @@ function ConversationThreadComponent(props: Props) {
 
   const control = conversation?.control;
   const controlLabel = control?.status === 'taking_control' ? 'Tomando control…'
-    : control?.automationMode === 'human' ? (control.ownerId && actor?.id === control.ownerId ? 'Atención humana · a tu cargo' : 'Atención humana')
+    : control?.automationMode === 'human' ? (control.ownerId
+      ? actor?.id === control.ownerId ? 'Atención humana · a tu cargo' : 'Atención humana · otro operador'
+      : 'Atención humana · sin asignar')
       : control?.automationMode === 'ai' ? 'Atención IA' : 'Atención pausada';
+  const draftCodePoints = Array.from(draft).length;
+  const draftUtf8Bytes = new TextEncoder().encode(draft).byteLength;
+  const draftExceedsLimit = draftCodePoints > MAX_OUTGOING_MESSAGE_CODE_POINTS
+    || draftUtf8Bytes > MAX_OUTGOING_MESSAGE_UTF8_BYTES;
+  const composerBlockedByIgnored = control?.accessPolicy === 'ignored';
   const uncertainSameDraft = Boolean(uncertainSend && draft.trim() === uncertainSend.text);
-  const composerEnabled = Boolean(canSend && !sendBusy && draft.trim() && !uncertainSend);
+  const composerEnabled = Boolean(canSend && !sendBusy && draft.trim() && !uncertainSend
+    && !draftExceedsLimit && !composerBlockedByIgnored && control?.ownerId);
   const composerStatus = !account ? 'No se encontró la cuenta del canal.'
     : account.status !== 'connected' ? 'El canal está desconectado; el borrador queda en el panel.'
       : !account.capabilities.reply ? 'Este canal no permite responder desde el panel.'
         : control?.status === 'taking_control' ? 'La toma de control todavía no está confirmada.'
-          : control?.automationMode !== 'human' ? 'Toma el control para responder desde aquí.'
-            : control?.lifecycle !== 'open' ? 'Reabre la conversación para responder.'
-              : control?.ownerId && actor?.id !== control.ownerId && !actor?.capabilities.includes('control:override')
-                ? 'La conversación pertenece a otro operador.'
-                  : control?.requiresReview || conversation?.requiresReview ? 'La identidad requiere revisión antes de responder.'
-                    : !actor?.capabilities.includes('messages:send') ? 'Tu cuenta no tiene permiso para enviar mensajes.' : null;
+          : control?.accessPolicy === 'ignored' ? 'El contacto está ignorado; quita esa regla antes de responder.'
+            : control?.automationMode !== 'human' ? 'Toma el control para responder desde aquí.'
+                : control?.lifecycle !== 'open' ? 'Reabre la conversación para responder.'
+                  : !control?.ownerId ? 'Toma el control para asignar la atención antes de responder.'
+                    : actor?.id !== control.ownerId
+                      ? 'La conversación pertenece a otro operador. Toma el control antes de responder.'
+                      : control?.requiresReview || conversation?.requiresReview ? 'La identidad requiere revisión antes de responder.'
+                        : !actor?.capabilities.includes('messages:send') ? 'Tu cuenta no tiene permiso para enviar mensajes.' : null;
 
   function reconciliationDraft(item: OutboundReconciliationItem) {
     return reconciliationDrafts[item.id] ?? { note: '', providerMessageId: '' };
@@ -425,7 +442,7 @@ function ConversationThreadComponent(props: Props) {
                 </button>
               )}
               {control?.status === 'taking_control' && <span className="control-pending" role="status">Tomando control…</span>}
-              {canTakeover && control?.automationMode !== 'human' && (
+              {canTakeover && (control?.automationMode !== 'human' || control.ownerId !== actor?.id) && (
                 <button className="thread-control-button is-primary" type="button" onClick={onTakeover} disabled={controlBusy}>
                   {controlBusy ? 'Tomando control…' : 'Tomar control'}
                 </button>
@@ -486,6 +503,9 @@ function ConversationThreadComponent(props: Props) {
             <section className="release-policy-panel" aria-label="Elegir cómo devolver el control a la IA">
               <h3>Devolver el control a la IA</h3>
               <p>Elige si la IA atenderá solo mensajes nuevos o si procesará entradas recientes que todavía no tienen respuesta confirmada.</p>
+              {releaseAutomationWarning && (
+                <p className="release-policy-warning" role="status">{releaseAutomationWarning}</p>
+              )}
               <div className="release-policy-actions">
                 <button className="thread-control-button" type="button" onClick={onReleaseFutureOnly} disabled={controlBusy}>
                   Solo mensajes futuros
@@ -509,7 +529,7 @@ function ConversationThreadComponent(props: Props) {
                       )}
                     </div>
                   )}
-                  {pendingResume.automationMayBeBlocked && (
+                  {pendingResume.automationMayBeBlocked && !releaseAutomationWarning && (
                     <p className="release-policy-warning" role="status">
                       La política de acceso, la revisión de identidad o la pausa global puede impedir que la IA responda.
                     </p>
@@ -698,14 +718,13 @@ function ConversationThreadComponent(props: Props) {
             )}
           </div>
           <footer className="composer-preview" aria-label="Compositor de mensajes">
-            <form className="composer-form" onSubmit={event => { event.preventDefault(); onSubmitMessage(draft); }}>
+            <form className="composer-form" onSubmit={event => { event.preventDefault(); submitDraft(); }}>
               <textarea
                 aria-label="Escribir mensaje"
                 placeholder={composerStatus || 'Escribe una respuesta…'}
                 value={draft}
                 onChange={event => setDraft(event.target.value)}
                 onKeyDown={handleComposerKeyDown}
-                maxLength={4096}
                 disabled={!canSend || sendBusy}
                 rows={2}
               />
@@ -713,8 +732,16 @@ function ConversationThreadComponent(props: Props) {
                 <SendHorizontal aria-hidden="true" size={17} />
               </button>
             </form>
+            <span className={`composer-count${draftExceedsLimit ? ' is-over-limit' : ''}`}>
+              {draftCodePoints} / {MAX_OUTGOING_MESSAGE_CODE_POINTS} puntos · {draftUtf8Bytes} / {MAX_OUTGOING_MESSAGE_UTF8_BYTES} bytes UTF-8
+            </span>
+            {draftExceedsLimit && (
+              <span className="composer-limit-error" role="alert">
+                El borrador supera el límite para enviar y se conserva aquí.
+              </span>
+            )}
             {sendBusy && <span className="composer-state" role="status">Guardando y enviando…</span>}
-            {!canSend && !sendBusy && <span className="composer-state">{composerStatus}</span>}
+            {(!canSend || composerBlockedByIgnored) && !sendBusy && <span className="composer-state">{composerStatus}</span>}
             {sendError && <span className="composer-error" role="alert">{sendError.message}</span>}
             {uncertainSend && (
               <div className="composer-uncertain" role="alert">

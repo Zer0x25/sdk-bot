@@ -57,6 +57,110 @@ test('skip-link recibe el primer foco de teclado', async ({ page }, testInfo) =>
   await expect(page.getByRole('link', { name: 'Saltar al contenido' })).toBeFocused();
 });
 
+test('navegación y tarjetas de contactos se leen y recorren en móvil', async ({ page }, testInfo) => {
+  if (!['320-system', '390-light'].includes(testInfo.project.name)) {
+    test.skip();
+    return;
+  }
+
+  const conversationId = '11111111-1111-4111-8111-111111111111';
+  const accountId = '33333333-3333-4333-8333-333333333333';
+  const contactId = '22222222-2222-4222-8222-222222222222';
+  const snapshot = { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' };
+  await page.route('**/api/v1/session**', route => route.fulfill({ json: {
+    actor: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', displayName: 'Operador', capabilities: ['conversations:read', 'conversations:write'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' }, snapshot
+  } }));
+  await page.route('**/api/v1/profiles**', route => route.fulfill({ json: {
+    items: [{ key: 'default', name: 'Predeterminado' }]
+  } }));
+  await page.route('**/api/v1/accounts**', route => route.fulfill({ json: {
+    items: [{ id: accountId, channel: 'whatsapp', displayName: 'WhatsApp', status: 'connected',
+      capabilities: { attachments: true, deliveryReceipt: false, edit: false, historySync: true, readReceipt: false, reply: true } }]
+  } }));
+  await page.route('**/api/v1/conversations**', route => route.fulfill({ json: {
+    items: [{
+      id: conversationId,
+      accountId,
+      contactId,
+      canonicalIdentityId: contactId,
+      aggregateVersion: '1',
+      control: { accessPolicy: 'allowed', automationMode: 'ai', contextVersion: '1', controlVersion: '1',
+        handoffReason: null, lifecycle: 'open', ownerId: null, profileKey: null, requiresReview: false,
+        reviewReasons: [], status: 'confirmed', takenAt: null },
+      displayName: 'Ana Pérez',
+      historyCoverage: { kind: 'capturing_since', capturingSince: '2026-10-20T12:00:00.000Z' },
+      lastActivityAt: '2026-10-20T12:00:00.000Z',
+      requiresReview: false,
+      unreadCount: 0
+    }], nextCursor: null, snapshot
+  } }));
+
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/contacts`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Contactos' })).toBeVisible();
+  await expect(page.getByText('Ana Pérez')).toBeVisible();
+
+  const navigation = page.getByRole('navigation', { name: 'Navegación principal' });
+  const navigationLinks = navigation.locator('a.rail-link');
+  await expect(navigationLinks).toHaveCount(7);
+  expect(await navigation.locator('.rail-link-label').allTextContents()).toEqual([
+    'Bandeja', 'Resumen', 'Contactos', 'Canales', 'Asistente', 'Ajustes', 'Sistema'
+  ]);
+  const navigationFits = await navigationLinks.evaluateAll(links => links.every(link => {
+    const rect = link.getBoundingClientRect();
+    const label = link.querySelector('.rail-link-label');
+    return rect.width >= 44 && rect.height >= 44 && rect.left >= 0 && rect.right <= window.innerWidth + 1
+      && Boolean(label && label.getBoundingClientRect().width > 0
+        && label.scrollWidth <= label.clientWidth + 1);
+  }));
+  expect(navigationFits).toBe(true);
+  await expect(navigation.getByRole('button', { name: /Cambiar tema/ })).toBeVisible();
+
+  const contactRow = page.locator('.contacts-table tbody tr').first();
+  const contactLabels = ['Canal', 'Permiso', 'Perfil IA', 'Conversación'];
+  for (const label of contactLabels) {
+    const cell = contactRow.locator(`td[data-label="${label}"]`);
+    await expect(cell).toBeVisible();
+    const pseudoLabel = await cell.evaluate(element => getComputedStyle(element, '::before').content);
+    expect(pseudoLabel).toContain(label);
+  }
+
+  const skipLink = page.getByRole('link', { name: 'Saltar al contenido' });
+  await page.keyboard.press('Tab');
+  await expect(skipLink).toBeFocused();
+  for (const label of ['Bandeja', 'Resumen', 'Contactos']) {
+    await page.keyboard.press('Tab');
+    await expect(navigation.getByRole('link', { name: label })).toBeFocused();
+  }
+  await page.keyboard.press('Enter');
+  await expect(navigation.getByRole('link', { name: 'Contactos' })).toHaveAttribute('aria-current', 'page');
+
+  const search = page.getByRole('searchbox', { name: 'Buscar contactos' });
+  const searchHeight = await page.locator('.contacts-search').evaluate(element => element.getBoundingClientRect().height);
+  expect(searchHeight).toBeGreaterThanOrEqual(44);
+  expect(searchHeight).toBeLessThanOrEqual(52);
+  for (let attempt = 0; attempt < 8 && !(await search.evaluate(element => element === document.activeElement)); attempt += 1) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(search).toBeFocused();
+  const searchFocusRing = await page.locator('.contacts-search').evaluate(element => getComputedStyle(element).boxShadow);
+  expect(searchFocusRing).not.toBe('none');
+
+  const pageOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(pageOverflow).toBeLessThanOrEqual(1);
+  await test.info().attach(`contactos-${testInfo.project.name}`, {
+    body: await page.screenshot(),
+    contentType: 'image/png'
+  });
+
+  await navigation.getByRole('link', { name: 'Bandeja' }).click();
+  await expect(page.locator('.conversation-column')).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Buscar conversaciones por contacto' })).toBeVisible();
+  await expect(page.locator('.conversation-card').first()).toBeVisible();
+  const inboxOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(inboxOverflow).toBeLessThanOrEqual(1);
+});
+
 test('reduced motion: sin animación ni transición activa', async ({ page }, testInfo) => {
   if (testInfo.project.name !== 'a11y-keyboard') {
     test.skip();

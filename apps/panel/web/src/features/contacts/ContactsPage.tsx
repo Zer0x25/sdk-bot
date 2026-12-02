@@ -204,14 +204,14 @@ export function ContactsPage() {
                       <span className="contacts-name">{displayName}</span>
                       {conversation.requiresReview && <span className="contacts-review">Requiere revisión</span>}
                     </th>
-                    <td>{account ? channelLabels[account.channel] : 'No disponible'}</td>
-                    <td>{canManage ? (
+                    <td data-label="Canal">{account ? channelLabels[account.channel] : 'No disponible'}</td>
+                    <td data-label="Permiso">{canManage ? (
                       <select aria-label={`Permiso de ${displayName}`} value={conversation.control.accessPolicy}
                         disabled={busy} onChange={event => saveAccess(conversation, event.currentTarget.value)}>
                         <option value="neutral">Neutro</option><option value="allowed">Permitido</option><option value="ignored">Ignorado</option>
                       </select>
                     ) : accessLabels[conversation.control.accessPolicy]}</td>
-                    <td>{canManage ? (
+                    <td data-label="Perfil IA">{canManage ? (
                       <select aria-label={`Perfil IA de ${displayName}`} value={profileKey || ''}
                         disabled={busy || profilesQuery.isPending || profilesQuery.isError}
                         onChange={event => saveProfile(conversation, event.currentTarget.value)}>
@@ -220,7 +220,7 @@ export function ContactsPage() {
                         {profiles.map(profile => <option key={profile.key} value={profile.key}>{profile.name}</option>)}
                       </select>
                     ) : profileKey || 'Heredado del sistema'}</td>
-                    <td><Link className="contacts-open-link" to={`/${conversation.id}`}>
+                    <td data-label="Conversación"><Link className="contacts-open-link" to={`/${conversation.id}`}>
                       <MessageCircleMore aria-hidden="true" size={15} /> Abrir chat
                     </Link></td>
                   </tr>

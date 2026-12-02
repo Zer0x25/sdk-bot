@@ -278,8 +278,10 @@ Evidencia F3.1: [lectura autenticada](F3.1-LECTURA-AUTENTICADA.md). F3.2:
   separado; el shell tiene CSS responsive y una prueba de acceso por teclado.
 
 **Aceptación F4:** leer hilos largos y reconectar sin saltos ni mensajes duplicados;
-navegación por teclado probada. La validación visual en viewport móvil sigue pendiente.
-Compositor todavía no ofrece enviar.
+navegación por teclado probada. La navegación/contactos se comprobaron en viewport
+320 × 720 y 390 × 844 con Playwright; hilo/compositor tiene evidencia F6.4. Límites:
+sin dispositivo físico ni teclado virtual móvil. Evidencia: [F4 móvil/teclado](F4-MOVIL-TECLADO.md).
+El envío del compositor se incorporó después en F6.
 
 ## Fase 5 — Control exclusivo, salida y contexto IA
 

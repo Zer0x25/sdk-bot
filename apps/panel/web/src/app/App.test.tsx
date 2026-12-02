@@ -89,14 +89,19 @@ function jsonResponse(value: unknown, status = 200) {
   });
 }
 
-function installApiMock(options: { empty?: boolean; listError?: boolean; pagination?: boolean; listPagination?: boolean; cursorExpired?: boolean; media?: boolean; mediaAvailable?: boolean; assistant?: boolean; assistantOlderReference?: boolean; reconciliation?: boolean; reconciliationExisting?: boolean } = {}) {
+function installApiMock(options: { empty?: boolean; listError?: boolean; pagination?: boolean; listPagination?: boolean; cursorExpired?: boolean; media?: boolean; mediaAvailable?: boolean; assistant?: boolean; assistantOlderReference?: boolean; reconciliation?: boolean; reconciliationExisting?: boolean; globalPaused?: boolean; controlMode?: 'ignored_off' | 'ignored_human' | 'unassigned_human' | 'other_human' } = {}) {
   let markedRead = false;
   let sentBody: { text?: string; clientMessageId?: string } | null = options.reconciliationExisting
     ? { text: 'respuesta que quedó incierta', clientMessageId: '11111111-1111-4111-8111-111111111111' } : null;
   let reconciled = false;
   const projectedConversation = () => {
-    const current = options.reconciliation ? { ...conversation, control: { ...conversation.control,
-      automationMode: 'human' as const, ownerId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } } : conversation;
+    const controlled = options.controlMode ? { ...conversation, control: { ...conversation.control,
+      accessPolicy: options.controlMode.startsWith('ignored') ? 'ignored' as const : 'allowed' as const,
+      automationMode: options.controlMode === 'ignored_off' ? 'off' as const : 'human' as const,
+      ownerId: options.controlMode === 'ignored_human' ? 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+        : options.controlMode === 'other_human' ? 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' : null } } : conversation;
+    const current = options.reconciliation ? { ...controlled, control: { ...controlled.control,
+      automationMode: 'human' as const, ownerId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } } : controlled;
     return markedRead ? { ...current, unreadCount: 0 } : current;
   };
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -110,6 +115,11 @@ function installApiMock(options: { empty?: boolean; listError?: boolean; paginat
       return jsonResponse({ actor: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', displayName: 'Operador',
         capabilities: ['conversations:read', 'admin:write', 'messages:send'] },
       policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' }, snapshot });
+    }
+    if (url.pathname === '/api/v1/session' && options.controlMode) {
+      return jsonResponse({ actor: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', displayName: 'Operador',
+        capabilities: ['conversations:read', 'conversations:write', 'control:write', 'control:override', 'messages:send'] },
+      policy: { globalMode: 'allowed_all', globalPaused: Boolean(options.globalPaused), policyVersion: '1' }, snapshot });
     }
     if (url.pathname === '/api/v1/accounts') return jsonResponse({ items: [account] });
     if (url.pathname === '/api/v1/summary') {
@@ -166,6 +176,11 @@ function installApiMock(options: { empty?: boolean; listError?: boolean; paginat
         candidateCount: 0, truncated: false, excludedPendingDispatchCount: 0, excludedUnprocessableCount: 0,
         uncertainOutboundCount: reconciled ? 0 : 1, automationMayBeBlocked: false });
     }
+    if (url.pathname === `/api/v1/conversations/${conversationId}/pending-resume` && options.globalPaused) {
+      return jsonResponse({ conversationId, controlVersion: '1', selectionVersion: 'c'.repeat(64), candidates: [],
+        candidateCount: 0, truncated: false, excludedPendingDispatchCount: 0, excludedUnprocessableCount: 0,
+        uncertainOutboundCount: 0, automationMayBeBlocked: true });
+    }
     if (url.pathname === `/api/v1/conversations/${conversationId}/outbound-reconciliations` && options.reconciliation) {
       return jsonResponse({ items: reconciled || !sentBody ? [] : [{ id: '99999999-9999-4999-8999-999999999999',
         conversationId, channel: 'whatsapp', source: 'human', text: sentBody.text || '',
@@ -205,6 +220,10 @@ function installApiMock(options: { empty?: boolean; listError?: boolean; paginat
 const liveMessage = {
   ...message('99999999-9999-4999-8999-999999999999', 'Mensaje nuevo en vivo', '2026-10-20T12:01:00.000Z'),
   inboundSeq: '2'
+};
+const nextLiveMessage = {
+  ...message('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'Mensaje válido después del replay', '2026-10-20T12:02:00.000Z'),
+  inboundSeq: '3'
 };
 
 class FakeEventSource {
@@ -280,6 +299,89 @@ afterEach(() => {
 });
 
 describe('inbox shell and real API integration', () => {
+  it('allows taking control of an ignored conversation while keeping its composer disabled', async () => {
+    installApiMock({ controlMode: 'ignored_off' });
+    renderApp(`/inbox/${conversationId}`);
+
+    expect(await screen.findByRole('button', { name: 'Tomar control' })).toBeEnabled();
+    expect(screen.getByRole('textbox', { name: 'Escribir mensaje' })).toBeDisabled();
+  });
+
+  it('blocks human sends while the conversation access policy is ignored', async () => {
+    const fetchMock = installApiMock({ controlMode: 'ignored_human' });
+    renderApp(`/inbox/${conversationId}`);
+
+    const composer = await screen.findByRole('textbox', { name: 'Escribir mensaje' });
+    expect(composer).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Enviar mensaje' })).toBeDisabled();
+    expect(fetchMock.mock.calls.some(([input, init]) => new URL(String(input), 'http://panel.local').pathname
+      === `/api/v1/conversations/${conversationId}/messages` && init?.method === 'POST')).toBe(false);
+  });
+
+  it('requires an unowned human handoff to be claimed before sending', async () => {
+    installApiMock({ controlMode: 'unassigned_human' });
+    renderApp(`/inbox/${conversationId}`);
+
+    const composer = await screen.findByRole('textbox', { name: 'Escribir mensaje' });
+    expect(composer).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Enviar mensaje' })).toBeDisabled();
+    expect(screen.getByText('Atención humana · sin asignar')).toBeInTheDocument();
+    expect(screen.getByText('Toma el control para asignar la atención antes de responder.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Tomar control' })).toBeEnabled();
+  });
+
+  it('requires an explicit takeover before an override operator can send for someone else', async () => {
+    installApiMock({ controlMode: 'other_human' });
+    renderApp(`/inbox/${conversationId}`);
+
+    const composer = await screen.findByRole('textbox', { name: 'Escribir mensaje' });
+    expect(composer).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Enviar mensaje' })).toBeDisabled();
+    expect(screen.getByText('Atención humana · otro operador')).toBeInTheDocument();
+    expect(screen.getByText('La conversación pertenece a otro operador. Toma el control antes de responder.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Tomar control' })).toBeEnabled();
+  });
+
+  it('warns before AI release choices when the global pause is active', async () => {
+    const fetchMock = installApiMock({ controlMode: 'unassigned_human', globalPaused: true });
+    const user = userEvent.setup();
+    renderApp(`/inbox/${conversationId}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Devolver a IA' }));
+    const panel = await screen.findByRole('region', { name: 'Elegir cómo devolver el control a la IA' });
+    const warning = within(panel).getByText(/La IA no responderá tras la devolución mientras sigan activos estos bloqueos:.*pausa global está activa/);
+    const futureOnly = within(panel).getByRole('button', { name: 'Solo mensajes futuros' });
+    const reviewPending = within(panel).getByRole('button', { name: 'Revisar entradas pendientes' });
+    expect(warning.compareDocumentPosition(futureOnly) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(warning.compareDocumentPosition(reviewPending) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([input]) => new URL(String(input), 'http://panel.local').pathname
+      === `/api/v1/conversations/${conversationId}/pending-resume`)).toBe(false);
+
+    await user.click(reviewPending);
+    expect(await within(panel).findByText('No hay entradas pendientes verificables para seleccionar.')).toBeInTheDocument();
+    expect(within(panel).queryByText(/La política de acceso, la revisión de identidad o la pausa global/)).not.toBeInTheDocument();
+  });
+
+  it('refreshes the session policy after a policy.updated event', async () => {
+    const fetchMock = installApiMock({ controlMode: 'unassigned_human' });
+    const sources = installEventSourceMock();
+    renderApp(`/inbox/${conversationId}`);
+
+    await screen.findByRole('button', { name: 'Devolver a IA' });
+    const sessionRequestCount = () => fetchMock.mock.calls.filter(([input]) =>
+      new URL(String(input), 'http://panel.local').pathname === '/api/v1/session').length;
+    await waitFor(() => expect(sessionRequestCount()).toBeGreaterThan(0));
+    const beforePolicyEvent = sessionRequestCount();
+    const source = sources[0];
+    act(() => source.open());
+    await act(async () => { await Promise.resolve(); });
+
+    act(() => source.dispatch('policy.updated', streamEvent('policy.updated', { policyVersion: '2' }, '2'),
+      `${snapshot.dataEpoch}:2`));
+
+    await waitFor(() => expect(sessionRequestCount()).toBeGreaterThan(beforePolicyEvent));
+  });
+
   it('finds an unresolved delivery again after opening the conversation', async () => {
     const fetchMock = installApiMock({ reconciliation: true, reconciliationExisting: true });
     const user = userEvent.setup();
@@ -324,6 +426,38 @@ describe('inbox shell and real API integration', () => {
     expect(JSON.parse(String(reconciliations[0][1]?.body))).toMatchObject({ state: 'rejected',
       note: 'Revisé el chat y no aparece la salida.' });
     expect(screen.getByRole('button', { name: 'Enviar mensaje' })).toBeEnabled();
+  });
+
+  it('counts outgoing text by Unicode code point and UTF-8 bytes without truncating oversized drafts', async () => {
+    const fetchMock = installApiMock({ reconciliation: true });
+    const user = userEvent.setup();
+    renderApp(`/inbox/${conversationId}`);
+
+    await screen.findByText('¿En qué puedo ayudarte?');
+    const composer = screen.getByRole('textbox', { name: 'Escribir mensaje' });
+    const sendButton = screen.getByRole('button', { name: 'Enviar mensaje' });
+    const oversizedDraft = '😀'.repeat(4097);
+    fireEvent.change(composer, { target: { value: oversizedDraft } });
+
+    expect(composer).toHaveValue(oversizedDraft);
+    expect(screen.getByText('4097 / 4096 puntos · 16388 / 16384 bytes UTF-8')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('El borrador supera el límite para enviar y se conserva aquí.');
+    expect(sendButton).toBeDisabled();
+
+    const sendRequests = () => fetchMock.mock.calls.filter(([input, init]) =>
+      new URL(String(input), 'http://panel.local').pathname === `/api/v1/conversations/${conversationId}/messages`
+        && init?.method === 'POST');
+    expect(sendRequests()).toHaveLength(0);
+
+    const atLimit = '😀'.repeat(4096);
+    fireEvent.change(composer, { target: { value: atLimit } });
+    expect(composer).toHaveValue(atLimit);
+    expect(screen.getByText('4096 / 4096 puntos · 16384 / 16384 bytes UTF-8')).toBeInTheDocument();
+    expect(sendButton).toBeEnabled();
+
+    await user.click(sendButton);
+    await waitFor(() => expect(sendRequests()).toHaveLength(1));
+    expect(JSON.parse(String(sendRequests()[0][1]?.body))).toMatchObject({ text: atLimit });
   });
 
   it('loads a real conversation, opens its URL and renders authorized history without provider IDs', async () => {
@@ -524,10 +658,11 @@ describe('inbox shell and real API integration', () => {
     const fallback = fetchMock.getMockImplementation();
     expect(fallback).toBeDefined();
     let includeLiveMessage = false;
+    let includeNextLiveMessage = false;
     fetchMock.mockImplementation(async (input, init) => {
       const url = new URL(String(input), 'http://panel.local');
       if (includeLiveMessage && url.pathname === `/api/v1/conversations/${conversationId}/messages`) {
-        return jsonResponse({ items: [latestMessage, liveMessage], nextCursor: null, snapshot });
+        return jsonResponse({ items: [latestMessage, liveMessage, ...(includeNextLiveMessage ? [nextLiveMessage] : [])], nextCursor: null, snapshot });
       }
       return fallback!(input, init);
     });
@@ -565,8 +700,37 @@ describe('inbox shell and real API integration', () => {
     expect(screen.getByText('Reconectando…')).toBeInTheDocument();
     act(() => source.open());
     expect(screen.getByText('En vivo')).toBeInTheDocument();
+
+    // Age the original event beyond the old 1,000-ID dedupe window. Replaying
+    // its cursor must still be ignored and must not refetch the selected thread.
+    act(() => {
+      for (let seq = 4; seq <= 1004; seq += 1) {
+        source.dispatch('channel.updated', streamEvent('channel.updated', { accountId }, String(seq)), `${snapshot.dataEpoch}:${seq}`);
+      }
+    });
+    await new Promise(resolve => window.setTimeout(resolve, 150));
+    const messageRequestCount = () => fetchMock.mock.calls.filter(([input]) => {
+      const url = new URL(String(input), 'http://panel.local');
+      return url.pathname === `/api/v1/conversations/${conversationId}/messages`;
+    }).length;
+    const messageRequestsBeforeDuplicate = messageRequestCount();
     act(() => source.dispatch('message.created', event, eventId));
+    await new Promise(resolve => window.setTimeout(resolve, 150));
+    expect(messageRequestCount()).toBe(messageRequestsBeforeDuplicate);
     expect(screen.getByText('1 mensaje nuevo')).toBeInTheDocument();
+    expect(within(log).getAllByText('Mensaje nuevo en vivo')).toHaveLength(1);
+    expect(within(log).getAllByText('¿En qué puedo ayudarte?')).toHaveLength(1);
+
+    includeNextLiveMessage = true;
+    const nextEvent = streamEvent('message.created', {
+      conversationId,
+      messageId: nextLiveMessage.id,
+      aggregateVersion: '1005'
+    }, '1005');
+    act(() => source.dispatch('message.created', nextEvent, `${snapshot.dataEpoch}:1005`));
+    expect(await screen.findByText('Mensaje válido después del replay')).toBeInTheDocument();
+    expect(screen.getByText('2 mensajes nuevos')).toBeInTheDocument();
+    expect(within(log).getAllByText('Mensaje nuevo en vivo')).toHaveLength(1);
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Ver mensajes recientes' }));
     expect(history.scrollTop).toBe(1200);
@@ -712,6 +876,33 @@ describe('inbox shell and real API integration', () => {
       });
       expect(firstPageRequests.length).toBeGreaterThan(before);
     });
+
+    const newEpoch = '55555555-5555-4555-8555-555555555555';
+    const epochResync = {
+      ...streamEvent('resync.required', { reason: 'epoch_changed' }, '1'),
+      cursor: { dataEpoch: newEpoch, seq: '1' }
+    };
+    act(() => source.dispatch('resync.required', epochResync, `${newEpoch}:1`));
+    await new Promise(resolve => window.setTimeout(resolve, 150));
+    const messageRequestCount = () => fetchMock.mock.calls.filter(([input]) => {
+      const url = new URL(String(input), 'http://panel.local');
+      return url.pathname === `/api/v1/conversations/${conversationId}/messages`;
+    }).length;
+    const afterResyncMessageRequests = messageRequestCount();
+
+    act(() => source.dispatch('message.created', streamEvent('message.created', {
+      conversationId, messageId: liveMessage.id, aggregateVersion: '4'
+    }, '4'), `${snapshot.dataEpoch}:4`));
+    await new Promise(resolve => window.setTimeout(resolve, 150));
+    expect(messageRequestCount()).toBe(afterResyncMessageRequests);
+    expect(screen.queryByText('1 mensaje nuevo')).not.toBeInTheDocument();
+
+    const newEpochMessage = {
+      ...streamEvent('message.created', { conversationId, messageId: liveMessage.id, aggregateVersion: '2' }, '2'),
+      cursor: { dataEpoch: newEpoch, seq: '2' }
+    };
+    act(() => source.dispatch('message.created', newEpochMessage, `${newEpoch}:2`));
+    expect(await screen.findByText('1 mensaje nuevo')).toBeInTheDocument();
   });
 
   it('keeps section navigation and the skip-to-content link keyboard accessible', async () => {

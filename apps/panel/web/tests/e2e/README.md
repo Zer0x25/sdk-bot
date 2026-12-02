@@ -9,10 +9,11 @@ rápida por defecto, headed solo cuando se necesita ver el render real.
 |---|---|
 | `390-light`, `390-dark` | axe WCAG 2.1 AA en 6 páginas, viewport móvil |
 | `1440-light`, `1440-dark` | axe WCAG 2.1 AA en 6 páginas, viewport escritorio |
-| `320-system`, `1440-system` | Capturas + overflow horizontal, tema system |
+| `320-system`, `1440-system` | Capturas + overflow horizontal; `320-system` también prueba navegación/contactos móviles |
 | `a11y-keyboard` | Teclado (toggle + skip-link), reduced motion, zoom 200% |
 
-Total: 24 axe + 12 capturas + 2 teclado = **38 tests**.
+La cobertura de navegación/contactos móviles añade ejecuciones en 320 × 720 y
+390 × 844; ambas incluyen recorrido Tab/Enter y validación de overflow.
 
 ## Requisitos
 

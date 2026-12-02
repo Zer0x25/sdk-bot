@@ -1245,9 +1245,10 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                     || state.accessPolicy === 'ignored') {
                     throw new BoundaryError(409, 'CONTROL_VERSION_CONFLICT', 'El control cambió o la conversación aún no está disponible para responder. Actualiza el chat.');
                 }
-                const overrideOwner = Boolean(state.ownerId && state.ownerId !== context.actor.id
-                    && context.actor.capabilities.includes('control:override'));
-                if (state.ownerId && state.ownerId !== context.actor.id && !overrideOwner) {
+                if (!state.ownerId) {
+                    throw new BoundaryError(409, 'CONTROL_OWNER_CONFLICT', 'La atención humana aún no está asignada. Toma el control antes de responder.');
+                }
+                if (state.ownerId !== context.actor.id) {
                     throw new BoundaryError(409, 'CONTROL_OWNER_CONFLICT', 'La conversación pertenece a otro operador.');
                 }
                 const row = await archive.conversationView({ conversationId, actorId: context.actor.id });
@@ -1273,7 +1274,7 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                 try {
                     result = await adapter.sendMessage(`${address.channel}:${address.exactValue}`, request.text, {
                         source: 'human', actorId: context.actor.id, idempotencyKey, conversationId,
-                        controlSnapshot, policy: { clientMessageId: request.clientMessageId, overrideOwner,
+                        controlSnapshot, policy: { clientMessageId: request.clientMessageId,
                             ...(request.handledThroughInboundSeq !== undefined
                                 ? { handledThroughInboundSeq: request.handledThroughInboundSeq } : {}) }, useMarkdown: false
                     });

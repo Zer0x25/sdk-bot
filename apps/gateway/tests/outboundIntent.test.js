@@ -215,6 +215,61 @@ test('global pause leaves the authorized human outbox path available', async t =
     }
 });
 
+test('human outbox requires explicit ownership even when caller has overrideOwner', async t => {
+    const f = await fixture(t);
+    const [captured] = await f.archive.ingestBatch([{ identity: { accountId: f.account.id, channel: 'telegram',
+        kind: 'telegram_chat_id', exactValue: '77' }, providerMessageId: 'unclaimed-human-handoff', source: 'live',
+        direction: 'inbound', authorKind: 'customer', occurredAt: '2026-10-20T12:00:00.000Z',
+        content: { type: 'text', text: 'quiero hablar con una persona' } }]);
+    const actorId = randomUUID();
+    const before = await f.archive.controlState(captured.message.conversationId);
+    const handoff = await f.archive.writeControlState({ conversationId: captured.message.conversationId,
+        actorId: randomUUID(), expectedVersion: before.controlVersion,
+        state: { ...before, accessPolicy: 'allowed', automationMode: 'human', ownerId: null } });
+    assert.equal(handoff.status, 'updated');
+
+    await f.archive.close();
+    const db = new DatabaseSync(f.dbPath);
+    db.exec("UPDATE control_authority SET mode='sqlite',service_ready=1 WHERE id=1;");
+    db.close();
+    const archive = await f.reopen();
+    const control = await archive.controlState(captured.message.conversationId);
+    const policy = await archive.controlPolicy();
+    const adapter = new FakeAdapter(archive, f.account.id);
+
+    await assert.rejects(adapter.sendMessage('telegram:77', 'respuesta sin asignación', {
+        source: 'human', actorId, conversationId: captured.message.conversationId,
+        controlSnapshot: { conversationId: captured.message.conversationId,
+            controlVersion: control.controlVersion, contextVersion: control.contextVersion,
+            policyVersion: policy.policyVersion },
+        idempotencyKey: 'human-unclaimed-owner-001', policy: { clientMessageId: randomUUID(), overrideOwner: true }
+    }), error => error.code === 'OUTBOUND_CONTROL_OWNER_CONFLICT' && error.outboundState === 'rejected');
+    assert.equal(adapter.calls, 0);
+    const rejected = await archive.outboundIntent('human-unclaimed-owner-001');
+    assert.equal(rejected.state, 'rejected');
+    assert.equal(rejected.errorCode, 'OUTBOUND_CONTROL_OWNER_CONFLICT');
+
+    const unclaimedControl = await archive.controlState(captured.message.conversationId);
+    const foreignOwnerId = randomUUID();
+    const assigned = await archive.writeControlState({ conversationId: captured.message.conversationId,
+        actorId: foreignOwnerId, expectedVersion: unclaimedControl.controlVersion,
+        state: { ...unclaimedControl, ownerId: foreignOwnerId } });
+    assert.equal(assigned.status, 'updated');
+    const foreignOwnerControl = await archive.controlState(captured.message.conversationId);
+    await assert.rejects(adapter.sendMessage('telegram:77', 'respuesta sobre otro operador', {
+        source: 'human', actorId, conversationId: captured.message.conversationId,
+        controlSnapshot: { conversationId: captured.message.conversationId,
+            controlVersion: foreignOwnerControl.controlVersion, contextVersion: foreignOwnerControl.contextVersion,
+            policyVersion: policy.policyVersion },
+        idempotencyKey: 'human-foreign-owner-001',
+        policy: { clientMessageId: randomUUID(), overrideOwner: true }
+    }), error => error.code === 'OUTBOUND_CONTROL_OWNER_CONFLICT' && error.outboundState === 'rejected');
+    assert.equal(adapter.calls, 0);
+    const foreignRejected = await archive.outboundIntent('human-foreign-owner-001');
+    assert.equal(foreignRejected.state, 'rejected');
+    assert.equal(foreignRejected.errorCode, 'OUTBOUND_CONTROL_OWNER_CONFLICT');
+});
+
 test('provider timeout and process restart stay delivery_unknown until explicit reconciliation', async t => {
     const f = await fixture(t);
     const timedOut = new FakeAdapter(f.archive, f.account.id, async () => {

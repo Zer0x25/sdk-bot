@@ -21,6 +21,20 @@ interface ConversationEvent {
   data: Record<string, unknown>;
 }
 
+interface EventCursor {
+  dataEpoch: string;
+  seq: bigint;
+}
+
+function parseEventCursor(value: string): EventCursor | null {
+  const separator = value.indexOf(':');
+  if (separator <= 0 || separator === value.length - 1) return null;
+  const dataEpoch = value.slice(0, separator);
+  const seq = value.slice(separator + 1);
+  if (!/^(0|[1-9]\d*)$/.test(seq)) return null;
+  return { dataEpoch, seq: BigInt(seq) };
+}
+
 function parseEvent(data: string): ConversationEvent | null {
   let value: unknown;
   try { value = JSON.parse(data); } catch { return null; }
@@ -78,16 +92,18 @@ export function useInboxEvents(conversationId?: string) {
     let refreshTimer: number | undefined;
     let listDirty = false;
     let accountsDirty = false;
+    let sessionDirty = false;
     const dirtyConversations = new Set<string>();
     const dirtyMessages = new Set<string>();
     const refreshingMessages = new Set<string>();
-    const processedEventIds = new Set<string>();
     const processedMessageIds = new Set<string>();
+    let processedCursor: EventCursor | null = null;
 
     function flushInvalidations() {
       refreshTimer = undefined;
       if (listDirty) void queryClient.invalidateQueries({ queryKey: ['inbox', 'conversations'] });
       if (accountsDirty) void queryClient.invalidateQueries({ queryKey: ['inbox', 'accounts'] });
+      if (sessionDirty) void queryClient.invalidateQueries({ queryKey: ['panel-session'] });
       for (const id of dirtyConversations) {
         void queryClient.invalidateQueries({ queryKey: ['inbox', 'conversation', id] });
       }
@@ -106,6 +122,7 @@ export function useInboxEvents(conversationId?: string) {
       }
       listDirty = false;
       accountsDirty = false;
+      sessionDirty = false;
       dirtyConversations.clear();
     }
 
@@ -116,24 +133,28 @@ export function useInboxEvents(conversationId?: string) {
 
     function handleDomainEvent(rawEvent: Event) {
       const messageEvent = rawEvent as MessageEvent<string>;
-      const eventId = messageEvent.lastEventId;
-      if (eventId && processedEventIds.has(eventId)) return;
-      if (eventId) {
-        processedEventIds.add(eventId);
-        if (processedEventIds.size > 1000) processedEventIds.delete(processedEventIds.values().next().value as string);
-      }
       const event = parseEvent(messageEvent.data);
       if (!event) return;
+      const cursor = parseEventCursor(messageEvent.lastEventId);
+      if (cursor) {
+        // The server emits replay in cursor order, then drains the live queue.
+        // Keep a constant-space high-water mark; gaps are allowed by contract.
+        if (processedCursor && processedCursor.dataEpoch !== cursor.dataEpoch && event.type !== 'resync.required') return;
+        if (processedCursor?.dataEpoch === cursor.dataEpoch && cursor.seq <= processedCursor.seq) return;
+        processedCursor = cursor;
+      }
 
       if (event.type === 'resync.required') {
         if (refreshTimer !== undefined) window.clearTimeout(refreshTimer);
         refreshTimer = undefined;
         listDirty = false;
         accountsDirty = false;
+        sessionDirty = false;
         dirtyConversations.clear();
         dirtyMessages.clear();
         processedMessageIds.clear();
         setNewMessageCount(0);
+        void queryClient.invalidateQueries({ queryKey: ['panel-session'] });
         // A new epoch or expired cursor invalidates every cached snapshot and page cursor.
         void queryClient.resetQueries({ queryKey: ['inbox'] }).then(() => {
           const selectedId = conversationRef.current;
@@ -151,6 +172,7 @@ export function useInboxEvents(conversationId?: string) {
 
       const id = event.data.conversationId;
       if (event.type === 'channel.updated') accountsDirty = true;
+      if (event.type === 'policy.updated') sessionDirty = true;
       listDirty = true;
       if (typeof id === 'string') {
         dirtyConversations.add(id);

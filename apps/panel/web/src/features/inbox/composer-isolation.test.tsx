@@ -31,7 +31,11 @@ vi.mock('./ConversationThread', () => ({
 }));
 vi.mock('./ConversationDetails', () => ({ ConversationDetails: () => null }));
 vi.mock('./api', () => ({
-  getSession: vi.fn().mockResolvedValue({ actor: { id: 'a1', capabilities: ['conversations:read','conversations:write','control:write','control:override'] } }),
+  getSession: vi.fn().mockResolvedValue({
+    actor: { id: 'a1', capabilities: ['conversations:read','conversations:write','control:write','control:override'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '11111111-1111-4111-8111-111111111111', seq: '1' },
+  }),
   getConversations: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
   getConversation: vi.fn().mockResolvedValue(null),
   getMessages: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
