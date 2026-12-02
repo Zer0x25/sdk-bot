@@ -10,4 +10,8 @@ function registerGatewayResetWriters(lifecycle) {
     }
 }
 
-module.exports = { registerGatewayResetWriters };
+function registerGatewayResetRetention(lifecycle, retention) {
+    lifecycle.registerQuiescer(() => retention.close());
+}
+
+module.exports = { registerGatewayResetWriters, registerGatewayResetRetention };
