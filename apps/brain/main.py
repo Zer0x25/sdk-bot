@@ -26,13 +26,16 @@ from memory import (
     CHARS_PER_TOKEN,
     MAX_HISTORY_MESSAGES,
     MAX_HISTORY_TOKENS,
+    ResetEpochChanged,
     append_exchange,
     clear_history,
+    current_reset_epoch,
     ensure_generation_capacity,
     get_db_stats,
     get_generation,
     get_history,
     invalidate_generation,
+    reset_state,
     save_generation,
     sweep_generation_retention,
 )
@@ -138,6 +141,11 @@ async def _lifespan(_app):
 app = FastAPI(title="SDK-Bot Brain API (Modular Multi-Provider Router)", lifespan=_lifespan)
 
 
+@app.exception_handler(ResetEpochChanged)
+async def reset_epoch_error_handler(_request: Request, _error: ResetEpochChanged) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": "RESET_EPOCH_CHANGED"})
+
+
 @app.exception_handler(ProviderConfigError)
 async def ai_config_error_handler(_request: Request, error: ProviderConfigError) -> JSONResponse:
     """Safety net: every admin endpoint fails closed with a sanitized response."""
@@ -232,10 +240,32 @@ class ImportProfileRequest(BaseModel):
     key: str
     content: str
 
+
+class ResetStateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    resetId: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    providers: Literal["preserve"]
+
+
+@app.post("/reset-state")
+async def reset_state_endpoint(body: ResetStateRequest):
+    # The middleware authenticates the request whenever a key is configured.
+    if not BRAIN_API_KEY:
+        raise HTTPException(status_code=503, detail={"code": "BRAIN_ADMIN_KEY_REQUIRED"})
+    if os.getenv("BRAIN_RESET_STATE_ENABLED") != "1":
+        raise HTTPException(status_code=503, detail={"code": "BRAIN_RESET_STATE_DISABLED"})
+    try:
+        return await asyncio.to_thread(reset_state, body.resetId)
+    except Exception as error:
+        safe_log(f"Falló la purga de memoria ({type(error).__name__}).")
+        raise HTTPException(status_code=503, detail={"code": "MEMORY_RESET_FAILED"}) from None
+
+
 @app.post("/reset-memory")
 async def reset_memory_endpoint(request: ResetMemoryRequest):
     bot_id = request.bot_id or "single"
-    cleared = clear_history(bot_id, request.user_id)
+    cleared = clear_history(bot_id, request.user_id, epoch=current_reset_epoch())
     safe_log(f"🧹 [MEMORIA REINICIADA] Operación completada (resultado: {cleared}).")
     return {"status": "ok", "cleared": cleared, "user_id": request.user_id}
 
@@ -294,6 +324,7 @@ async def chat_endpoint(request: ChatRequest):
         safe_log(f"⏱️ [RATE LIMIT] Se excedió el límite de {RATE_LIMIT_MAX} llamadas/min.")
         raise HTTPException(status_code=429, detail="Demasiados mensajes por minuto. Espera unos segundos.")
 
+    epoch = current_reset_epoch()
     base_instruction = build_system_prompt(request.bot_profile)
     
     # Enriquecer el prompt con metadatos del interlocutor
@@ -327,7 +358,7 @@ async def chat_endpoint(request: ChatRequest):
     # /chat SIEMPRE usa el contexto completo (ventana global 7d / 5000 tok) para
     # generar la respuesta. La precarga en presencia es SOLO señal de intervención
     # (etapa 1) y NO se inyecta aquí (etapa 2 = respuesta con contexto total).
-    history = get_history(bot_id, request.user_id)
+    history = get_history(bot_id, request.user_id, epoch=epoch)
     safe_log("\n📩 [CEREBRO RECIBE] Solicitud de respuesta admitida.")
 
     try:
@@ -337,9 +368,11 @@ async def chat_endpoint(request: ChatRequest):
             memory_history=history,
             user_id=request.user_id
         )
-        append_exchange(bot_id, request.user_id, request.message, response_text)
+        append_exchange(bot_id, request.user_id, request.message, response_text, epoch=epoch)
         safe_log(f"🤖 [CEREBRO] Respuesta generada ({len(response_text)} caracteres).\n")
         return {"response": response_text, "provider": provider_used}
+    except ResetEpochChanged:
+        raise
     except Exception as err:
         safe_log(f"❌ Error en router de proveedores ({type(err).__name__}).")
         return {"error": str(err)}
@@ -417,11 +450,12 @@ def _generation_lock(generation_id: str) -> asyncio.Lock:
 async def generate_reply_endpoint(request: GenerateReplyRequest):
     if RATE_LIMIT_ENABLED and _is_rate_limited(request.user_id):
         raise HTTPException(status_code=429, detail="Demasiados mensajes por minuto. Espera unos segundos.")
+    epoch = current_reset_epoch()
     canonical_request = request.model_dump(mode="json") if hasattr(request, "model_dump") else request.dict()
     fingerprint = hashlib.sha256(json.dumps(canonical_request, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
     lock = _generation_lock(request.generation_id)
     async with lock:
-        prior = get_generation(request.generation_id)
+        prior = get_generation(request.generation_id, epoch=epoch)
         if prior:
             if prior["status"] == "invalidated":
                 raise HTTPException(status_code=409, detail="GENERATION_INVALIDATED")
@@ -432,7 +466,7 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
                     "through_message_id": request.through_message_id, "replayed": True}
 
         try:
-            ensure_generation_capacity()
+            ensure_generation_capacity(epoch=epoch)
         except ValueError as err:
             if str(err) == "GENERATION_STORE_FULL":
                 raise HTTPException(status_code=503, detail="GENERATION_STORE_FULL") from err
@@ -445,7 +479,7 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
                 memory_history=_explicit_history(request.context), user_id=request.user_id)
             try:
                 stored = save_generation(request.generation_id, fingerprint, request.context_version,
-                                         response_text, provider_used)
+                                         response_text, provider_used, epoch=epoch)
             except ValueError as err:
                 error_code = str(err)
                 if error_code in {"GENERATION_INVALIDATED", "GENERATION_ID_CONFLICT"}:
@@ -461,7 +495,7 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
                     "generation_id": request.generation_id, "context_version": request.context_version,
                     "through_message_id": request.through_message_id,
                     "replayed": stored["status"] == "existing"}
-        except HTTPException:
+        except (HTTPException, ResetEpochChanged):
             raise
         except Exception as err:
             safe_log(f"❌ Error en GenerateReply ({type(err).__name__}).")
@@ -595,7 +629,7 @@ async def conversation_assist_endpoint(request: ConversationAssistRequest):
 
 @app.post("/invalidate-generation")
 async def invalidate_generation_endpoint(request: InvalidateGenerationRequest):
-    invalidate_generation(request.generation_id, request.context_version)
+    invalidate_generation(request.generation_id, request.context_version, epoch=current_reset_epoch())
     return {"status": "ok", "generation_id": request.generation_id,
             "context_version": request.context_version, "invalidated": True}
 

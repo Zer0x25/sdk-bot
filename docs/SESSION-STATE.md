@@ -1865,3 +1865,17 @@ bloqueo de fábrica. El inventario derivado de la configuración efectiva, el
 recibo de Brain, el drenaje de admisión y el reinicio verificable requieren
 sus propias pruebas. El reset permanece deshabilitado y BUG-083 sigue
 pendiente.
+
+## Recibo de purga en Brain
+
+Brain incorpora la época y el recibo persistentes en `memory.db`. Una llamada
+de IA admitida antes de la purga queda cercada por la época al intentar
+persistir su respuesta. El recibo de un `resetId` usado se conserva aunque
+haya ocurrido otro reset. Las pruebas cubren una base reabierta en otro
+proceso, un ID de un año, dos procesos con el mismo ID, rechazo de la
+transacción, checkpoint ocupado y una respuesta perdida después del commit.
+Usan almacenamiento temporal y respuestas de IA simuladas.
+
+El endpoint Brain exige clave y activación explícita, ausente en Compose.
+El Gateway todavía no invoca esta ruta de Brain. Continúan pendientes la
+integración bajo el journal, el inventario y la primitiva de borrado segura.

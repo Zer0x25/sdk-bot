@@ -10,6 +10,7 @@ import os
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 
 from config import (
     BRAIN_GENERATION_MAX_RESPONSE_BYTES,
@@ -49,55 +50,85 @@ GENERATION_MAX_RESPONSES = BRAIN_GENERATION_MAX_RESPONSES
 GENERATION_RETENTION_SWEEP_SECONDS = BRAIN_GENERATION_RETENTION_SWEEP_SECONDS
 
 
+class ResetEpochChanged(ValueError):
+    def __init__(self):
+        super().__init__("RESET_EPOCH_CHANGED")
+
+
 def _connect():
     global _conn
     with _lock:
         if _conn is None:
-            _conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-            _conn.row_factory = sqlite3.Row
-            _conn.execute("PRAGMA journal_mode = WAL")
-            _conn.execute("PRAGMA synchronous = NORMAL")
-            _conn.execute("PRAGMA secure_delete = ON")
-            _conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS messages (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    bot_id TEXT NOT NULL,
-                    user_id TEXT NOT NULL,
-                    role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
-                    content TEXT NOT NULL,
-                    created_at REAL NOT NULL
+            conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+            try:
+                conn.row_factory = sqlite3.Row
+                conn.execute("PRAGMA journal_mode = WAL")
+                conn.execute("PRAGMA synchronous = NORMAL")
+                conn.execute("PRAGMA secure_delete = ON")
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS messages (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        bot_id TEXT NOT NULL,
+                        user_id TEXT NOT NULL,
+                        role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+                        content TEXT NOT NULL,
+                        created_at REAL NOT NULL
+                    )
+                    """
                 )
-                """
-            )
-            _conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_bot_user_time ON messages(bot_id, user_id, created_at)"
-            )
-            _conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS generations (
-                    generation_id TEXT PRIMARY KEY,
-                    fingerprint TEXT NOT NULL,
-                    context_version TEXT NOT NULL,
-                    status TEXT NOT NULL CHECK (status IN ('generated', 'invalidated')),
-                    response TEXT,
-                    provider TEXT,
-                    created_at REAL NOT NULL
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_bot_user_time ON messages(bot_id, user_id, created_at)"
                 )
-                """
-            )
-            _conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_generations_status_created_at "
-                "ON generations(status, created_at)"
-            )
-            _conn.commit()
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS generations (
+                        generation_id TEXT PRIMARY KEY,
+                        fingerprint TEXT NOT NULL,
+                        context_version TEXT NOT NULL,
+                        status TEXT NOT NULL CHECK (status IN ('generated', 'invalidated')),
+                        response TEXT,
+                        provider TEXT,
+                        created_at REAL NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_generations_status_created_at "
+                    "ON generations(status, created_at)"
+                )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS reset_epoch "
+                    "(id INTEGER PRIMARY KEY CHECK (id = 1), epoch INTEGER NOT NULL)"
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS reset_receipts (
+                        reset_id TEXT PRIMARY KEY NOT NULL,
+                        epoch INTEGER NOT NULL,
+                        messages INTEGER NOT NULL,
+                        generations INTEGER NOT NULL
+                    )
+                    """
+                )
+                conn.execute("INSERT OR IGNORE INTO reset_epoch VALUES (1, 0)")
+                conn.commit()
+            except BaseException:
+                conn.close()
+                raise
+            _conn = conn
         return _conn
 
 
-def _checkpoint_generation_store(conn):
+def _checkpoint_wal(conn):
     global _generation_checkpoint_pending
-    checkpoint = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-    _generation_checkpoint_pending = bool(checkpoint and checkpoint[0] != 0)
+    busy, frames, checkpointed = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    _generation_checkpoint_pending = bool(busy)
+    return {"mode": "TRUNCATE", "busy": bool(busy), "walFrames": frames, "checkpointedFrames": checkpointed}
+
+
+def _checkpoint_generation_store(conn):
+    _checkpoint_wal(conn)
     return not _generation_checkpoint_pending
 
 
@@ -117,7 +148,7 @@ def _compact_generation_store(conn, now):
     _last_generation_compaction_at = now
 
 
-def _sweep_generations(conn, now=None):
+def _sweep_generations(conn, now=None, *, epoch=None):
     """Expire response bodies, retain tombstones, then compact SQLite as needed.
 
     Caller holds _lock. A response expiry becomes a fresh tombstone so a stale
@@ -126,16 +157,16 @@ def _sweep_generations(conn, now=None):
     current = time.time() if now is None else now
     response_cutoff = current - GENERATION_RESPONSE_TTL_SECONDS
     tombstone_cutoff = current - GENERATION_TOMBSTONE_TTL_SECONDS
-    expired = conn.execute(
-        "UPDATE generations SET status='invalidated', response=NULL, provider=NULL, created_at=? "
-        "WHERE status='generated' AND created_at < ?",
-        (current, response_cutoff),
-    ).rowcount
-    purged = conn.execute(
-        "DELETE FROM generations WHERE status='invalidated' AND created_at < ?",
-        (tombstone_cutoff,),
-    ).rowcount
-    conn.commit()
+    with _memory_transaction(conn, epoch):
+        expired = conn.execute(
+            "UPDATE generations SET status='invalidated', response=NULL, provider=NULL, created_at=? "
+            "WHERE status='generated' AND created_at < ?",
+            (current, response_cutoff),
+        ).rowcount
+        purged = conn.execute(
+            "DELETE FROM generations WHERE status='invalidated' AND created_at < ?",
+            (tombstone_cutoff,),
+        ).rowcount
     if expired or purged:
         _checkpoint_generation_store(conn)
     elif _generation_checkpoint_pending:
@@ -167,7 +198,59 @@ def _sweep_global(conn):
     conn.execute("DELETE FROM messages WHERE created_at < ?", (cutoff,))
 
 
-def get_history(bot_id: str, user_id: str, max_messages: int = 0, max_tokens: int = 0):
+def _epoch(conn):
+    return conn.execute("SELECT epoch FROM reset_epoch WHERE id = 1").fetchone()[0]
+
+
+def current_reset_epoch():
+    conn = _connect()
+    with _lock:
+        return _epoch(conn)
+
+
+@contextmanager
+def _memory_transaction(conn, epoch=None, *, read_only=False):
+    conn.execute("BEGIN" if read_only else "BEGIN IMMEDIATE")
+    with conn:
+        if epoch is not None and _epoch(conn) != epoch:
+            raise ResetEpochChanged()
+        yield
+
+
+def reset_state(reset_id: str):
+    """Commit the epoch fence, purge and idempotency receipt together."""
+    conn = _connect()
+    with _lock:
+        # FULL synchronizes the reset's WAL commit before reporting success.
+        conn.execute("PRAGMA synchronous = FULL")
+        try:
+            with _memory_transaction(conn):
+                receipt = conn.execute(
+                    "SELECT epoch, messages, generations FROM reset_receipts WHERE reset_id = ?", (reset_id,)
+                ).fetchone()
+                if receipt is None:
+                    conn.execute("UPDATE reset_epoch SET epoch = epoch + 1 WHERE id = 1")
+                    epoch = _epoch(conn)
+                    messages = conn.execute("DELETE FROM messages").rowcount
+                    generations = conn.execute("DELETE FROM generations").rowcount
+                    conn.execute(
+                        "INSERT INTO reset_receipts (reset_id, epoch, messages, generations) VALUES (?, ?, ?, ?)",
+                        (reset_id, epoch, messages, generations),
+                    )
+                else:
+                    epoch, messages, generations = receipt
+            checkpoint = _checkpoint_wal(conn)
+        finally:
+            conn.execute("PRAGMA synchronous = NORMAL")
+    return {
+        "status": "ok", "resetId": reset_id, "epoch": epoch,
+        "cleared": {"messages": messages, "generations": generations},
+        "providers": {"policy": "preserve", "reset": False},
+        "checkpoint": checkpoint,
+    }
+
+
+def get_history(bot_id: str, user_id: str, max_messages: int = 0, max_tokens: int = 0, *, epoch=None):
     """Contexto del chat: mensajes de la ventana temporal, más recientes al final.
 
     max_messages / max_tokens (opcionales) acotan el resultado para la PRECARGA
@@ -177,7 +260,7 @@ def get_history(bot_id: str, user_id: str, max_messages: int = 0, max_tokens: in
     """
     conn = _connect()
     cutoff = time.time() - WINDOW_SECONDS
-    with _lock:
+    with _lock, _memory_transaction(conn, epoch, read_only=True):
         rows = conn.execute(
             "SELECT role, content FROM messages WHERE bot_id = ? AND user_id = ? AND created_at >= ? "
             "ORDER BY id ASC",  # id = orden de inserción (los timestamps float pueden colisionar en un mismo tick)
@@ -200,11 +283,11 @@ def get_history(bot_id: str, user_id: str, max_messages: int = 0, max_tokens: in
     return msgs
 
 
-def append_exchange(bot_id: str, user_id: str, user_msg: str, assistant_msg: str):
+def append_exchange(bot_id: str, user_id: str, user_msg: str, assistant_msg: str, *, epoch=None):
     """Guarda un intercambio user/assistant del chat (incremental, sin reescritura)."""
     global _writes_since_global_sweep
     conn = _connect()
-    with _lock:
+    with _lock, _memory_transaction(conn, epoch):
         now = time.time()
         conn.executemany(
             "INSERT INTO messages (bot_id, user_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -218,25 +301,34 @@ def append_exchange(bot_id: str, user_id: str, user_msg: str, assistant_msg: str
         if _writes_since_global_sweep >= _GLOBAL_SWEEP_EVERY:
             _sweep_global(conn)
             _writes_since_global_sweep = 0
-        conn.commit()
 
 
-def clear_history(bot_id: str, user_id: str):
+def clear_history(bot_id: str, user_id: str, *, epoch=None):
     """Borra la memoria del chat (comando /limpiar)."""
     conn = _connect()
-    with _lock:
+    with _lock, _memory_transaction(conn, epoch):
         cur = conn.execute(
             "DELETE FROM messages WHERE bot_id = ? AND user_id = ?", (bot_id, user_id)
         )
-        conn.commit()
         return cur.rowcount > 0
 
 
-def get_generation(generation_id: str):
-    """Return a durable generated reply for idempotent resume, if present."""
+@contextmanager
+def _generation_operation(epoch, *, read_only=False, invalidating=False):
     conn = _connect()
     with _lock:
-        _sweep_generations(conn)
+        # Preserve retention even when a subsequent operation rejects the request.
+        _sweep_generations(conn, epoch=epoch)
+        with _memory_transaction(conn, epoch, read_only=read_only):
+            yield conn
+        if invalidating:
+            _checkpoint_generation_store(conn)
+            _compact_generation_store(conn, time.time())
+
+
+def get_generation(generation_id: str, *, epoch=None):
+    """Return a durable generated reply for idempotent resume, if present."""
+    with _generation_operation(epoch, read_only=True) as conn:
         row = conn.execute(
             "SELECT generation_id, fingerprint, context_version, status, response, provider "
             "FROM generations WHERE generation_id = ?",
@@ -245,11 +337,9 @@ def get_generation(generation_id: str):
     return dict(row) if row else None
 
 
-def ensure_generation_capacity():
+def ensure_generation_capacity(*, epoch=None):
     """Fail before a provider call when no active response slot is available."""
-    conn = _connect()
-    with _lock:
-        _sweep_generations(conn)
+    with _generation_operation(epoch, read_only=True) as conn:
         response_count = conn.execute(
             "SELECT count(*) FROM generations WHERE status='generated'"
         ).fetchone()[0]
@@ -258,11 +348,9 @@ def ensure_generation_capacity():
 
 
 def save_generation(generation_id: str, fingerprint: str, context_version: str,
-                    response: str, provider: str):
+                    response: str, provider: str, *, epoch=None):
     """Persist an AI draft without adding it to conversational memory."""
-    conn = _connect()
-    with _lock:
-        _sweep_generations(conn)
+    with _generation_operation(epoch) as conn:
         row = conn.execute(
             "SELECT fingerprint, context_version, status, response, provider "
             "FROM generations WHERE generation_id = ?",
@@ -286,24 +374,18 @@ def save_generation(generation_id: str, fingerprint: str, context_version: str,
             "VALUES(?,?,?,'generated',?,?,?)",
             (generation_id, fingerprint, context_version, response, provider, time.time()),
         )
-        conn.commit()
     return {"status": "generated", "response": response, "provider": provider}
 
 
-def invalidate_generation(generation_id: str, context_version: str):
+def invalidate_generation(generation_id: str, context_version: str, *, epoch=None):
     """Tombstone a generation, including one whose provider call is still running."""
-    conn = _connect()
-    with _lock:
-        _sweep_generations(conn)
+    with _generation_operation(epoch, invalidating=True) as conn:
         conn.execute(
             "INSERT INTO generations(generation_id,fingerprint,context_version,status,response,provider,created_at) "
             "VALUES(?,'',?,'invalidated',NULL,NULL,?) "
             "ON CONFLICT(generation_id) DO UPDATE SET status='invalidated',response=NULL,provider=NULL,created_at=excluded.created_at",
             (generation_id, context_version, time.time()),
         )
-        conn.commit()
-        _checkpoint_generation_store(conn)
-        _compact_generation_store(conn, time.time())
 
 
 def get_db_stats():
