@@ -353,7 +353,8 @@ function start(journal) {
     });
 
     startStatusServer({ isReady: () => ready && !exiting && lifecycle.phase === 'ready' });
-    require('./services/brainService').startBrainHealthWatch();
+    const stopBrainHealthWatch = require('./services/brainService').startBrainHealthWatch();
+    lifecycle.registerQuiescer(stopBrainHealthWatch);
     // Compatibilidad: estas colas asumen WhatsApp por ahora.
     const replayInterval = setInterval(() => messageQueue.scheduleFlush(), 30 * 1000).unref();
     broadcastService.setIsConnected(() => channels.whatsapp.connection === 'open' || channels.telegram.connection === 'open');

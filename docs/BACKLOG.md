@@ -350,7 +350,9 @@ alcance.
   antes de purgar Brain. También se detiene el timer de limpieza de metadatos de
   SQLite y el cierre del almacén de adjuntos espera la limpieza asíncrona de
   archivos ausentes antes de permitir la purga. El cierre coordinado también
-  drena el transport de logs al final y bloquea el wipe si ese cierre falla.
+  drena el transport de logs al final y bloquea el wipe si ese cierre falla;
+  el watcher de salud Brain cancela y drena su consulta en vuelo al entrar en
+  `quiescing`.
   Siguen pendientes la auditoría de otros escritores, la conexión del wipe
   Linux al coordinador y la verificación del reinicio desde `restart_pending`.
   Mantener `FACTORY_RESET_DISABLED` hasta que pase la matriz de crashes y

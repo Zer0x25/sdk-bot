@@ -2102,3 +2102,14 @@ conecta el puente a producción.
 Las pruebas usan recursos simulados para fijar el orden y la propagación del
 fallo, además de las pruebas existentes del puente Linux en directorios
 temporales. `FACTORY_RESET_DISABLED` permanece intacto.
+
+## Drenaje del watcher de salud de Brain
+
+El sondeo de salud ahora expone un cierre que cancela el intervalo, aborta el
+GET activo y espera su salida. Runtime lo registra como quiescer antes de
+iniciar el bus; una respuesta abortada no puede publicar un estado tardío. La
+prueba comprueba cancelación, espera y que el timer ya no inicie solicitudes.
+
+Esto evita dejar una consulta del Gateway activa mientras el coordinador va a
+purga de Brain. El reset permanece deshabilitado y el puente de wipe sigue
+desconectado.
