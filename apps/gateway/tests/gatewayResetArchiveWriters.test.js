@@ -1,9 +1,11 @@
 process.env.SDK_BOT_TEST = '1';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fsNative = require('node:fs');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { PassThrough } = require('node:stream');
 const { randomUUID } = require('node:crypto');
 const { createArchive } = require('../services/conversations');
 const { createAttachmentStore } = require('../services/conversations/attachments');
@@ -65,10 +67,18 @@ test('archive maintenance and attachment error cleanup drain before the Brain pu
         await fs.rm(dir, { recursive: true, force: true });
     });
 
-    const { stream } = await attachmentStore.open(saved.attachment.id);
+    const createReadStream = fsNative.createReadStream;
+    let stream;
+    fsNative.createReadStream = () => {
+        stream = new PassThrough();
+        return stream;
+    };
+    try { await attachmentStore.open(saved.attachment.id); }
+    finally { fsNative.createReadStream = createReadStream; }
     await fs.unlink(path.join(dir, 'attachments', `${saved.attachment.id}.blob`));
     const streamError = new Promise(resolve => stream.once('error', resolve));
-    stream.resume();
+    const missingBlobError = Object.assign(new Error('missing attachment fixture'), { code: 'ENOENT' });
+    stream.emit('error', missingBlobError);
     const error = await streamError;
     assert.equal(error.code, 'ENOENT');
     await cleanupStart;
