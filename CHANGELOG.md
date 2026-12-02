@@ -5,6 +5,53 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.7.0](https://github.com/Zer0x25/sdk-bot/compare/v0.6.2...v0.7.0) (2026-12-02)
+
+
+### Features
+
+* **brain,panel:** U4-IA proveedores y cascada IA con conexion fijada ([65ea1e6](https://github.com/Zer0x25/sdk-bot/commit/65ea1e67d18949a2f0fdb8acf5cd097ac6df4a98))
+* **brain:** persist factory reset receipts and fence stale writes ([#25](https://github.com/Zer0x25/sdk-bot/issues/25)) ([eb1f477](https://github.com/Zer0x25/sdk-bot/commit/eb1f4778291580b445f42aec3f29a6205ab1792c))
+* **gateway:** add isolated Linux reset wipe primitive ([#27](https://github.com/Zer0x25/sdk-bot/issues/27)) ([213e7c7](https://github.com/Zer0x25/sdk-bot/commit/213e7c72a1eb36c6328ef7152ade836c88443108))
+* **gateway:** bind Linux reset wipe to inventory and journal ([#28](https://github.com/Zer0x25/sdk-bot/issues/28)) ([7d94277](https://github.com/Zer0x25/sdk-bot/commit/7d94277828093dfcec5317a6224f6d50e9b122b6))
+* **gateway:** bind reset wipe to the separate log volume ([#29](https://github.com/Zer0x25/sdk-bot/issues/29)) ([b42085d](https://github.com/Zer0x25/sdk-bot/commit/b42085d0cd4ae2dfcf985cca76ec1a977c8eabe0))
+* **gateway:** drain channel producers before reset ([#33](https://github.com/Zer0x25/sdk-bot/issues/33)) ([978a94e](https://github.com/Zer0x25/sdk-bot/commit/978a94e44ba4ff7dd1353bce6c16160fbe40e300))
+* **gateway:** drain internal bus requests before reset ([#32](https://github.com/Zer0x25/sdk-bot/issues/32)) ([fea261e](https://github.com/Zer0x25/sdk-bot/commit/fea261e1bdd43209003083bdf298a6d371e0d1c5))
+* **gateway:** drain local state writers before reset ([#31](https://github.com/Zer0x25/sdk-bot/issues/31)) ([aadcd72](https://github.com/Zer0x25/sdk-bot/commit/aadcd72b8e0b5bc2d78932bbf80fc4988eeb2299))
+* **gateway:** drain message handler before factory reset ([#34](https://github.com/Zer0x25/sdk-bot/issues/34)) ([a96d972](https://github.com/Zer0x25/sdk-bot/commit/a96d972f0a321534f0ebf8913bc3434de8114d03))
+* **gateway:** fence legacy process effects during reset ([#35](https://github.com/Zer0x25/sdk-bot/issues/35)) ([4a36fa2](https://github.com/Zer0x25/sdk-bot/commit/4a36fa25cc49e31868520be9b19ab566165f5058))
+* **gateway:** inventory effective reset state paths ([#26](https://github.com/Zer0x25/sdk-bot/issues/26)) ([59b8b5f](https://github.com/Zer0x25/sdk-bot/commit/59b8b5f9c97d778bec26caef2cce4195293207e0))
+* **gateway:** U4a validated runtime configuration with audit ([725ff05](https://github.com/Zer0x25/sdk-bot/commit/725ff05127f7399dd8847b398b1e17548df6bd19))
+* **gateway:** validate durable Brain reset receipts ([#30](https://github.com/Zer0x25/sdk-bot/issues/30)) ([96406b6](https://github.com/Zer0x25/sdk-bot/commit/96406b68a7cc1c3cb3598a16d1943732189f28ad))
+* **gateway:** wire dormant runtime reset wipe ([#41](https://github.com/Zer0x25/sdk-bot/issues/41)) ([16f4ad1](https://github.com/Zer0x25/sdk-bot/commit/16f4ad1311f4f21494acb624c654de0ee064bb28))
+* **panel:** add configuration settings and presets ([4672ded](https://github.com/Zer0x25/sdk-bot/commit/4672ded260e9b979ee77eb8b4956941e36c28788))
+* **panel:** U0+U1 temas claro/oscuro y suite E2E headless ([bf8a8ff](https://github.com/Zer0x25/sdk-bot/commit/bf8a8ffbbc46a5b5b9aeeee35085e1fa625c9b3c))
+* **panel:** U2 responsive and accessibility improvements ([e61ea69](https://github.com/Zer0x25/sdk-bot/commit/e61ea69b8f4630f109ef7d894df7feeab425c731))
+* persist the reset journal and boot into recovery ([#21](https://github.com/Zer0x25/sdk-bot/issues/21)) ([5b5bed4](https://github.com/Zer0x25/sdk-bot/commit/5b5bed4a554f2ef241d74253ffa39793197e9400))
+* **termux:** supervise local brain gateway and panel ([f27fc0b](https://github.com/Zer0x25/sdk-bot/commit/f27fc0b193cbf596f6a91b8c3dee874a8b937e4b))
+
+
+### Bug Fixes
+
+* **brain,panel:** deadlineMs en las respuestas de mutacion de proveedores ([9eb6a4b](https://github.com/Zer0x25/sdk-bot/commit/9eb6a4b5cc8bfb1e38e1fe8aefe4735a1c45b9e1))
+* **gateway:** attempt remaining resource closes after a reset failure ([#24](https://github.com/Zer0x25/sdk-bot/issues/24)) ([d3f76e7](https://github.com/Zer0x25/sdk-bot/commit/d3f76e724fcfb8df41895797dce08888bb18e278))
+* **gateway:** dispatch clean reset restart safely ([#42](https://github.com/Zer0x25/sdk-bot/issues/42)) ([5c216c9](https://github.com/Zer0x25/sdk-bot/commit/5c216c9d562a615608d25f311facd0a1470b59b1))
+* **gateway:** drain archive retention before reset ([#37](https://github.com/Zer0x25/sdk-bot/issues/37)) ([6296db1](https://github.com/Zer0x25/sdk-bot/commit/6296db17e6875f88f5dc165be29af84fc17d4370))
+* **gateway:** drain async sync queue writes on reset ([821c329](https://github.com/Zer0x25/sdk-bot/commit/821c32912f742cfff5a151b0505cbb94e5a9ae12))
+* **gateway:** drain Brain health watch on reset ([#40](https://github.com/Zer0x25/sdk-bot/issues/40)) ([511185e](https://github.com/Zer0x25/sdk-bot/commit/511185ef60dcd9cb0d1ae2db9ce2134184e6c1ee))
+* **gateway:** drain log writer before reset wipe ([#39](https://github.com/Zer0x25/sdk-bot/issues/39)) ([36b8b1d](https://github.com/Zer0x25/sdk-bot/commit/36b8b1de289ee8536b1e386dc88f1b20b4213965))
+* **gateway:** drain remaining archive reset writers ([#38](https://github.com/Zer0x25/sdk-bot/issues/38)) ([7e5fcc4](https://github.com/Zer0x25/sdk-bot/commit/7e5fcc42cf252d918050897a83d1bfcdbd80dd7f))
+* **gateway:** exclude reset initiator from its own drain ([#36](https://github.com/Zer0x25/sdk-bot/issues/36)) ([1199e37](https://github.com/Zer0x25/sdk-bot/commit/1199e377469aee88aac2485bea0cca9029b336c9))
+* **gateway:** narrow sync queue drain result types ([96306c8](https://github.com/Zer0x25/sdk-bot/commit/96306c8451af99fd19320a2235483ef3f7b31710))
+* **gateway:** recover WhatsApp 405 without reconnect loops ([#23](https://github.com/Zer0x25/sdk-bot/issues/23)) ([5544a8f](https://github.com/Zer0x25/sdk-bot/commit/5544a8fdb541305939da5680452f407fc64ca17c))
+* **termux:** recover services after device reboot ([def2a22](https://github.com/Zer0x25/sdk-bot/commit/def2a2299f8258770450c658ce835d19e12ada51))
+* **termux:** resolve repository path in launch scripts ([e37fd58](https://github.com/Zer0x25/sdk-bot/commit/e37fd5891e0d9175c30e43f9529369b38308b54f))
+
+
+### Performance Improvements
+
+* **panel:** U3 inbox performance optimizations ([4e9d4e0](https://github.com/Zer0x25/sdk-bot/commit/4e9d4e0861af828374bcee8b75c1195e45ac834d))
+
 ## [0.6.2](https://github.com/Zer0x25/sdk-bot/compare/v0.6.1...v0.6.2) (2026-10-22)
 
 
