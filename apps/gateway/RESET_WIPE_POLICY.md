@@ -1,6 +1,6 @@
 # Política temporal de borrado
 
-El reset de fábrica sigue deshabilitado. `resetWipe` rechaza cualquier borrado, con rutas predeterminadas o configuradas, antes de tocar archivos. El coordinador también falla en el preflight por defecto, antes de purgar Brain o crear el journal. El preflight inyectable se usa en pruebas de orquestación y no es una autorización para producción.
+El reset de fábrica sigue deshabilitado por las guardas de bus, CLI y self-chat. El runtime ya conecta el coordinador al preflight y wipe de `createResetWipeBridge`, pero las rutas de reset rechazan la solicitud antes de invocarlo. El coordinador conserva un preflight que falla cerrado por defecto para otros llamadores; `failClosedResetWipe` permanece disponible para los flujos legacy que no usan el puente. La conexión del puente no activa el reset ni autoriza por sí sola una purga.
 
 ## Inventario de rutas efectivas
 
@@ -27,6 +27,13 @@ symlinks, enlaces duros y tipos de archivo inesperados. Comprueba que las
 raíces existan como directorios. La comprobación del montaje pertenece a la
 validación del despliegue. El puente aislado repite el inventario bajo la
 guarda de instancia y ancla el borrado a los descriptores aprobados.
+
+El volumen de logs de Brain permanece protegido. Brain sigue activo durante la
+coordinación y su writer no participa en el drenaje del Gateway; el wipe no
+puede borrar esos logs con seguridad mientras el proceso sigue escribiendo.
+El archivo de proveedores también permanece protegido porque Brain exige
+`providers: "preserve"`. El aviso de reset identifica ambos como retenidos para
+diagnóstico, recuperación y continuidad de credenciales.
 
 ## Contrato de un solo uso del coordinador
 
@@ -90,11 +97,14 @@ La recuperación revisa manualmente el origen y la captura.
 [fsync(2)](https://man7.org/linux/man-pages/man2/fsync.2.html)
 
 Las pruebas Linux compilan y ejecutan el helper sobre temporales con
-`node --test tests/resetWipeLinux.test.js` desde el Gateway. El binario
-sigue fuera del despliegue, el coordinador y el preflight. La integración
-necesita vincular estas operaciones a un inventario validado, al cierre
-de recursos y al journal duradero bajo la guarda de instancia.
-`failClosedResetWipe` conserva el rechazo en producción.
+`node --test tests/resetWipeLinux.test.js` desde el Gateway. La imagen Docker
+lo compila en una etapa separada y lo instala como
+`/usr/local/libexec/sdk-bot/reset-wipe-linux`, root-owned y modo `0555`. El
+runtime arma el inventario con las rutas efectivas, el journal ya validado y
+la guarda de instancia. El preflight también comprueba el montaje de logs
+separado y la identidad del helper antes de autorizar el wipe. Esto deja el
+puente listo para una prueba aislada, pero no admite una solicitud de reset:
+`FACTORY_RESET_DISABLED` sigue bloqueando esa frontera.
 
 ## Contrato del journal y del arranque
 
@@ -125,11 +135,24 @@ comparten una entrada que comprueba `FACTORY_RESET_DISABLED` antes de invocar
 el coordinador. El CLI local rechaza la operación antes de parar procesos. Se
 retiran el borrado directo y el relanzamiento de las rutas de fábrica.
 
-El preflight del coordinador en runtime conserva el rechazo por defecto y la
-primitiva de borrado conserva `RESET_WIPE_UNAVAILABLE`. Para habilitar el reset
-se requieren además la integración del inventario, la exclusión de escritores,
-la activación explícita de Brain y el manejo verificado del reinicio y
-self-chat. BUG-083 sigue pendiente.
+El runtime conecta `createResetWipeBridge` al coordinador con las rutas de
+Compose: el estado y el journal viven en `/var/lib/sdk-bot`, el código del
+Gateway en `/app/gateway` y sus logs en un volumen separado. Brain y Gateway
+comparten la ruta explícita `/var/lib/sdk-bot/.brain.lock`; los perfiles de
+Brain se exponen al Gateway en solo lectura para protegerlos en el inventario.
+La imagen incluye el helper Linux de ruta fija, root-owned y modo `0555`.
+
+La guarda del Gateway se conserva desde bootstrap y el preflight/wipe reciben
+esa misma instancia. El preflight local con layout válido pasa sin escribir el
+journal; el caso de logs en el mismo montaje que el estado falla cerrado. El
+coordinador queda conectado, pero el bus, el CLI y la confirmación de self-chat
+siguen rechazando la operación mientras `FACTORY_RESET_DISABLED` esté activo.
+No se habilita Brain ni se ejecuta una purga o wipe.
+
+Antes de considerar la activación faltan el reinicio verificado desde
+`restart_pending`, cerrar el caso de self-chat, completar la revisión de los
+escritores y repetir la matriz de crash/recreación con la imagen que contiene
+el helper. BUG-083 no forma parte de esta unidad.
 
 ## Recibo durable de Brain
 

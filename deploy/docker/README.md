@@ -68,7 +68,9 @@ debe quedar solo en la red interna de Caddy, con `PANEL_GOOGLE_CLIENT_ID` y
 
 # Journal de reset
 
-Compose configura `SDK_RESET_JOURNAL_PATH=/var/lib/sdk-bot/.reset-journal.json` en el volumen `sdk_bot_state`. El bootstrap exige el montaje esperado y consulta el journal antes de cargar el Gateway. Si entra en recovery, `/health` responde con `status: recovery` y `ready: false`. El archivo `.gateway.lock.guard` permanece en el volumen para que todos los arranques compitan por el mismo lock del kernel. Si se cambia la ubicación del journal, hay que inventariar y reconciliar cualquier registro anterior antes de usar la nueva. El reset sigue deshabilitado.
+Compose configura `SDK_RESET_JOURNAL_PATH=/var/lib/sdk-bot/.reset-journal.json` en el volumen `sdk_bot_state`. El bootstrap exige el montaje esperado y consulta el journal antes de cargar el Gateway. Si entra en recovery, `/health` responde con `status: recovery` y `ready: false`. Los archivos `.gateway.lock.guard` y `.brain.lock` quedan en el volumen para conservar la exclusión entre arranques y compartir la identidad del lock de Brain. Si se cambia la ubicación del journal, hay que inventariar y reconciliar cualquier registro anterior antes de usar la nueva.
+
+La imagen de Gateway compila el helper Linux de wipe en una etapa de build independiente y lo copia a `/usr/local/libexec/sdk-bot/reset-wipe-linux`, root-owned y modo `0555`; el runtime no incluye el compilador. El puente del inventario está conectado al coordinador con las rutas de los volúmenes, pero `FACTORY_RESET_DISABLED` continúa bloqueando el reset. La matriz J4 también comprueba la identidad y permisos del helper empaquetado.
 
 ## Matriz aislada de recovery J4
 

@@ -39,7 +39,9 @@ test('apps/gateway resolves existing runtime data and credentials at repository-
     const inventory = getStatePaths();
     assert.ok(inventory.some(entry => entry.path === path.join(GATEWAY_STATE_DIR, 'auth_info_baileys')));
     assert.ok(inventory.some(entry => entry.path === path.join(BRAIN_STATE_DIR, 'memory.db')));
-    assert.ok(inventory.some(entry => entry.path === path.join(BRAIN_STATE_DIR, 'ai_providers.json')));
+    assert.ok(!inventory.some(entry => entry.path === path.join(BRAIN_STATE_DIR, 'ai_providers.json')),
+        'Brain provider configuration is preserved by the Brain reset contract');
     assert.ok(inventory.some(entry => entry.path === path.join(GATEWAY_STATE_DIR, 'logs')));
-    assert.ok(inventory.some(entry => entry.path === path.join(BRAIN_STATE_DIR, 'logs')));
+    assert.ok(!inventory.some(entry => entry.path === path.join(BRAIN_STATE_DIR, 'logs')),
+        'Brain logs are kept outside the wipe inventory while Brain remains live');
 });

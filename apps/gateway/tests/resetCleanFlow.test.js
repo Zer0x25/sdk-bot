@@ -31,4 +31,7 @@ test('panel legacy muestra bloqueo y botón inactivo', () => {
     const html = fs.readFileSync(path.join(__dirname, '../../panel/public/index.html'), 'utf8');
     assert.match(html, /id="cleanbtn" disabled/);
     assert.match(html, /Deshabilitado temporalmente por seguridad/);
+    const cleanFlow = fs.readFileSync(path.join(__dirname, '../services/resetCleanFlow.js'), 'utf8');
+    assert.match(cleanFlow, /logs de Brain se conservan para diagnóstico y recuperación/);
+    assert.match(cleanFlow, /configuración de proveedores y claves IA/);
 });

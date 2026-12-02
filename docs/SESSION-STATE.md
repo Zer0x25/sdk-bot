@@ -2113,3 +2113,44 @@ prueba comprueba cancelación, espera y que el timer ya no inicie solicitudes.
 Esto evita dejar una consulta del Gateway activa mientras el coordinador va a
 purga de Brain. El reset permanece deshabilitado y el puente de wipe sigue
 desconectado.
+
+## Puente de wipe integrado y dormido (2026-12-02)
+
+El runtime construye `createResetWipeBridge` desde el journal validado, las
+rutas configuradas y la misma guarda de instancia que tomó el bootstrap. El
+resolver conserva separados el código de Gateway (`/app/gateway`), el estado y
+journal (`/var/lib/sdk-bot`) y el volumen de logs. Omite secretos del entorno
+que se entrega al inventario. El preflight Linux acepta un layout local válido
+sin escribir el journal y rechaza logs que pretendan ser un volumen separado
+pero compartan el montaje de estado.
+
+Compose configura Brain y Gateway con el mismo `SDK_BRAIN_LOCK_PATH` bajo el
+volumen persistente y monta los perfiles en el Gateway en solo lectura para
+que el inventario los proteja. Los logs de Brain y el archivo de proveedores
+también quedan protegidos: Brain sigue activo durante el wipe y el recibo exige
+`providers: "preserve"`. El aviso de `/reset-clean` y `getStatePaths()` ahora
+coinciden con ese alcance; se conservan logs para diagnóstico y las claves para
+continuidad. El Dockerfile compila el helper en
+una etapa separada y lo instala en `/usr/local/libexec/sdk-bot/reset-wipe-linux`,
+con propietario root y modo `0555`. El runtime no incluye la toolchain. El gate
+`FACTORY_RESET_DISABLED` sigue activo; este cambio no invoca Brain ni habilita
+la ruta de reset.
+
+Validación en temporales y Docker local, sin servicios productivos:
+
+- `SDK_BOT_TEST=1 node --test` sobre bootstrap recovery, runtime bridge,
+  inventario, helper, coordinator y guards de reset: 61/61 pruebas. Incluye un
+  wipe integrado mediante `createRuntimeResetWipe` que comprueba que los logs
+  de Brain sobreviven al borrado de estado del Gateway y el archivo de
+  proveedores queda protegido.
+- ESLint dirigido, `npm run typecheck` y `git diff --check`: limpios.
+- Build de `deploy/docker/gateway.Dockerfile` con el helper empaquetado: pasa.
+- Matriz J4 de crash/recreación con volumen desechable: 12/12 pruebas.
+- Matriz del volumen separado de logs con mounts desechables: 7/7 pruebas.
+- `docker compose config --quiet` con una clave sintética: pasa.
+
+BUG-085 permanece abierto. La auditoría del set actual de writers no halló otro
+writer fuera de las barreras registradas. Restan el dispatch verificado del
+reinicio después de `restart_pending`, el caso de confirmación self-chat y la
+revisión final de activación. El puente no cambia esa frontera; el reset
+permanece deshabilitado.

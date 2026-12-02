@@ -352,10 +352,18 @@ alcance.
   archivos ausentes antes de permitir la purga. El cierre coordinado también
   drena el transport de logs al final y bloquea el wipe si ese cierre falla;
   el watcher de salud Brain cancela y drena su consulta en vuelo al entrar en
-  `quiescing`.
-  Siguen pendientes la auditoría de otros escritores, la conexión del wipe
-  Linux al coordinador y la verificación del reinicio desde `restart_pending`.
-  Mantener `FACTORY_RESET_DISABLED` hasta que pase la matriz de crashes y
-  reinicios con estado temporal y revisión final. Evidencia reciente en
-  `SESSION-STATE.md`; la aceptación por criterio queda en el PR que cierre cada
-  unidad.
+  `quiescing`. El runtime ya entrega al coordinador el inventario validado y
+  la primitiva Linux; la imagen compila el helper en una etapa separada y lo
+  instala root-owned en una ruta fija. Compose comparte el lock de Brain en el
+  volumen de estado y expone los perfiles a Gateway en solo lectura. La guarda
+  adquirida en bootstrap se conserva para el preflight y el wipe. Esto está
+  integrado pero sigue dormido: `FACTORY_RESET_DISABLED` bloquea bus, CLI y
+  confirmación de self-chat, y no se ha ejecutado Brain ni el borrado.
+  Los logs de Brain y su configuración de proveedores/claves quedan protegidos;
+  el aviso ahora dice que se conservan, porque Brain sigue activo y el recibo
+  exige `providers: "preserve"`.
+  La revisión del set de writers no encontró otro escritor fuera de las
+  barreras registradas; J4 pasa 12/12 y la matriz de logs 7/7 en contenedores
+  y volúmenes desechables. Restan conectar el reinicio verificado desde
+  `restart_pending` y cerrar el caso de self-chat antes de la revisión final.
+  Mantener el reset deshabilitado. Evidencia reciente en `SESSION-STATE.md`.
