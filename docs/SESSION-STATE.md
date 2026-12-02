@@ -1995,3 +1995,23 @@ carrera con una inicialización de auth pendiente.
 BUG-083 sigue abierto. Quedan por drenar los buffers y timers del handler,
 cerrar los demás escritores, conectar el borrado a su preflight definitivo
 y verificar el reinicio. El reset de fábrica sigue deshabilitado.
+
+## Drenaje del handler de mensajes
+
+En `quiescing`, el handler cierra la admisión y cancela los timers de
+debounce, presencia y limpieza de RAM. Descarta los buffers sin confirmar
+sus entradas durables. Las generaciones activas reciben la señal de aborto
+y las que siguen en cola no llaman a Brain. El replay interrumpe su pausa
+y conserva el elemento cancelado en disco sin sumar un intento.
+
+La barrera espera las promesas del handler, los ACK ya iniciados y los
+trabajos de presencia, precarga y enriquecimiento que habían arrancado en
+segundo plano. El envío de una respuesta IA comprueba la señal de
+cancelación también en la barrera de salida. La prueba aislada retiene una
+generación y un enriquecimiento con efectos locales y comprueba que la
+purga espera a ambos. También verifica que ni el self-chat en cola, ni el
+replay cancelado, ni un buffer en espera produzcan trabajo o ACK tardíos.
+
+BUG-083 sigue abierto. Quedan los efectos legacy de lanzamiento y reinicio,
+los escritores restantes y la integración del borrado y el reinicio con
+pruebas de punta a punta. El reset de fábrica sigue deshabilitado.

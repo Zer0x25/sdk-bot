@@ -309,7 +309,8 @@ async function processAIChat(textMessage, remoteJid, metadata, adapter, opts = {
                     source: 'ai', generationId, bubbleIndex: i,
                     ...(sourceMessageIds.length ? { policy: { handledMessageIds: sourceMessageIds } } : {}),
                     idempotencyKey: `${generationId}:bubble:${i}`,
-                    isCurrent: async () => !state.IS_BOT_PAUSED && (!opts.isCurrent || await opts.isCurrent()),
+                    isCurrent: async () => !state.IS_BOT_PAUSED && !opts.signal?.aborted
+                        && (!opts.isCurrent || await opts.isCurrent()) && !opts.signal?.aborted,
                     ...(opts.controlSnapshot ? { controlSnapshot: opts.controlSnapshot,
                         conversationId: opts.controlSnapshot.conversationId } : {})
                 });

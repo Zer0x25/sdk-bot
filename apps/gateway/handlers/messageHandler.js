@@ -1,4 +1,5 @@
 /* global AbortController */
+const { setTimeout: delay } = require('node:timers/promises');
 const { state, registerSentMessage } = require('../config');
 const { enrichContactExtraData, isSelfChat } = require('../services/metadataService');
 const { upsertContactMetadata, isHandoffActive } = require('../services/contactsRepository');
@@ -30,6 +31,38 @@ const chatInFlight = new Set();      // JIDs con una llamada de IA en curso (ser
 const conversationByRemote = new Map();
 const drainWaiters = new Map();
 const activeGenerationControllers = new Map();
+const activeHandlerWork = new Set();
+const reset = new AbortController();
+let cleanupTimer;
+
+function trackHandlerWork(work) {
+    activeHandlerWork.add(work);
+    void work.then(() => activeHandlerWork.delete(work), () => activeHandlerWork.delete(work));
+    return work;
+}
+
+function enqueueHandlerAI(text, remoteJid, metadata, adapter, options) {
+    return enqueueAI(async () => {
+        if (!reset.signal.aborted) await processAIChat(text, remoteJid, metadata, adapter, options);
+    });
+}
+
+async function stopForReset() {
+    reset.abort(Object.assign(new Error('El handler de mensajes está detenido por el reset.'), { code: 'RESET_NOT_READY' }));
+    clearTimeout(cleanupTimer);
+    for (const buffer of messageBuffers.values()) {
+        clearTimeout(buffer.timer);
+        clearTimeout(buffer.typingExpiryTimer);
+    }
+    // Leave deferred durable dispatches pending. An unstarted buffer has no outcome to acknowledge.
+    messageBuffers.clear();
+    activePresences.clear();
+    preloadCache.clear();
+    conversationByRemote.clear();
+    for (const controller of activeGenerationControllers.values()) controller.abort(reset.signal.reason);
+    // Await spawned work as well as the original handler. No detached contact write may outlive the barrier.
+    while (activeHandlerWork.size) await Promise.allSettled([...activeHandlerWork]);
+}
 // 5.0 segundos: el estado de tecleo expira si el evento paused no llega.
 // Se lee del snapshot vigente en cada evento de presencia (sin caché al cargar).
 function typingTtlMs(snap = getEffectiveSnapshot()) {
@@ -110,9 +143,11 @@ function preloadHistory(remoteJid) {
         return;
     }
     // Legacy: ir al brain por el historial de lo que el bot respondió.
-    getChatHistory(remoteJid, { maxMessages: PRELOAD_MAX_MESSAGES, maxTokens: PRELOAD_MAX_TOKENS })
-        .then(history => { preloadCache.set(remoteJid, { history, cachedAt: Date.now(), source: 'brain' }); })
-        .catch(() => { /* el cache queda con [] y se reintenta tras TTL */ });
+    trackHandlerWork(getChatHistory(remoteJid, { maxMessages: PRELOAD_MAX_MESSAGES, maxTokens: PRELOAD_MAX_TOKENS })
+        .then(history => {
+            if (!reset.signal.aborted) preloadCache.set(remoteJid, { history, cachedAt: Date.now(), source: 'brain' });
+        })
+        .catch(() => { /* el cache queda con [] y se reintenta tras TTL */ }));
 }
 
 // 📊 Contadores y métricas para GET /status (F4-P3)
@@ -155,12 +190,12 @@ function resolveCleanupIntervalMs(snap) {
 }
 
 function scheduleRamCleanup(intervalMs) {
-    const timer = setTimeout(() => {
+    cleanupTimer = setTimeout(() => {
         const snap = getEffectiveSnapshot();
         runRamCleanup(snap);
         scheduleRamCleanup(resolveCleanupIntervalMs(snap));
     }, intervalMs);
-    timer.unref();
+    cleanupTimer.unref();
 }
 scheduleRamCleanup(resolveCleanupIntervalMs(getEffectiveSnapshot()));
 
@@ -169,7 +204,7 @@ scheduleRamCleanup(resolveCleanupIntervalMs(getEffectiveSnapshot()));
  * Guarda el estado en la memoria RAM local (activePresences) vinculando Phone y LID.
  */
 function handlePresenceUpdate(id, presences) {
-    if (!id || !presences) return;
+    if (reset.signal.aborted || !id || !presences) return;
     const snap = getEffectiveSnapshot();
 
     const userPresence = presences[id] || Object.values(presences)[0];
@@ -238,7 +273,17 @@ function handlePresenceUpdate(id, presences) {
     }
 }
 
-async function handleIncomingMessage(stdMsg, { onDurableComplete } = {}) {
+function deferDuringReset(onDurableComplete) {
+    if (onDurableComplete) return 'deferred';
+    throw reset.signal.reason;
+}
+
+async function handleIncomingMessage(stdMsg, options = {}) {
+    if (reset.signal.aborted) return deferDuringReset(options.onDurableComplete);
+    return trackHandlerWork(processIncomingMessage(stdMsg, options));
+}
+
+async function processIncomingMessage(stdMsg, { onDurableComplete } = {}) {
     if (!stdMsg || !stdMsg.text) return;
 
     runtimeStats.receivedMessages += 1;
@@ -267,9 +312,13 @@ async function handleIncomingMessage(stdMsg, { onDurableComplete } = {}) {
     if (stdMsg.channel === 'whatsapp') {
         const sock = adapter.sock; // fallback for native methods
         if (sock) {
-            sock.presenceSubscribe(stdMsg.rawId).catch(e => logError.error(`⚠️ Error al suscribir presencia (${safeErrorLabel(e)}).`));
-            if (phoneNumber) sock.presenceSubscribe(`${phoneNumber}@s.whatsapp.net`).catch(e => logError.error(`⚠️ Error al suscribir presencia (${safeErrorLabel(e)}).`));
-            if (lid) sock.presenceSubscribe(`${lid}@lid`).catch(e => logError.error(`⚠️ Error al suscribir presencia (${safeErrorLabel(e)}).`));
+            const jids = [stdMsg.rawId];
+            if (phoneNumber) jids.push(`${phoneNumber}@s.whatsapp.net`);
+            if (lid) jids.push(`${lid}@lid`);
+            for (const jid of jids) {
+                trackHandlerWork(sock.presenceSubscribe(jid)
+                    .catch(e => logError.error(`⚠️ Error al suscribir presencia (${safeErrorLabel(e)}).`)));
+            }
         }
     }
 
@@ -286,9 +335,11 @@ async function handleIncomingMessage(stdMsg, { onDurableComplete } = {}) {
                 : stdMsg.rawId.endsWith('@lid') ? 'whatsapp_lid' : 'whatsapp_jid';
             const result = await controlService?.readForIdentity({ accountId: adapter.accountId,
                 channel: stdMsg.channel, kind, exactValue: stdMsg.rawId });
+            if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
             if (result?.authority === 'sqlite') {
                 if (!result.target) {
                     logError.error(`Control SQLite: identidad exacta sin conversación (${stdMsg.channel}).`);
+                    if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
                     await onDurableComplete?.();
                     return;
                 }
@@ -298,6 +349,7 @@ async function handleIncomingMessage(stdMsg, { onDurableComplete } = {}) {
                 const control = result.target.control;
                 if (sourceMessageId && control.automationMode === 'ai'
                     && !await adapter.archive.shouldProcessArchivedInbound({ messageId: sourceMessageId })) {
+                    if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
                     await onDurableComplete?.();
                     return;
                 }
@@ -310,15 +362,18 @@ async function handleIncomingMessage(stdMsg, { onDurableComplete } = {}) {
                     perfil: control.profileKey };
             }
         } catch (error) {
+            if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
             logError.error(`No se pudo leer el control durable; respuesta bloqueada (${safeErrorLabel(error)}).`);
             await onDurableComplete?.();
             return;
         }
     }
 
+    if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
+
     // 🔄 Enriquecimiento asíncrono en segundo plano (Foto de Perfil & Bio) solo para WA
     if (stdMsg.channel === 'whatsapp' && adapter.sock) {
-        enrichContactExtraData(adapter.sock, stdMsg.rawId, metadata);
+        trackHandlerWork(enrichContactExtraData(adapter.sock, stdMsg.rawId, metadata));
     }
 
     // Self-chat de WhatsApp (JID propio) o canal admin de Telegram: ambos son
@@ -351,7 +406,9 @@ async function handleIncomingMessage(stdMsg, { onDurableComplete } = {}) {
             // se consume aquí igual que la de broadcast (no va a la IA).
             if (await tryCleanConfirm(textMessage, adapter, remoteJid)) return;
             logAI.info('\n🤖 [ASISTENTE PERSONAL EN SELF-CHAT] Mensaje admitido.');
-            await enqueueAI(() => processAIChat(decision.text, remoteJid, metadata, adapter));
+            if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
+            await enqueueHandlerAI(decision.text, remoteJid, metadata, adapter, { signal: reset.signal });
+            if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
             return;
         }
 
@@ -360,6 +417,7 @@ async function handleIncomingMessage(stdMsg, { onDurableComplete } = {}) {
             const handoff = await setNumberState(stdMsg.rawId, 'handoff', {
                 channel: stdMsg.channel, accountId: adapter.accountId, reason: 'customer_request'
             });
+            if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
             if (!handoff.success) {
                 logError.error('No se pudo persistir la solicitud de atención humana (HANDOFF_FAILED).');
                 await onDurableComplete?.();
@@ -369,7 +427,7 @@ async function handleIncomingMessage(stdMsg, { onDurableComplete } = {}) {
             // 1. Notificar al Admin en Self-Chat
             if (state.ADMIN_PHONE || state.ADMIN_LID) {
                 const adminJid = state.ADMIN_PHONE ? `whatsapp:${state.ADMIN_PHONE}` : `whatsapp:${state.ADMIN_LID}`;
-                adapter.sendMessage(adminJid, decision.adminNotify).catch(() => {});
+                trackHandlerWork(adapter.sendMessage(adminJid, decision.adminNotify).catch(() => {}));
             }
 
             // 2. Avisar al cliente
@@ -397,6 +455,7 @@ async function handleIncomingMessage(stdMsg, { onDurableComplete } = {}) {
         }
 
         case 'respond': {
+            if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
             // 🔒 SERIALIZACIÓN POR CHAT: si la IA ya está respondiendo para este cliente,
             // acumulamos mensajes sin timer; al terminar la llamada se programa el siguiente lote.
             const bufferKey = workKeyForRemote(remoteJid);
@@ -485,7 +544,12 @@ async function handleIncomingMessage(stdMsg, { onDurableComplete } = {}) {
  * la llamada llegaron mensajes nuevos, programa el siguiente lote (serializado).
  */
 function createBufferTimeout(bufferKey, fallbackMetadata, fallbackAdapter) {
-    return async function onTimeout() {
+    return function onTimeout() {
+        if (reset.signal.aborted) return;
+        return trackHandlerWork(processBuffer());
+    };
+
+    async function processBuffer() {
         const buf = messageBuffers.get(bufferKey);
         if (!buf) return;
         const remoteJid = buf.remoteJid || bufferKey;
@@ -500,12 +564,14 @@ function createBufferTimeout(bufferKey, fallbackMetadata, fallbackAdapter) {
 
         const controlSnapshot = buf.controlSnapshot;
         const controlService = controlSnapshot ? getControlService() : null;
-        if (controlSnapshot && !await controlService?.isSnapshotCurrent(controlSnapshot).catch(() => false)) {
+        const current = !controlSnapshot || await controlService?.isSnapshotCurrent(controlSnapshot).catch(() => false);
+        if (reset.signal.aborted) return;
+        if (!current) {
             if (buf.timer) clearTimeout(buf.timer);
             if (buf.typingExpiryTimer) clearTimeout(buf.typingExpiryTimer);
             const acknowledgements = buf.dispatchAcks?.splice(0) || [];
             messageBuffers.delete(bufferKey);
-            await Promise.allSettled(acknowledgements.map(acknowledge => Promise.resolve().then(() => acknowledge())));
+            await Promise.allSettled(acknowledgements.map(acknowledge => Promise.resolve().then(() => { if (!reset.signal.aborted) return acknowledge(); })));
             clearConversationMappings(controlSnapshot.conversationId);
             notifyDrained(bufferKey);
             return;
@@ -557,10 +623,16 @@ function createBufferTimeout(bufferKey, fallbackMetadata, fallbackAdapter) {
             logAI.info(`🎯 [POOL AI] Esperando turno en cola global (activas: ${active}, en cola: ${queued})...`);
             const jobOptions = controlSnapshot ? { controlSnapshot, sourceMessageIds, signal: controller.signal,
                 isCurrent: () => controlService.isSnapshotCurrent(controlSnapshot) } : { signal: controller.signal };
-            await enqueueAI(() => processAIChat(fullBufferedText, remoteJid, metadata, adapter, jobOptions));
-            for (const acknowledge of dispatchAcks) await acknowledge();
+            await enqueueHandlerAI(fullBufferedText, remoteJid, metadata, adapter, jobOptions);
+            for (const acknowledge of dispatchAcks) {
+                if (reset.signal.aborted) break;
+                await acknowledge();
+            }
         } catch (error) {
-            for (const acknowledge of dispatchAcks) await acknowledge.retry?.(error);
+            for (const acknowledge of dispatchAcks) {
+                if (reset.signal.aborted) break;
+                await acknowledge.retry?.(error);
+            }
             logError.error(`⚠️ Error procesando mensaje durable (${safeErrorLabel(error)}).`);
         } finally {
             chatInFlight.delete(bufferKey);
@@ -582,7 +654,7 @@ function createBufferTimeout(bufferKey, fallbackMetadata, fallbackAdapter) {
             }
             notifyDrained(bufferKey);
         }
-    };
+    }
 }
 
 /**
@@ -626,12 +698,12 @@ function drainConversation(conversationId) {
         waiters.add(resolve);
         drainWaiters.set(conversationId, waiters);
     }) : Promise.resolve();
-    return (async () => {
-        await Promise.allSettled(acknowledgements.map(acknowledge => Promise.resolve().then(() => acknowledge())));
+    return trackHandlerWork((async () => {
+        await Promise.allSettled(acknowledgements.map(acknowledge => Promise.resolve().then(() => { if (!reset.signal.aborted) return acknowledge(); })));
         await activeDrain;
         clearConversationMappings(conversationId);
         return { drained: true, uncertainMessageIds: [] };
-    })();
+    })());
 }
 
 async function drainAllConversations() {
@@ -654,7 +726,7 @@ const MAX_QUEUE_ATTEMPTS = 5; // un mensaje encolado se intenta hasta 5 veces an
  * - Pausa de 2-5s entre mensajes para no parecer un bot spam.
  */
 async function flushQueuedMessages() {
-    while (true) {
+    while (!reset.signal.aborted) {
         const item = messageQueue.peek();
         if (!item) return;
         const adapter = messageQueue.resolveAdapter(item.jid);
@@ -665,11 +737,14 @@ async function flushQueuedMessages() {
         if (controlService && !authority) return;
         if (authority?.mode === 'sqlite') {
             if (!item.controlSnapshot || !await controlService.isSnapshotCurrent(item.controlSnapshot).catch(() => false)) {
+                if (reset.signal.aborted) return;
                 messageQueue.removeHead();
                 continue;
             }
+            if (reset.signal.aborted) return;
             conversationByRemote.set(item.jid, item.controlSnapshot.conversationId);
         }
+        if (reset.signal.aborted) return;
         const bufferKey = item.controlSnapshot?.conversationId || item.jid;
 
         // No pisar un chat con IA en curso (buffer timer activo)
@@ -692,11 +767,13 @@ async function flushQueuedMessages() {
                 generationId: item.id, signal: controller.signal,
                 isCurrent: () => controlService.isSnapshotCurrent(item.controlSnapshot) }
                 : { fromQueue: true, generationId: item.id, sourceMessageIds: item.sourceMessageIds || [], signal: controller.signal };
-            await enqueueAI(() => processAIChat(item.text, item.jid, item.metadata, adapter, jobOptions));
+            await enqueueHandlerAI(item.text, item.jid, item.metadata, adapter, jobOptions);
+            if (reset.signal.aborted) return;
             messageQueue.removeHead();
             // ⏱️ Pausa humana entre mensajes encolados (2-5s)
-            await new Promise(r => setTimeout(r, 2000 + Math.random() * 3000));
+            await delay(2000 + Math.random() * 3000, undefined, { signal: reset.signal });
         } catch (error) {
+            if (reset.signal.aborted) return;
             if (error?.outboundIntentId || error?.outboundState
                 || error?.outboundState === 'delivery_unknown' || error?.outboundState === 'sending'
                 || ['OUTBOUND_DELIVERY_UNKNOWN','OUTBOUND_IN_PROGRESS','OUTBOUND_CLAIM_UNCERTAIN'].includes(error?.code)) {
@@ -724,6 +801,7 @@ messageQueue.setFlushHandler(flushQueuedMessages);
 
 module.exports = {
     handleIncomingMessage,
+    stopForReset,
     handlePresenceUpdate,
     drainConversation,
     drainAllConversations,
