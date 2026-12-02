@@ -32,7 +32,16 @@ let flushHandler = null;   // registrado por messageHandler.js (evita dependenci
 let sock = null;           // socket activo para responder (lo setea index.js)
 /** @type {NodeJS.Timeout | null} */
 let flushTimer = null;     // debounce del flush
-let flushInProgress = false;
+let stopped = false;
+/** @type {Promise<void>|null} */
+let activeFlush = null;
+
+async function stopForReset() {
+    stopped = true;
+    if (flushTimer) clearTimeout(flushTimer);
+    flushTimer = null;
+    await activeFlush;
+}
 
 /**
  * @returns {string}
@@ -79,6 +88,7 @@ loadFromDisk();
  * @returns {boolean}
  */
 function enqueue(item) {
+    if (stopped) return false;
     if (queue.length >= MAX_QUEUE_ITEMS) {
         logError.error(`📥 [COLA] Cola llena (${MAX_QUEUE_ITEMS}); mensaje descartado.`);
         return false;
@@ -110,11 +120,11 @@ function enqueue(item) {
  * @returns {{id: string, jid: string, text: string, metadata: Object, createdAt: number, attempts: number} | null}
  */
 function peek() {
-    return queue.length ? queue[0] : null;
+    return !stopped && queue.length ? queue[0] : null;
 }
 
 function removeHead() {
-    if (!queue.length) return;
+    if (!queue.length || (stopped && !activeFlush)) return;
     queue.shift();
     try {
         persist();
@@ -125,6 +135,7 @@ function removeHead() {
 
 /** Pide persistir en disco tras modificar la cabeza (p. ej. +1 a attempts). */
 function saveHead() {
+    if (stopped && !activeFlush) return;
     try {
         persist();
     } catch (e) {
@@ -134,6 +145,7 @@ function saveHead() {
 
 /** Preserve only old unversioned jobs for review; versioned source IDs can resume safely. */
 function invalidateLegacyReplay() {
+    if (stopped) return { invalidated: 0, archivedPath: null };
     if (flushTimer) clearTimeout(flushTimer);
     flushTimer = null;
     const original = queue;
@@ -210,25 +222,26 @@ function getSock() {
  * Programa el flush con debounce (no encadenar flushes si el brain sigue caído).
  */
 function scheduleFlush() {
+    if (stopped) return;
     if (flushTimer) clearTimeout(flushTimer);
     flushTimer = setTimeout(() => {
         flushTimer = null;
-        if (!flushHandler || !sock) return;
-        if (flushInProgress) return;
-        flushInProgress = true;
-        flushHandler(sock)
-            .catch(e => logError.error(`📥 [COLA] Error en flush (${safeErrorLabel(e)}).`))
-            .finally(() => { flushInProgress = false; });
+        const handler = flushHandler;
+        if (stopped || !handler || !sock || activeFlush) return;
+        activeFlush = Promise.resolve().then(() => handler(sock))
+            .catch(e => { logError.error(`📥 [COLA] Error en flush (${safeErrorLabel(e)}).`); })
+            .finally(() => { activeFlush = null; });
     }, 3000);
     flushTimer.unref?.();
 }
 
 /** Para tests: estado interno y limpieza. */
 function __debugState() {
-    return { flushInProgress, hasHandler: !!flushHandler, hasSock: !!sock };
+    return { flushInProgress: Boolean(activeFlush), hasHandler: !!flushHandler, hasSock: !!sock };
 }
 
 function clearQueueForTest() {
+    if (stopped) return;
     queue = [];
     try { persist(); } catch { /* noop */ }
 }
@@ -246,6 +259,7 @@ module.exports = {
     setAdapterResolver,
     resolveAdapter,
     scheduleFlush,
+    stopForReset,
     __debugState,
     clearQueueForTest,
     QUEUE_FILE,

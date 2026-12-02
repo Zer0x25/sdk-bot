@@ -20,7 +20,9 @@ const CHUNK_SIZE = 100; // mensajes por tick (más conservador que la agenda:
 
 /** @type {any[][]} cola FIFO de lotes pendientes */
 let queue = [];
-let running = false;
+let stopped = false;
+/** @type {NodeJS.Immediate|null} */
+let scheduled = null;
 /** @type {((chunk: any[]) => void) | null} procesador de cada chunk */
 let processor = null;
 
@@ -31,17 +33,14 @@ function setProcessor(fn) {
 
 /** @param {any[]} items */
 function push(items) {
-    if (!Array.isArray(items) || items.length === 0) return;
+    if (stopped || !Array.isArray(items) || items.length === 0) return;
     queue.push(items);
-    if (!running) {
-        running = true;
-        setImmediate(tick);
-    }
+    if (!scheduled) scheduled = setImmediate(tick);
 }
 
 function tick() {
-    if (queue.length === 0) {
-        running = false;
+    if (!queue.length) {
+        scheduled = null;
         return;
     }
     const batch = queue[0];
@@ -54,7 +53,7 @@ function tick() {
             logError.error(`💬 [MSG-SYNC] Error procesando lote (${safeErrorLabel(e)}).`);
         }
     }
-    setImmediate(tick);
+    scheduled = stopped || !queue.length ? null : setImmediate(tick);
 }
 
 /** Cantidad total de mensajes aún en cola (observabilidad). @returns {number} */
@@ -62,11 +61,18 @@ function pendingCount() {
     return queue.reduce((acc, batch) => acc + batch.length, 0);
 }
 
+function stopForReset() {
+    stopped = true;
+    if (scheduled) clearImmediate(scheduled);
+    scheduled = null;
+    queue = [];
+}
+
 /** Solo tests: vaciar cola y estado. */
 function resetForTests() {
-    queue = [];
-    running = false;
+    stopForReset();
+    stopped = false;
     processor = null;
 }
 
-module.exports = { setProcessor, push, pendingCount, resetForTests, CHUNK_SIZE };
+module.exports = { setProcessor, push, pendingCount, stopForReset, resetForTests, CHUNK_SIZE };

@@ -206,6 +206,7 @@ function isEnabled() {
  * @param {boolean} on
  */
 function setEnabled(on) {
+    if (stopped) return;
     db.enabled = on;
     if (!on) {
         for (const b of db.broadcasts) {
@@ -234,7 +235,7 @@ function getBroadcasts() {
  * @returns {BroadcastEntry|null}
  */
 function enqueueBroadcast(text, scheduledAt = null) {
-    if (!isEnabled()) return null;
+    if (stopped || !isEnabled()) return null;
     const eligible = getEligibleContacts();
     const entry = /** @type {BroadcastEntry} */ ({
         id: crypto.randomUUID(),
@@ -261,6 +262,7 @@ function enqueueBroadcast(text, scheduledAt = null) {
  * @returns {number}
  */
 function cancelPending() {
+    if (stopped) return 0;
     const before = db.broadcasts.length;
     for (const b of db.broadcasts) {
         if (b.status === 'pending' || b.status === 'sending') {
@@ -338,7 +340,15 @@ async function sendMessageSafe(targetJid, text, options = {}) {
     return await sock.sendMessage(targetJid, { text });
 }
 
-let tickRunning = false;
+let stopped = false;
+/** @type {Promise<void>|null} */
+let activeTick = null;
+
+async function stopForReset() {
+    stopped = true;
+    pendingConfirmation = null;
+    await activeTick;
+}
 
 async function tickUnsafe() {
     if (!isEnabled()) return;
@@ -437,13 +447,9 @@ async function tickUnsafe() {
  * hacer que dos ticks usaran el mismo cursor y duplicaran el mensaje.
  */
 async function tick() {
-    if (tickRunning) return;
-    tickRunning = true;
-    try {
-        return await tickUnsafe();
-    } finally {
-        tickRunning = false;
-    }
+    if (stopped || activeTick) return;
+    activeTick = Promise.resolve().then(tickUnsafe).finally(() => { activeTick = null; });
+    return activeTick;
 }
 
 async function notifyAdmin(text) {
@@ -465,6 +471,7 @@ async function notifyAdmin(text) {
 let pendingConfirmation = null;
 
 function requestConfirmation(text, scheduledAt) {
+    if (stopped) return;
     const confirmationTtlMs = getEffectiveSnapshot().GATEWAY_BROADCAST_CONFIRMATION_TTL_MS ?? 60000;
     pendingConfirmation = { text, scheduledAt, expiresAt: Date.now() + confirmationTtlMs };
 }
@@ -524,6 +531,7 @@ module.exports = {
     markSent,
     parseScheduleTime,
     tick,
+    stopForReset,
     setSock,
     setIsConnected,
     getBroadcastStats,

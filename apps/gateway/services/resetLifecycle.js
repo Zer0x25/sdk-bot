@@ -82,6 +82,7 @@ function createResetLifecycle({ recovery = false } = {}) {
             return { ok: false, code: 'RESET_QUIESCE_TIMEOUT' };
         }
         if (!operationFailures.length && !closeFailures.length) {
+            clearTimeout(timeout);
             phase = 'quiescent';
             return { ok: true };
         }
