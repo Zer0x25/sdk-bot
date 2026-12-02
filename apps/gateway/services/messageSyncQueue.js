@@ -53,7 +53,8 @@ async function waitForWrites() {
         const outcomes = await Promise.allSettled(writes);
         for (let index = 0; index < writes.length; index++) {
             inFlightWrites.delete(writes[index]);
-            if (outcomes[index].status === 'rejected') failures.push(outcomes[index].reason);
+            const outcome = outcomes[index];
+            if (outcome.status === 'rejected') failures.push(outcome.reason);
         }
     }
     if (failures.length > 0) {
