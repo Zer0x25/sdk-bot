@@ -148,6 +148,7 @@ export function ProvidersPage() {
   const [draft, setDraft] = useState<Draft>(emptyDraft());
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState(false);
+  const [providerInUseId, setProviderInUseId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<api.AiTestResult | null>(null);
   const [catalog, setCatalog] = useState<ModelCatalogPage | null>(null);
   const [catalogRequest, setCatalogRequest] = useState<CatalogRequest | null>(null);
@@ -158,6 +159,11 @@ export function ProvidersPage() {
   const [fallbackToReplace, setFallbackToReplace] = useState('');
   const lastAddedModelId = useRef<string | null>(null);
   const catalogRevision = useRef(0);
+  const providerInUseNoticeRef = useRef<HTMLParagraphElement | null>(null);
+
+  useEffect(() => {
+    if (providerInUseId) providerInUseNoticeRef.current?.focus({ preventScroll: false });
+  }, [providerInUseId]);
 
   // API keys stay in component state. Mutations read this ref so TanStack Query
   // only caches non-secret variables and responses never contain the key.
@@ -196,14 +202,12 @@ export function ProvidersPage() {
       const alreadyPrimary = savedProvider?.enabled
         && (savedProvider.secretConfigured || savedProvider.auth === 'none')
         && primary?.providerId === providerId && modelIds.includes(primary.modelId);
-      setFeedback(alreadyPrimary
+      showFeedback(alreadyPrimary
         ? 'Proveedor guardado; su modelo principal sigue activo.'
-        : 'Proveedor guardado. Aún no está activo: elige un modelo y pulsa «Usar como principal».');
-      setError(false);
+        : 'Proveedor guardado. Aún no está activo: elige un modelo y pulsa «Usar como principal».', false);
     },
     onError: value => {
-      setFeedback(value instanceof Error ? value.message : 'No se pudo guardar.');
-      setError(true);
+      showFeedback(value instanceof Error ? value.message : 'No se pudo guardar.', true);
       void queryClient.invalidateQueries({ queryKey: ['ai', 'config'] });
     }
   });
@@ -212,12 +216,11 @@ export function ProvidersPage() {
     mutationFn: () => api.testAiProvider({ mode: 'generation', provider: toTestInput(draftRef.current, true) }),
     onSuccess: result => {
       setTestResult(result);
-      setFeedback(result.ok
+      showFeedback(result.ok
         ? `Generación correcta: ${(result.text ?? '').slice(0, 80)}`
-        : `Generación sin éxito (${result.code ?? 'sin código'}).`);
-      setError(!result.ok);
+        : `Generación sin éxito (${result.code ?? 'sin código'}).`, !result.ok);
     },
-    onError: value => { setFeedback(value instanceof Error ? value.message : 'No se pudo probar la generación.'); setError(true); },
+    onError: value => { showFeedback(value instanceof Error ? value.message : 'No se pudo probar la generación.', true); },
     onSettled: () => setDraft(current => ({ ...current, secret: '' }))
   });
 
@@ -242,16 +245,14 @@ export function ProvidersPage() {
       setCatalogRequest(request);
       setSelectedModelId(page.items[0] ?? '');
       if (page.available) {
-        setFeedback(`IDs publicados por ${request.providerName}: ${page.total}. El catálogo no valida compatibilidad de generación.`);
-        setError(false);
+        showFeedback(`IDs publicados por ${request.providerName}: ${page.total}. El catálogo no valida compatibilidad de generación.`, false);
       } else {
-        setFeedback(`No hay catálogo automático para ${request.providerName}${page.code ? ` (${page.code})` : ''}. Puedes ingresar IDs manualmente.`);
-        setError(false);
+        showFeedback(`No hay catálogo automático para ${request.providerName}${page.code ? ` (${page.code})` : ''}. Puedes ingresar IDs manualmente.`, false);
       }
     },
     onError: (value, request) => {
       if (request.revision !== catalogRevision.current) return;
-      setFeedback(value instanceof Error ? value.message : 'No se pudieron listar modelos.'); setError(true);
+      showFeedback(value instanceof Error ? value.message : 'No se pudieron listar modelos.', true);
     }
   });
 
@@ -259,12 +260,19 @@ export function ProvidersPage() {
     mutationFn: (id: string) => api.deleteAiProvider(id, configQuery.data?.configVersion ?? 1),
     onSuccess: async (result, id) => {
       await invalidate(result);
+      setProviderInUseId(null);
       if (draft.id === id) setDraft(emptyDraft());
       clearCatalog();
-      setFeedback('Proveedor eliminado.');
-      setError(false);
+      showFeedback('Proveedor eliminado.', false);
     },
-    onError: value => { setFeedback(value instanceof Error ? value.message : 'No se pudo eliminar.'); setError(true); }
+    onError: async (value, id) => {
+      if (value instanceof api.AiApiError && value.code === 'PROVIDER_IN_USE') {
+        showProviderInUse(id);
+        await queryClient.invalidateQueries({ queryKey: ['ai', 'config'] });
+        return;
+      }
+      showFeedback(value instanceof Error ? value.message : 'No se pudo eliminar.', true);
+    }
   });
 
   const activate = useMutation({
@@ -279,12 +287,10 @@ export function ProvidersPage() {
       const unavailableMessage = update.removedUnavailable > 0
         ? ` Se retiraron ${update.removedUnavailable} paso(s) deshabilitado(s) o con un ID que ya no está guardado.`
         : '';
-      setFeedback(`Modelo principal activado: ${update.providerName} · ${update.modelId}.${fallbackMessage}${unavailableMessage}`);
-      setError(false);
+      showFeedback(`Modelo principal activado: ${update.providerName} · ${update.modelId}.${fallbackMessage}${unavailableMessage}`, false);
     },
     onError: value => {
-      setFeedback(value instanceof Error ? value.message : 'No se pudo activar el modelo principal.');
-      setError(true);
+      showFeedback(value instanceof Error ? value.message : 'No se pudo activar el modelo principal.', true);
       void queryClient.invalidateQueries({ queryKey: ['ai', 'config'] });
     }
   });
@@ -311,6 +317,18 @@ export function ProvidersPage() {
 
   function discardGuard() {
     return !dirty || window.confirm('Hay cambios sin guardar en el proveedor. ¿Descartarlos?');
+  }
+
+  function showFeedback(message: string | null, isError: boolean) {
+    setProviderInUseId(null);
+    setFeedback(message);
+    setError(isError);
+  }
+
+  function showProviderInUse(id: string) {
+    setProviderInUseId(id);
+    setFeedback(null);
+    setError(false);
   }
 
   function guardLink(event: ReactMouseEvent<HTMLAnchorElement>) {
@@ -355,8 +373,7 @@ export function ProvidersPage() {
   function requestCatalog(request: CatalogRequest) {
     const revision = catalogRevision.current + 1;
     catalogRevision.current = revision;
-    setFeedback(null);
-    setError(false);
+    showFeedback(null, false);
     setCatalog(null);
     setSelectedModelId('');
     setCatalogRequest(request);
@@ -379,23 +396,25 @@ export function ProvidersPage() {
       const exists = parseModelIds(draftRef.current.modelIds).includes(selectedModelId);
       setDraft(current => ({ ...current, modelIds: addModelId(current.modelIds, selectedModelId) }));
       lastAddedModelId.current = selectedModelId;
-      setFeedback(exists ? `El ID ${selectedModelId} ya estaba guardado.` : `ID añadido al borrador: ${selectedModelId}. Guarda el proveedor para conservarlo.`);
-      setError(false);
+      showFeedback(exists ? `El ID ${selectedModelId} ya estaba guardado.` : `ID añadido al borrador: ${selectedModelId}. Guarda el proveedor para conservarlo.`, false);
       return;
     }
     const provider = configQuery.data?.providers.find(item => item.id === catalogRequest.providerId);
-    if (!provider) { setFeedback('El proveedor ya no está disponible. Recarga la configuración.'); setError(true); return; }
+    if (!provider) { showFeedback('El proveedor ya no está disponible. Recarga la configuración.', true); return; }
     if (!discardGuard()) return;
     const next = toDraft(provider);
     const exists = parseModelIds(next.modelIds).includes(selectedModelId);
     next.modelIds = addModelId(next.modelIds, selectedModelId);
     setDraft(next);
     lastAddedModelId.current = selectedModelId;
-    setFeedback(exists ? `El ID ${selectedModelId} ya estaba guardado.` : `ID añadido al borrador: ${selectedModelId}. Guarda el proveedor para conservarlo.`);
-    setError(false);
+    showFeedback(exists ? `El ID ${selectedModelId} ya estaba guardado.` : `ID añadido al borrador: ${selectedModelId}. Guarda el proveedor para conservarlo.`, false);
   }
 
   function requestDelete(id: string) {
+    if (configQuery.data?.cascade.some(entry => entry.providerId === id)) {
+      showProviderInUse(id);
+      return;
+    }
     if (!window.confirm('¿Eliminar este proveedor? La acción no se puede deshacer y se registrará en la auditoría.')) return;
     remove.mutate(id);
   }
@@ -408,13 +427,13 @@ export function ProvidersPage() {
     const needsSecret = draft.kind !== 'openai_compatible' || draft.auth === 'bearer';
     const secretAvailable = draft.secret.length > 0 || (existing?.secretConfigured === true && !draft.clearSecret);
     if (!draft.name.trim() || modelIds.length === 0) {
-      setFeedback('Nombre y al menos un ID de modelo son obligatorios. Usa el catálogo o ingrésalo manualmente.'); setError(true); return;
+      showFeedback('Nombre y al menos un ID de modelo son obligatorios. Usa el catálogo o ingrésalo manualmente.', true); return;
     }
     if (draft.kind === 'openai_compatible' && !draft.baseUrl.trim()) {
-      setFeedback('La URL base es obligatoria para el proveedor compatible personalizado.'); setError(true); return;
+      showFeedback('La URL base es obligatoria para el proveedor compatible personalizado.', true); return;
     }
     if (needsSecret && !secretAvailable && draft.enabled) {
-      setFeedback('Ingresa la clave API para este proveedor antes de guardarlo.'); setError(true); return;
+      showFeedback('Ingresa la clave API para este proveedor antes de guardarlo.', true); return;
     }
     save.mutate();
   }
@@ -450,8 +469,7 @@ export function ProvidersPage() {
     if (!pendingActivation || !fallbackToReplace) return;
     const config = configQuery.data;
     if (!config || config.configVersion !== pendingActivation.expectedVersion) {
-      setFeedback('La configuración cambió mientras elegías. Recarga antes de activar el modelo.');
-      setError(true);
+      showFeedback('La configuración cambió mientras elegías. Recarga antes de activar el modelo.', true);
       void configQuery.refetch();
       return;
     }
@@ -462,8 +480,7 @@ export function ProvidersPage() {
     });
     const removed = available.some(entry => `${entry.providerId}:${entry.modelId}` === fallbackToReplace);
     if (!provider || !removed) {
-      setFeedback('La reserva elegida ya no está en la cascada. Recarga y vuelve a intentarlo.');
-      setError(true);
+      showFeedback('La reserva elegida ya no está en la cascada. Recarga y vuelve a intentarlo.', true);
       void configQuery.refetch();
       return;
     }
@@ -524,6 +541,11 @@ export function ProvidersPage() {
                 {!provider.enabled && <p>Deshabilitado; actívalo desde Editar para usarlo.</p>}
                 {provider.enabled && !provider.secretConfigured && provider.auth !== 'none' && <p>Agrega una clave API para activar este proveedor.</p>}
                 <p>{routeIndex === 0 ? 'Principal actual' : routeIndex > 0 ? `Reserva · paso ${routeIndex + 1}` : 'Fuera de la cascada'}</p>
+                {providerInUseId === provider.id && <p ref={providerInUseNoticeRef} tabIndex={-1}
+                  className="system-feedback is-error" role="alert">
+                  Este proveedor aparece en la cascada. Primero retira todas sus filas (modelo principal y reservas),
+                  guarda la cascada y vuelve a eliminarlo.{' '}<Link to="/assistant/routing" onClick={guardLink}>Abrir cascada</Link>
+                </p>}
                 {provider.modelIds.length > 0 && <label className="provider-model-choice">Modelo guardado
                   <select aria-label={`Modelo para activar de ${provider.name}`} value={modelId}
                     onChange={event => {

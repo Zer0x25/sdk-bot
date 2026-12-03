@@ -2268,3 +2268,23 @@ Unidad integrada en `main` (`5c216c9`, PR #42):
 ### Seguridad de dependencias npm — 2026-12-03
 
 Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gateway en 7.30.3. Las auditorías npm y las instalaciones del build Docker reportan cero vulnerabilidades. `npm run check` de raíz pasó 19 pruebas y el check de Gateway pasó 84 pruebas del panel y 626 del Gateway con `umask 0022`. Se ajustó la prueba de paginación para seleccionar el proveedor correspondiente. Con `umask 0002` las pruebas del helper de reset fallan por permisos de grupo del fixture, registrado como BUG-092. Compose se reconstruyó, los cuatro servicios quedaron saludables y WhatsApp reconectó.
+
+## BUG-093 — aviso para proveedor usado por la cascada — 2026-12-03
+
+- La página de proveedores ahora reconoce referencias por `providerId`, incluso
+  si la tarjeta tiene seleccionado otro ID de modelo. Antes de pedir confirmación
+  o llamar DELETE, enfoca un aviso en la tarjeta: retirar todas las filas del
+  principal y las reservas, guardar la cascada y volver a eliminar. El enlace abre
+  `/assistant/routing` mediante la guarda existente para borradores sin guardar.
+- Se conserva la protección backend. Si el estado cambia entre la lectura y el
+  DELETE y llega `PROVIDER_IN_USE`, el Panel muestra el mismo aviso y refresca la
+  configuración.
+- Regresión `apps/panel/web/src/features/providers/ProvidersPage.test.tsx`: 11/11.
+  Cubre una selección de modelo distinta de la referenciada, navegación y guardia
+  de borrador, éxito de DELETE fuera de cascada y respuesta concurrente 409.
+  `npm run typecheck`, `npm run lint` del Panel y `git diff --check` pasan.
+- Validación headless con Chrome 158 contra
+  `http://127.0.0.1:5201/inbox/assistant/providers`: OpenRouter estaba como
+  principal; el aviso apareció enfocado en su tarjeta y el enlace llevó a la
+  cascada. POST/PUT/PATCH/DELETE de `/api/v1/ai/*` quedaron interceptados; no se
+  intentó ninguna mutación. No se guardó la cascada ni se borró el proveedor.

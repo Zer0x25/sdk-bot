@@ -1,6 +1,6 @@
 # Backlog de bugs — SDK-Bot
 
-Actualización: 2026-12-02. Fuente inicial:
+Actualización: 2026-12-03. Fuente inicial:
 [baseline F0.1](BASELINE-CONVERSACIONES.md). Esta lista registra defectos concretos;
 las funciones nuevas y sus dependencias siguen en [ROADMAP.md](ROADMAP.md).
 
@@ -25,6 +25,7 @@ salvo indicación contraria. La evidencia detallada y líneas están en la basel
 
 | ID | Prioridad | Bug e impacto | Evidencia | Fase límite y aceptación |
 |---|---|---|---|---|
+| BUG-093 | P2 | **Cerrado 2026-12-03:** al borrar un proveedor usado por la cascada, la UI no explicaba cómo liberar todas sus filas; elegir otro modelo en la tarjeta podía ocultar que seguía en uso. | La tarjeta bloquea por `providerId`, enfoca el aviso y enlaza a Cascada usando la guarda de borradores. La UI muestra el mismo aviso si el backend responde `PROVIDER_IN_USE`; la protección del Brain permanece activa. | `ProvidersPage.test.tsx` 11/11; lint y typecheck del Panel; Chrome headless sobre el panel local con OpenRouter principal confirmó aviso/enlace y 0 mutaciones IA intentadas; `git diff --check` limpio. No se guardó la cascada ni se borró un proveedor. |
 | BUG-092 | P2 | Abierto: las pruebas del helper de reset dependen del umask del entorno y fallan con `0002`, aunque el helper rechaza correctamente permisos de escritura de grupo. | `resetWipeBridge.test.js` falla en preflight con binarios compilados con permisos de grupo y pasa 9/9 con `umask 0022`; `runtimeResetWipe.test.js` presenta el mismo síntoma. | Antes de habilitar factory reset: fijar permisos seguros en los fixtures y pasar ambas suites con `umask 0002` y `0022`, sin relajar las validaciones del helper. |
 | BUG-001 | P1 | Cerrado F2B.2: WA solo procesaba el primer elemento del lote. | Reproducción de 4bb4ec3 emite 1/3; adaptador actual captura todos los admitidos antes de legacy. | Lote, reinicio y ráfaga 1001 con saturación/redelivery probados; CAPTURA-WHATSAPP-F2B2. |
 | BUG-002 | P1 | Cerrado F2B.2: cache RAM no recibía mensajes live. | index conecta archived_message a upsertMessage tras commit; entry real conserva SQLite y reconstruye cache al reentregar tras reinicio. | Dos ciclos reales offline con 3 mensajes, IDs/epoch/seq estables; CAPTURA-WHATSAPP-F2B2. |

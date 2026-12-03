@@ -8,14 +8,14 @@ const session = {
   policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
   snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
 };
-const provider = (id: string, name: string, kind = 'openai_compatible') => ({
+const provider = (id: string, name: string, kind = 'openai_compatible', modelIds = ['model-a']) => ({
   id, kind, name, baseUrl: kind === 'openai_compatible' ? 'https://example.invalid/v1' : null,
   auth: 'bearer', enabled: true, source: 'runtime', secretConfigured: true, secretSource: 'runtime',
-  modelIds: ['model-a'], timeoutMs: 25_000, allowPrivateNetwork: false,
+  modelIds, timeoutMs: 25_000, allowPrivateNetwork: false,
 });
 const config = {
   schemaVersion: 1, configVersion: 3, source: 'runtime', deadlineMs: 85_000,
-  providers: [provider('custom-1', 'Custom'), provider('gemini', 'Gemini', 'gemini')],
+  providers: [provider('custom-1', 'Custom', 'openai_compatible', ['model-a', 'model-b']), provider('gemini', 'Gemini', 'gemini')],
   cascade: [{ providerId: 'gemini', modelId: 'model-a' }, { providerId: 'custom-1', modelId: 'model-a' }],
 };
 
@@ -23,7 +23,7 @@ function jsonResponse(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 }
 
-function installApi(options: { canManage?: boolean; conflict?: boolean } = {}) {
+function installApi(options: { canManage?: boolean; conflict?: boolean; providerInUse?: boolean; cascade?: typeof config.cascade } = {}) {
   const calls: Array<{ path: string; method: string; body: unknown }> = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://panel.local');
@@ -34,7 +34,7 @@ function installApi(options: { canManage?: boolean; conflict?: boolean } = {}) {
       return jsonResponse(options.canManage === false
         ? { ...session, actor: { ...session.actor, capabilities: [] } } : session);
     }
-    if (url.pathname === '/api/v1/ai/config') return jsonResponse(config);
+    if (url.pathname === '/api/v1/ai/config') return jsonResponse({ ...config, cascade: options.cascade ?? config.cascade });
     if (url.pathname === '/api/v1/ai/providers' && method === 'POST') {
       if (options.conflict) return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'x', requestId: 'r' } }, 409);
       return jsonResponse({ ...config, configVersion: 4 });
@@ -49,6 +49,9 @@ function installApi(options: { canManage?: boolean; conflict?: boolean } = {}) {
         cachedAt: new Date().toISOString(), cached: false, available: true });
     }
     if (method === 'DELETE' && url.pathname.includes('/providers/')) {
+      if (options.providerInUse) {
+        return jsonResponse({ error: { code: 'PROVIDER_IN_USE', message: 'x', requestId: 'r' } }, 409);
+      }
       return jsonResponse({ ...config, cascade: [], configVersion: 4 });
     }
     if (url.pathname === '/api/v1/ai/routing') return jsonResponse({ ...config, configVersion: 4 });
@@ -141,12 +144,58 @@ describe('proveedores y cascada IA', () => {
   it('asks for confirmation before deleting a provider', async () => {
     const user = userEvent.setup();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const { calls } = installApi();
+    const { calls } = installApi({ cascade: [{ providerId: 'gemini', modelId: 'model-a' }] });
     renderAt('/assistant/providers');
     await screen.findByText('Custom');
     await user.click(screen.getByRole('button', { name: 'Eliminar Custom' }));
     await waitFor(() => expect(calls.some(call => call.method === 'DELETE' && call.path.includes('/providers/custom-1'))).toBe(true));
     expect(confirm).toHaveBeenCalled();
+  });
+
+  it('blocks deleting any provider referenced by the cascade and links through the draft guard', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { calls } = installApi();
+    renderAt('/assistant/providers');
+    const providerCard = (await screen.findByText('Custom')).closest('article');
+    expect(providerCard).not.toBeNull();
+
+    await user.selectOptions(screen.getByLabelText('Modelo para activar de Custom'), 'model-b');
+    expect(within(providerCard!).getByText('Fuera de la cascada')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Eliminar Custom' }));
+
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('Primero retira todas sus filas (modelo principal y reservas), guarda la cascada y vuelve a eliminarlo.');
+    expect(notice).toHaveFocus();
+    expect(within(notice).getByRole('link', { name: 'Abrir cascada' })).toHaveAttribute('href', '/inbox/assistant/routing');
+    expect(calls.some(call => call.method === 'DELETE' && call.path.includes('/providers/custom-1'))).toBe(false);
+    expect(confirm).not.toHaveBeenCalled();
+
+    await user.click(within(providerCard!).getByRole('button', { name: 'Editar' }));
+    const name = screen.getByLabelText('Nombre') as HTMLInputElement;
+    await user.clear(name);
+    await user.type(name, 'Custom editado');
+    await user.click(within(notice).getByRole('link', { name: 'Abrir cascada' }));
+    expect(confirm).toHaveBeenCalledWith('Hay cambios sin guardar en el proveedor. ¿Descartarlos?');
+    expect(await screen.findByRole('heading', { name: 'Proveedores de IA' })).toBeInTheDocument();
+
+    confirm.mockReturnValue(true);
+    await user.click(screen.getByRole('link', { name: 'Abrir cascada' }));
+    expect(await screen.findByRole('heading', { name: 'Cascada de proveedores' })).toBeInTheDocument();
+  });
+
+  it('shows the same cascade guidance when the backend reports a concurrent PROVIDER_IN_USE', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { calls } = installApi({ providerInUse: true, cascade: [] });
+    renderAt('/assistant/providers');
+    await screen.findByText('Custom');
+    await user.click(screen.getByRole('button', { name: 'Eliminar Custom' }));
+
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('Primero retira todas sus filas (modelo principal y reservas), guarda la cascada y vuelve a eliminarlo.');
+    expect(within(notice).getByRole('link', { name: 'Abrir cascada' })).toHaveAttribute('href', '/inbox/assistant/routing');
+    expect(calls.some(call => call.method === 'DELETE' && call.path.includes('/providers/custom-1'))).toBe(true);
   });
 
   it('runs a synthetic generation test and clears the secret afterwards', async () => {
