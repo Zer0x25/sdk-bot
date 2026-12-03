@@ -83,4 +83,48 @@ describe('ConversationList', () => {
     observer.intersect();
     await waitFor(() => expect(onLoadMore).toHaveBeenCalledTimes(1));
   });
+
+  it('shows the phone or LID fallback for unnamed chats while preserving a real name', () => {
+    const phoneOnly: Conversation = {
+      ...conversation,
+      id: '11111111-1111-4111-8111-111111111112',
+      displayName: null,
+      identityFallback: { kind: 'phone', value: '56912345678' }
+    };
+    const lidOnly: Conversation = {
+      ...conversation,
+      id: '11111111-1111-4111-8111-111111111113',
+      displayName: null,
+      identityFallback: { kind: 'lid', value: '272048244940855' }
+    };
+    const named: Conversation = {
+      ...conversation,
+      identityFallback: null
+    };
+
+    render(<MemoryRouter><ConversationList
+      conversations={[phoneOnly, lidOnly, named]}
+      accounts={[]}
+      loading={false}
+      error={null}
+      moreError={null}
+      hasMore={false}
+      loadingMore={false}
+      filter="all"
+      channel=""
+      search=""
+      onFilterChange={vi.fn()}
+      onChannelChange={vi.fn()}
+      onSearchChange={vi.fn()}
+      onLoadMore={vi.fn()}
+      onRetryMore={vi.fn()}
+      onRetry={vi.fn()}
+      streamStatus="connected"
+    /></MemoryRouter>);
+
+    expect(screen.getByText('56912345678')).toBeInTheDocument();
+    expect(screen.getByText('LID · 272048244940855')).toBeInTheDocument();
+    expect(screen.getByText('Ana Pérez')).toBeInTheDocument();
+    expect(screen.queryByText('Contacto sin nombre')).not.toBeInTheDocument();
+  });
 });

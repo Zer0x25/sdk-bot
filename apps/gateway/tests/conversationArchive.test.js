@@ -391,7 +391,7 @@ test('v1 conversation reads project safe contacts, filter/paginate stably, and k
     const [alice1] = await archive.ingestBatch([message(key('111@s.whatsapp.net'), 'alice-1', { occurredAt: at })]);
     await archive.ingestBatch([message(key('111@s.whatsapp.net'), 'alice-2', { occurredAt: at })]);
     const [beaMessage] = await archive.ingestBatch([message(key('222@s.whatsapp.net'), 'bea-1', { occurredAt: at })]);
-    await archive.ingestBatch([message(key('333@s.whatsapp.net'), 'unknown-1', { occurredAt: at, source: 'history' })]);
+    const [unnamedMessage] = await archive.ingestBatch([message(key('56912345679@s.whatsapp.net'), 'unknown-1', { occurredAt: at, source: 'history' })]);
     const empty = await archive.resolve(key('444@s.whatsapp.net'));
     const historicalTelegram = await archive.registerAccount({ channel: 'telegram', providerKey: 'old-telegram-account' });
     saveContactsDB({
@@ -425,11 +425,15 @@ test('v1 conversation reads project safe contacts, filter/paginate stably, and k
         assert.equal(response.items.length, 4);
         const ana = response.items.find(item => item.displayName === 'Ana');
         const bea = response.items.find(item => item.displayName === 'Bea');
+        const unnamed = response.items.find(item => item.id === unnamedMessage.message.conversationId);
         assert.ok(ana && bea);
+        assert.equal(ana.identityFallback, null);
+        assert.deepEqual(unnamed.identityFallback, { kind: 'phone', value: '56912345679' });
         assert.equal(ana.unreadCount, 2);
         assert.equal(bea.control.automationMode, 'human');
         assert.equal(response.items.find(item => item.id === empty.conversation_id).historyCoverage.capturingSince, null);
         assert.ok(!JSON.stringify(response).includes('111@s.whatsapp.net'));
+        assert.ok(!JSON.stringify(response).includes('56912345679@s.whatsapp.net'));
         assert.ok(!JSON.stringify(response).includes('test-wa-account'));
 
         const accounts = assertValid('AccountsResponse', await (await request('/v1/accounts')).json());
@@ -462,6 +466,8 @@ test('v1 conversation reads project safe contacts, filter/paginate stably, and k
         const detail = assertValid('ConversationResponse', await (await request(`/v1/conversations/${alice1.message.conversationId}`)).json());
         assert.equal(detail.conversation.displayName, 'Ana');
         assert.equal(detail.channelCapabilities.attachments, true);
+        const unnamedDetail = assertValid('ConversationResponse', await (await request(`/v1/conversations/${unnamedMessage.message.conversationId}`)).json());
+        assert.deepEqual(unnamedDetail.conversation.identityFallback, { kind: 'phone', value: '56912345679' });
         const messagePage = assertValid('MessagesResponse', await (await request(`/v1/conversations/${alice1.message.conversationId}/messages?limit=1`)).json());
         assert.equal(messagePage.items.length, 1);
         assert.ok(messagePage.nextCursor);

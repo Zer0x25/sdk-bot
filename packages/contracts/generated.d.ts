@@ -707,6 +707,8 @@ export interface components {
             displayName?: string | null;
             historyCoverage: components["schemas"]["HistoryCoverage"];
             id: components["schemas"]["Id"];
+            /** @description Solo se incluye cuando falta un nombre y existe una referencia WhatsApp exacta, única y validada. */
+            identityFallback?: components["schemas"]["ConversationIdentityFallback"] | null;
             lastActivityAt: components["schemas"]["Timestamp"] | null;
             requiresReview: boolean;
             unreadCount: number;
@@ -752,6 +754,16 @@ export interface components {
             /** @enum {string} */
             status: "confirmed" | "taking_control";
             takenAt: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description Referencia de presentación para una conversación WhatsApp sin nombre; solo dígitos, sin JID ni sufijo del proveedor. */
+        ConversationIdentityFallback: {
+            /** @constant */
+            kind: "phone";
+            value: string;
+        } | {
+            /** @constant */
+            kind: "lid";
+            value: string;
         };
         ConversationResponse: {
             channelCapabilities: components["schemas"]["ChannelCapabilities"];

@@ -424,13 +424,21 @@ fecha mínima disponible de entradas. La API limita cada consulta a 90 días y e
 abierta para las demás secciones y el inventario de paridad.
 
 **Unidad F7.2 — Contactos:** `/inbox/contacts` pagina conversaciones archivadas,
-busca por nombre y filtra por canal. Los campos de teléfono/JID/ID remoto no se
-exponen. La vista permite editar acceso y perfil por conversación mediante PATCH
-v1 con `controlVersion` y `conversations:write`; actores de solo lectura ven valores
-sin controles de edición. La ficha de Bandeja muestra los mismos valores. `GET
-/profiles` entrega solo claves/nombres, y la actualización valida el inventario de
-perfiles en ControlService. No se añadieron operadores con grants limitados ni se
-usaron rutas legacy para estas acciones; BUG-024 conserva su alcance explícito.
+busca por nombre y filtra por canal. `displayName` conserva el nombre real.
+`identityFallback` muestra solo dígitos de una identidad de teléfono E.164
+persistida o un JID PN con 2–15 dígitos; si no existe un teléfono, muestra un LID
+persistido único. No deriva alias de los campos legacy `phone`/`lid` aunque estén
+en el mismo registro; se oculta ante conflictos/revisión, formatos no admitidos,
+valores ambiguos y en Telegram. La etiqueta visible no muestra JID con sufijo ni
+IDs remotos de Telegram. El DTO conserva sus UUIDs internos contractuales, pero
+el fallback no los usa. Los registros legacy de `contacts_db.json` guardan
+`phone` y `lid` como dígitos y sus nombres se resuelven solo por match exacto y único. La
+vista permite editar acceso y perfil por conversación mediante PATCH v1 con `controlVersion` y
+`conversations:write`; actores de solo lectura ven valores sin controles de
+edición. La ficha de Bandeja muestra los mismos valores. `GET /profiles` entrega
+solo claves/nombres, y la actualización valida el inventario de perfiles en
+ControlService. No se añadieron operadores con grants limitados ni se usaron rutas
+legacy para estas acciones; BUG-024 conserva su alcance explícito.
 
 **Unidad F7.4 — Asistente:** `/inbox/assistant` preserva la paridad de perfiles
 Markdown con protección de permisos. Las sesiones de solo lectura consultan solo

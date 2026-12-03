@@ -225,6 +225,12 @@ test('entities and snapshots roundtrip JSON with explicit nullable fields', () =
   delete absent.providerMessageId;
   reject('Message', absent);
   reject('Conversation', { ...conversation, aggregateVersion: 1 });
+  accept('Conversation', { ...conversation, identityFallback: { kind: 'phone', value: '56912345678' } });
+  accept('Conversation', { ...conversation, displayName: null, identityFallback: { kind: 'lid', value: '272048244940855' } });
+  reject('Conversation', { ...conversation, identityFallback: { kind: 'phone', value: '1' } });
+  reject('Conversation', { ...conversation, identityFallback: { kind: 'phone', value: '1234567890123456' } });
+  reject('Conversation', { ...conversation, identityFallback: { kind: 'lid', value: '272048244940855@lid' } });
+  reject('Conversation', { ...conversation, identityFallback: { kind: 'telegram_chat_id', value: '123456' } });
   reject('Message', { ...message, raw: { secret: 'DO_NOT_ECHO' } });
   reject('Identity', { ...identity, key: { ...key, token: 'DO_NOT_ECHO' } });
 });

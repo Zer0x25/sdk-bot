@@ -441,6 +441,37 @@ function phoneDigits(value) {
     return digits || null;
 }
 
+function exactWhatsappPhone(identity) {
+    if (!identity || typeof identity.exactValue !== 'string') return null;
+    if (identity.kind === 'whatsapp_jid') {
+        return /^([1-9][0-9]{1,14})@s\.whatsapp\.net$/.exec(identity.exactValue)?.[1] ?? null;
+    }
+    if (identity.kind === 'phone') {
+        return /^\+([1-9][0-9]{1,14})$/.exec(identity.exactValue)?.[1] ?? null;
+    }
+    return null;
+}
+
+function exactWhatsappLid(identity) {
+    if (!identity || identity.kind !== 'whatsapp_lid' || typeof identity.exactValue !== 'string') return null;
+    return /^([1-9][0-9]{0,31})@lid$/.exec(identity.exactValue)?.[1] ?? null;
+}
+
+function identityFallback(row) {
+    // Telegram stores its numeric chat ID in the legacy `lid` field. It is not
+    // a WhatsApp LID and must never be displayed as one.
+    if (row.channel !== 'whatsapp') return null;
+    const identities = Array.isArray(row.identity_keys) ? row.identity_keys : [];
+    const phones = new Set(identities.map(exactWhatsappPhone).filter(Boolean));
+    const lids = new Set(identities.map(exactWhatsappLid).filter(Boolean));
+
+    // Conflicting values mean the source cannot identify a single safe label.
+    if (phones.size === 1) return { kind: 'phone', value: [...phones][0] };
+    if (phones.size > 1) return null;
+    if (lids.size === 1) return { kind: 'lid', value: [...lids][0] };
+    return null;
+}
+
 function contactProjection(contacts, nowMs = Date.now()) {
     const exact = new Map();
     const fingerprints = [];
@@ -538,9 +569,12 @@ function projectConversation(row, projection, globalPolicy, nowMs, authority = '
         : row.history_observed
             ? { kind: 'provider_sync_observed', capturingSince: row.first_ingested_at || null }
             : { kind: 'partial_import', capturingSince: row.first_ingested_at || null };
+    const displayName = match.contact?.displayName || null;
     return assertValid('Conversation', {
         id: row.id, accountId: row.account_id, contactId: row.contact_id,
-        displayName: match.contact?.displayName || null,
+        displayName,
+        identityFallback: !displayName && !control.requiresReview && !match.conflict
+            ? identityFallback(row) : null,
         canonicalIdentityId: row.canonical_id, control: control.control,
         aggregateVersion: row.aggregate_version, lastActivityAt: row.last_activity_at,
         historyCoverage, unreadCount: row.unread_count,

@@ -5,6 +5,7 @@ import { PanelApiError, type Account, type Channel, type Conversation } from './
 import { BrandLabel } from '../../app/AppShell';
 import { useInfiniteScroll } from '../../shared/useInfiniteScroll';
 import type { StreamStatus } from './useInboxEvents';
+import { contactDisplayLabel } from './contactDisplayLabel';
 
 export type InboxFilter = 'all' | 'unread' | 'open';
 
@@ -131,7 +132,7 @@ function ConversationListComponent(props: Props) {
             {conversations.map(conversation => {
               const account = accountById.get(conversation.accountId);
               const label = account ? channelLabel[account.channel] : 'Canal';
-              const name = conversation.displayName?.trim() || 'Contacto sin nombre';
+              const name = contactDisplayLabel(conversation);
               return (
                 <li key={conversation.id}>
                   <NavLink

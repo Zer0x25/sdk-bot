@@ -371,6 +371,39 @@
       ],
       "additionalProperties": false
     },
+    "ConversationIdentityFallback": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "phone", "type": "string" },
+            "value": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 15,
+              "pattern": "^[1-9][0-9]{1,14}$"
+            }
+          },
+          "required": ["kind", "value"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "lid", "type": "string" },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[1-9][0-9]{0,31}$"
+            }
+          },
+          "required": ["kind", "value"],
+          "additionalProperties": false
+        }
+      ],
+      "description": "Referencia de presentación para una conversación WhatsApp sin nombre; solo dígitos, sin JID ni sufijo del proveedor."
+    },
     "AutomationProfile": {
       "type": "object",
       "properties": {
@@ -563,6 +596,17 @@
               "type": "null"
             }
           ]
+        },
+        "identityFallback": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationIdentityFallback"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Solo se incluye cuando falta un nombre y existe una referencia WhatsApp exacta, única y validada."
         },
         "canonicalIdentityId": {
           "$ref": "#/$defs/Id"

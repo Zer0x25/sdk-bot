@@ -2331,3 +2331,22 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Siguiente punto: BUG-051 sigue como puerta operativa antes de migrar un archivo
   preexistente real. Omnirouter live continúa bloqueado por datos del proveedor.
   No se tocaron canales, proveedores ni estado runtime.
+
+## BUG-094 — fallback visible para conversaciones WhatsApp sin nombre — 2026-12-03
+
+- El DTO mantiene `displayName` como nombre real y agrega `identityFallback`
+  opcional: teléfono E.164/PN WhatsApp de 2–15 dígitos, luego LID exacto. Se deriva
+  únicamente de identidades archivadas en esa conversación/cuenta; los campos
+  legacy `phone`/`lid` no crean aliases. Conflicto, revisión, formatos inválidos,
+  valores múltiples y Telegram quedan sin fallback. Se usa igual en lista, hilo y
+  ficha de bandeja.
+- Contratos y evidencia: [INBOX-CONTACT-IDENTITY-FALLBACK](INBOX-CONTACT-IDENTITY-FALLBACK.md).
+  Legacy conserva `phone`/`lid` como dígitos, mientras nombres siguen saliendo del
+  resolver exacto y único existente.
+- Validación: raíz **19/19** contratos; `cd apps/gateway && npm run check` pasa con
+  lint/typecheck, Panel **87/87**, build servido **1/1** y Gateway **628/628**.
+  Repetición focal de API/proyección tras ajustar el teléfono sintético a formato
+  realista: **23/23**. `git diff --check` limpio. Sin datos runtime como fixtures ni
+  revisión en cuenta WhatsApp real.
+- Sin commit/despliegue por el alcance de esta tarea; no marcar BUG-094 cerrado
+  en backlog hasta cerrar la unidad con commit.

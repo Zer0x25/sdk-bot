@@ -1,5 +1,6 @@
 import { CircleHelp, UserRound } from 'lucide-react';
 import type { Account, Conversation } from './api';
+import { contactDisplayLabel } from './contactDisplayLabel';
 
 interface Props {
   conversation?: Conversation;
@@ -57,7 +58,7 @@ export function ConversationDetails({ conversation, account, selected = false, l
     );
   }
 
-  const displayName = conversation.displayName?.trim() || 'Contacto sin nombre';
+  const displayName = contactDisplayLabel(conversation);
   return (
     <aside className="context-column" aria-label="Información del contacto">
       <header className="context-header">

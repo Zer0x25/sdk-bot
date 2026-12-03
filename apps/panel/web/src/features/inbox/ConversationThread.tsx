@@ -5,6 +5,7 @@ import { ArrowLeft, Bell, Bot, Info, MessageSquareText, Search, SendHorizontal, 
 import type { Account, Actor, Conversation, ConversationAssistanceResponse, Message, MessageSearchHit,
   OutboundReconciliationItem, PendingResumeResponse } from './api';
 import { PanelApiError } from './api';
+import { contactDisplayLabel } from './contactDisplayLabel';
 
 interface Props {
   conversationId?: string;
@@ -372,7 +373,7 @@ function ConversationThreadComponent(props: Props) {
           {conversationId && <Link className="mobile-back-button" to="/" aria-label="Volver a conversaciones"><ArrowLeft aria-hidden="true" size={19} /></Link>}
           <div className="contact-avatar neutral-avatar" aria-hidden="true"><MessageSquareText size={20} /></div>
           <div>
-            <h2>{detailLoading ? 'Cargando conversación…' : conversation?.displayName?.trim() || (conversationId ? 'Contacto sin nombre' : 'Selecciona un chat')}</h2>
+            <h2>{detailLoading ? 'Cargando conversación…' : conversation ? contactDisplayLabel(conversation) : conversationId ? 'Contacto sin nombre' : 'Selecciona un chat'}</h2>
             <p>{conversationId ? 'Historial archivado' : 'Elige una conversación para ver el historial'}</p>
           </div>
         </div>
@@ -794,7 +795,7 @@ function ConversationThreadComponent(props: Props) {
             <div className="details-drawer-body">
               <div className="contact-profile">
                 <div className="contact-profile-avatar" aria-hidden="true"><UserRound size={24} /></div>
-                <h3>{conversation?.displayName?.trim() || 'Contacto sin nombre'}</h3>
+                <h3>{conversation ? contactDisplayLabel(conversation) : 'Contacto sin nombre'}</h3>
               </div>
               <dl className="detail-list">
                 <div><dt>Estado</dt><dd>{conversation?.control.lifecycle === 'open' ? 'Abierta' : 'Resuelta'}</dd></div>

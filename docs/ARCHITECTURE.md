@@ -348,10 +348,20 @@ y permitido solo en desarrollo. No confiar identidad a un campo del formulario
 ni a la red privada por sí sola.
 
 F3.1 implementa lectura autenticada de cuentas, conversaciones, detalle, mensajes
-y POST `/read`. `Conversation.displayName` es nullable y solo se completa con una
-coincidencia exacta de identidad WhatsApp con la agenda; el DTO nunca devuelve
-teléfono, JID, LID ni referencia del proveedor. Los estados de control actuales son
-una proyección de solo lectura de la agenda/settings heredados. Sus versiones
+y POST `/read`. `Conversation.displayName` conserva el nombre real nullable y solo
+se completa con una coincidencia exacta y única de identidad WhatsApp con la
+agenda. Si falta el nombre, `identityFallback` puede presentar un teléfono E.164
+persistido como identidad `phone` o un JID `@s.whatsapp.net` de 2–15 dígitos; si
+no existe, presenta el valor de un LID `@lid` persistido y único. Solo usa
+identidades archivadas de la conversación/cuenta; nunca crea alias desde dígitos
+de agenda. Se omite en conflictos, revisión pendiente, valores inválidos o
+múltiples, y para Telegram. La etiqueta visible no contiene sufijos JID, UUIDs,
+identificadores de cuenta ni IDs de chat Telegram. El DTO conserva sus UUIDs
+contractuales (`id`, `accountId`, `contactId` y `canonicalIdentityId`), pero el
+fallback no los usa. Los registros legacy de `contacts_db.json` conservan `phone`
+y `lid` como dígitos, pero esos campos no establecen un alias para la bandeja.
+Los estados de control actuales son una
+proyección de solo lectura de la agenda/settings heredados. Sus versiones
 wire comienzan en `1`. F5.1 añadió columnas de control versionado y auditoría a
 SQLite v5, con defaults neutrales e IA apagada. F5.3 actualiza el esquema a v6,
 añade política/perfil y staging recuperable. F5.4 migra a v7, conserva eventos al

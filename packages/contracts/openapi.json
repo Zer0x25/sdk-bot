@@ -1308,6 +1308,9 @@
       "ConversationControl": {
         "$ref": "./schema.json#/$defs/ConversationControl"
       },
+      "ConversationIdentityFallback": {
+        "$ref": "./schema.json#/$defs/ConversationIdentityFallback"
+      },
       "Conversation": {
         "$ref": "./schema.json#/$defs/Conversation"
       },
