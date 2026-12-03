@@ -1779,6 +1779,25 @@ entorno y `auth:none` no envía `Authorization`. El guard de borradores, la clav
 fuera de variables de TanStack, la prueba sintética y el arrastre de cascada
 quedaron cubiertos.
 
+Extensión de catálogo/modelos (2026-12-03): el Panel ofrece OpenAI, Anthropic,
+Gemini, OpenRouter, Groq legacy y un proveedor OpenAI-compatible personalizado.
+Permite consultar el catálogo antes de guardar el borrador usando su clave API;
+los proveedores guardados admiten consulta y refresh. Los resultados se filtran
+y paginan hasta 50 IDs, que se pueden agregar a `modelIds`; guardar un proveedor
+no cambia la cascada activa, cuya activación primaria queda en una acción aparte.
+Las claves siguen write-only y todas las rutas IA conservan `admin:write`.
+Los catálogos fallidos responden con datos vacíos, `available:false` y códigos
+saneados; el catálogo de OpenAI no afirma capacidad de Chat Completions. La
+política de descubrimiento limita al Brain a 9 s total y 5 s por petición, con
+15 s en Gateway/Panel y 20 s en el navegador. Referencias de endpoints y flujo:
+[U4-IA-PROVEEDORES](U4-IA-PROVEEDORES.md).
+
+Validación de esta extensión: se generaron los contratos y root reportó que
+typecheck de Gateway/Panel y build Vite del Panel pasaron en la integración
+preliminar. No se ejecutaron pruebas ni se llamaron proveedores reales; no se
+afirma compatibilidad live. La pasada final de build/tipos queda en el hilo
+principal.
+
 **Datos del usuario:** `brain/ai_providers.json` contiene solo el marcador de
 prueba `preserve` (8 bytes), sin secretos; no hay copias ni historial Git que
 permitan recuperar un contenido anterior. No se modificó ni eliminó: mientras

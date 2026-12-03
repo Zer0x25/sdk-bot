@@ -68,16 +68,24 @@ function attachmentResponseHeaders(headers, requestId) {
         'X-Content-Type-Options': 'nosniff', 'X-Request-Id': requestId };
 }
 
-function upstreamTimeoutFor(method, pathname, v1, { timeoutMs = 5000, humanSendTimeoutMs = 20000 } = {}) {
+function upstreamTimeoutFor(method, pathname, v1, {
+    timeoutMs = 5000, humanSendTimeoutMs = 20000, aiCatalogTimeoutMs = 15000
+} = {}) {
     if (v1 && method === 'POST' && /^\/v1\/conversations\/[^/]+\/messages$/.test(pathname)) {
         return humanSendTimeoutMs;
+    }
+    if (v1 && ((method === 'GET' && /^\/v1\/ai\/providers\/[^/]+\/models$/.test(pathname))
+        || (method === 'POST' && /^\/v1\/ai\/providers\/[^/]+\/models\/refresh$/.test(pathname))
+        || (method === 'POST' && pathname === '/v1/ai/provider-test'))) {
+        return aiCatalogTimeoutMs;
     }
     return timeoutMs;
 }
 
 async function proxy(req, res, targetPath, {
     internal, secret, actor, requestId, v1 = false, sessionExpiresAt,
-    timeoutMs = 5000, humanSendTimeoutMs = 20000, idleMs = 45000, streamMaxMs = 12 * 60 * 60 * 1000
+    timeoutMs = 5000, humanSendTimeoutMs = 20000, aiCatalogTimeoutMs = 15000,
+    idleMs = 45000, streamMaxMs = 12 * 60 * 60 * 1000
 }) {
     try {
         const body = await readBytes(req, { timeoutMs });
@@ -87,7 +95,7 @@ async function proxy(req, res, targetPath, {
             throw new BoundaryError(503, 'SERVICE_UNAVAILABLE', 'Destino del gateway inválido.');
         }
         const upstreamTimeoutMs = upstreamTimeoutFor(req.method || '', target.pathname, v1,
-            { timeoutMs, humanSendTimeoutMs });
+            { timeoutMs, humanSendTimeoutMs, aiCatalogTimeoutMs });
         const headers = upstreamHeaders(req, target, body);
         const attachmentDownload = v1 && isAttachmentDownload(req.method, target.pathname);
         if (v1 || secret) Object.assign(headers, signContext({

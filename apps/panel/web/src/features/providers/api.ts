@@ -3,6 +3,7 @@ import type { Contract } from '@sdk-bot/contracts';
 export type AiConfig = Contract<'AIConfigResponse'>;
 export type AiProvider = Contract<'AIProvider'>;
 export type AiProviderInput = Contract<'AIProviderInput'>;
+export type AiProviderTestInput = Contract<'AIProviderTestProviderInput'>;
 export type AiModels = Contract<'AIModelsResponse'>;
 export type AiTestResult = Contract<'AIProviderTestResult'>;
 export type AiAudit = Contract<'AIAuditResponse'>;
@@ -18,8 +19,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-async function requestJson<T>(pathname: string, init: RequestInit = {}, signal?: AbortSignal): Promise<T> {
-  const timeout = AbortSignal.timeout(15_000);
+async function requestJson<T>(pathname: string, init: RequestInit = {}, signal?: AbortSignal, timeoutMs = 15_000): Promise<T> {
+  const timeout = AbortSignal.timeout(timeoutMs);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let response: Response;
   let payload: unknown;
@@ -85,16 +86,21 @@ export function reimportAiRouting(): Promise<AiConfig> {
 
 export function getAiModels(id: string, query: string, offset: number, limit = 50): Promise<AiModels> {
   const params = new URLSearchParams({ query, offset: String(offset), limit: String(limit) });
-  return requestJson<AiModels>(`/v1/ai/providers/${encodeURIComponent(id)}/models?${params}`);
+  return requestJson<AiModels>(`/v1/ai/providers/${encodeURIComponent(id)}/models?${params}`, {}, undefined, 20_000);
 }
 
 export function refreshAiModels(id: string, query: string, offset: number, limit = 50): Promise<AiModels> {
   const params = new URLSearchParams({ query, offset: String(offset), limit: String(limit) });
-  return requestJson<AiModels>(`/v1/ai/providers/${encodeURIComponent(id)}/models/refresh?${params}`, { method: 'POST' });
+  return requestJson<AiModels>(`/v1/ai/providers/${encodeURIComponent(id)}/models/refresh?${params}`,
+    { method: 'POST' }, undefined, 20_000);
 }
 
-export function testAiProvider(input: { mode: 'models' | 'generation'; providerId?: string; provider?: AiProviderInput }): Promise<AiTestResult> {
-  return requestJson<AiTestResult>('/v1/ai/provider-test', jsonInit('POST', input));
+export function testAiProvider(input: {
+  mode: 'models' | 'generation'; providerId?: string; provider?: AiProviderTestInput;
+  query?: string; offset?: number; limit?: number;
+}): Promise<AiTestResult> {
+  return requestJson<AiTestResult>('/v1/ai/provider-test', jsonInit('POST', input), undefined,
+    input.mode === 'models' ? 20_000 : 90_000);
 }
 
 export function getAiAudit(signal?: AbortSignal): Promise<AiAudit> {

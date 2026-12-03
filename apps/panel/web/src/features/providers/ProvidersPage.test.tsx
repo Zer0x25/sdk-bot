@@ -102,7 +102,7 @@ describe('proveedores y cascada IA', () => {
     const { calls } = installApi();
     renderAt('/assistant/providers');
     await screen.findByText('Custom');
-    await user.click(screen.getByRole('button', { name: /Probar descubrimiento/ }));
+    await user.click(screen.getByRole('button', { name: /Buscar modelos/ }));
     await waitFor(() => expect(calls.some(call => call.path === '/api/v1/ai/provider-test')).toBe(true));
     expect(calls.some(call => call.method === 'POST' && call.path === '/api/v1/ai/providers')).toBe(false);
     expect(await screen.findByRole('status')).toHaveTextContent(/DISCOVERY_UNAVAILABLE/);

@@ -58,6 +58,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Prueba un proveedor guardado o un borrador. El modo models pagina el catálogo sin ejecutar generación; los datos de página se envían en el cuerpo. */
         post: operations["testAiProvider"];
         delete?: never;
         options?: never;
@@ -532,6 +533,7 @@ export interface components {
             cached: boolean;
             /** Format: date-time */
             cachedAt: string;
+            code?: string | null;
             items: string[];
             nextOffset: number | null;
             offset: number;
@@ -568,19 +570,40 @@ export interface components {
             timeoutMs?: number;
         };
         /** @enum {string} */
-        AIProviderKind: "groq" | "openrouter" | "gemini" | "openai_compatible";
+        AIProviderKind: "groq" | "openrouter" | "gemini" | "openai" | "anthropic" | "openai_compatible";
+        AIProviderTestProviderInput: {
+            allowPrivateNetwork?: boolean;
+            /** @enum {string} */
+            auth?: "none" | "bearer";
+            baseUrl?: string | null;
+            enabled?: boolean;
+            id?: string;
+            kind: components["schemas"]["AIProviderKind"];
+            modelIds?: string[];
+            name: string;
+            secret?: components["schemas"]["AISecret"];
+            timeoutMs?: number;
+        };
         AIProviderTestRequest: {
+            limit?: number;
             /** @enum {string} */
             mode: "models" | "generation";
-            provider?: components["schemas"]["AIProviderInput"];
+            offset?: number;
+            provider?: components["schemas"]["AIProviderTestProviderInput"];
             providerId?: string;
+            query?: string;
         };
         AIProviderTestResult: {
+            available?: boolean;
+            cached?: boolean;
             code?: string | null;
             message?: string;
             models?: string[];
+            nextOffset?: number | null;
+            offset?: number;
             ok: boolean;
             text?: string;
+            total?: number;
         };
         AIProviderWriteRequest: {
             expectedVersion?: number;

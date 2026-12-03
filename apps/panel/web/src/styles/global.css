@@ -814,6 +814,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .settings-grid > label input:not([type="checkbox"]), .settings-grid > label select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--ink); background: var(--surface-hover); font: inherit; }
 .settings-grid .settings-check { display: flex; align-items: center; gap: 7px; }
 .settings-grid .settings-check input { width: 15px; height: 15px; accent-color: var(--accent-strong); }
+.settings-presets .system-maintenance-card p { min-height: 0; }
+.provider-model-choice { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
+.provider-model-choice select { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--ink); background: var(--surface-hover); font: inherit; }
+.provider-preset-help { grid-column: 1 / -1; margin: 0; }
+.provider-catalog-search, .provider-catalog-picker { align-items: end; margin-bottom: 10px; }
+.provider-catalog-search > button, .provider-catalog-picker > button { min-height: 35px; }
 .routing-list { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
 .routing-list li { display: grid; grid-template-columns: 26px minmax(120px, 1fr) minmax(120px, 1fr) repeat(3, 34px); align-items: end; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--surface); cursor: grab; }
 .routing-list li:active { cursor: grabbing; border-color: var(--accent-border); }

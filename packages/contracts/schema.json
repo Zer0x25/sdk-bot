@@ -2279,7 +2279,7 @@
     },
     "AIProviderKind": {
       "type": "string",
-      "enum": ["groq", "openrouter", "gemini", "openai_compatible"]
+      "enum": ["groq", "openrouter", "gemini", "openai", "anthropic", "openai_compatible"]
     },
     "AISecret": {
       "type": "object",
@@ -2310,6 +2310,27 @@
         "secret": { "$ref": "#/$defs/AISecret" }
       },
       "required": ["kind", "name", "modelIds"],
+      "additionalProperties": false
+    },
+    "AIProviderTestProviderInput": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "kind": { "$ref": "#/$defs/AIProviderKind" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "baseUrl": { "anyOf": [{ "type": "string", "maxLength": 512 }, { "type": "null" }] },
+        "auth": { "type": "string", "enum": ["none", "bearer"] },
+        "allowPrivateNetwork": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "modelIds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "maxItems": 200
+        },
+        "timeoutMs": { "type": "integer", "minimum": 1000, "maximum": 300000 },
+        "secret": { "$ref": "#/$defs/AISecret" }
+      },
+      "required": ["kind", "name"],
       "additionalProperties": false
     },
     "AIProvider": {
@@ -2376,6 +2397,7 @@
       "type": "object",
       "properties": {
         "items": { "type": "array", "items": { "type": "string" }, "maxItems": 50 },
+        "code": { "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }] },
         "total": { "type": "integer", "minimum": 0 },
         "offset": { "type": "integer", "minimum": 0 },
         "nextOffset": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
@@ -2391,7 +2413,10 @@
       "properties": {
         "mode": { "type": "string", "enum": ["models", "generation"] },
         "providerId": { "type": "string", "maxLength": 64 },
-        "provider": { "$ref": "#/$defs/AIProviderInput" }
+        "provider": { "$ref": "#/$defs/AIProviderTestProviderInput" },
+        "query": { "type": "string", "maxLength": 128 },
+        "offset": { "type": "integer", "minimum": 0 },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
       },
       "required": ["mode"],
       "additionalProperties": false
@@ -2402,7 +2427,12 @@
         "ok": { "type": "boolean" },
         "code": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
         "text": { "type": "string", "maxLength": 2000 },
-        "models": { "type": "array", "items": { "type": "string" }, "maxItems": 10 },
+        "models": { "type": "array", "items": { "type": "string" }, "maxItems": 50 },
+        "total": { "type": "integer", "minimum": 0 },
+        "offset": { "type": "integer", "minimum": 0 },
+        "nextOffset": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "cached": { "type": "boolean" },
+        "available": { "type": "boolean" },
         "message": { "type": "string", "maxLength": 300 }
       },
       "required": ["ok"],

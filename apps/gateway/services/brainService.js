@@ -725,12 +725,14 @@ function deleteAiProvider(id, expectedVersion) {
 function setAiRouting(expectedVersion, cascade) { return aiRequest('PUT', '/ai/routing', { expectedVersion, cascade }); }
 function reimportAiRouting() { return aiRequest('POST', '/ai/routing/reimport', {}); }
 function getAiModels(id, query = '') {
-    return aiRequest('GET', `/ai/providers/${encodeURIComponent(id)}/models${query}`);
+    return aiRequest('GET', `/ai/providers/${encodeURIComponent(id)}/models${query}`, undefined, 15000);
 }
 function refreshAiModels(id, query = '') {
-    return aiRequest('POST', `/ai/providers/${encodeURIComponent(id)}/models/refresh${query}`, {});
+    return aiRequest('POST', `/ai/providers/${encodeURIComponent(id)}/models/refresh${query}`, {}, 15000);
 }
-function testAiProvider(input) { return aiRequest('POST', '/ai/provider-test', input, 90000); }
+function testAiProvider(input) {
+    return aiRequest('POST', '/ai/provider-test', input, input?.mode === 'models' ? 15000 : 90000);
+}
 function getAiAudit() { return aiRequest('GET', '/ai/audit'); }
 
 module.exports = {

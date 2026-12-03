@@ -46,10 +46,13 @@ MAX_AUDIT = 500
 MAX_MODELS = 200
 MAX_SECRET_LENGTH = 4096
 
-KINDS = ("groq", "openrouter", "gemini", "openai_compatible")
+KINDS = ("groq", "openrouter", "gemini", "openai", "anthropic", "openai_compatible")
 FIXED_BASE_URLS = {
     "groq": "https://api.groq.com/openai/v1",
     "openrouter": "https://openrouter.ai/api/v1",
+    "openai": "https://api.openai.com/v1",
+    "anthropic": "https://api.anthropic.com/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta",
 }
 
 
@@ -201,7 +204,8 @@ def _validate_models(model_ids: object) -> list[str]:
     return result
 
 
-def _normalize_provider(raw: object, existing: dict | None = None) -> dict:
+def _normalize_provider(raw: object, existing: dict | None = None, *, require_models: bool = True,
+                       resolve_url: bool = True) -> dict:
     if not isinstance(raw, dict):
         raise ProviderConfigError("INVALID_PROVIDER")
     base = existing or {}
@@ -223,21 +227,25 @@ def _normalize_provider(raw: object, existing: dict | None = None) -> dict:
     if not isinstance(allow_private, bool):
         raise ProviderConfigError("INVALID_PROVIDER")
     if kind == "openai_compatible":
-        base_url = _validate_url(raw.get("baseUrl", base.get("baseUrl")), allow_private)
+        base_url = _validate_url(raw.get("baseUrl", base.get("baseUrl")), allow_private, resolve=resolve_url)
         auth = raw.get("auth", base.get("auth", "bearer"))
         if auth not in ("none", "bearer"):
             raise ProviderConfigError("INVALID_AUTH")
     else:
         base_url = FIXED_BASE_URLS.get(kind)
         auth = "bearer"
-    models = _validate_models(raw.get("modelIds", base.get("modelIds")))
+    raw_models = raw.get("modelIds", base.get("modelIds"))
+    if require_models or raw_models not in (None, []):
+        models = _validate_models(raw_models)
+    else:
+        models = []
     enabled = raw.get("enabled", base.get("enabled", True))
     if not isinstance(enabled, bool):
         raise ProviderConfigError("INVALID_PROVIDER")
     secret = base.get("apiKeyRef")
-    if "apiKeyRef" in raw and raw["apiKeyRef"] is not None:
+    if "apiKeyRef" in raw:
         secret = raw["apiKeyRef"]
-    if kind != "gemini" and auth != "none" and secret is not None:
+    if secret is not None:
         if not isinstance(secret, str) or len(secret) > MAX_SECRET_LENGTH:
             raise ProviderConfigError("INVALID_SECRET")
     return {
@@ -291,6 +299,10 @@ def public_config(data: dict) -> dict:
 
 def _apply_secret(raw: dict, existing: dict | None) -> dict:
     result = dict(raw)
+    if "apiKeyRef" in result:
+        # Runtime API keys are write-only and cannot refer to process env vars.
+        # env: references are only produced by the legacy importer.
+        raise ProviderConfigError("INVALID_SECRET")
     secret = raw.get("secret")
     if secret is None:
         return result
@@ -300,10 +312,29 @@ def _apply_secret(raw: dict, existing: dict | None) -> dict:
         result["apiKeyRef"] = None
     else:
         value = secret.get("value")
-        if not isinstance(value, str) or not value or len(value) > MAX_SECRET_LENGTH:
+        if (not isinstance(value, str) or not value or len(value) > MAX_SECRET_LENGTH
+                or value.startswith("env:")):
             raise ProviderConfigError("INVALID_SECRET")
         result["apiKeyRef"] = value
     return result
+
+
+def normalize_provider_input(raw: dict, existing: dict | None = None, *, require_models: bool = True,
+                             resolve_url: bool = True) -> dict:
+    """Normalize an API draft without allowing a saved key to cross custom hosts."""
+    if not isinstance(raw, dict):
+        raise ProviderConfigError("INVALID_PROVIDER")
+    if existing and raw.get("kind", existing.get("kind")) != existing.get("kind"):
+        raise ProviderConfigError("PROVIDER_KIND_IMMUTABLE")
+    explicit_secret_change = isinstance(raw.get("secret"), dict)
+    prepared = _apply_secret(raw, existing)
+    updated = _normalize_provider(prepared, existing, require_models=require_models,
+                                  resolve_url=resolve_url)
+    if (existing and existing.get("kind") == "openai_compatible"
+            and updated["baseUrl"] != existing.get("baseUrl")
+            and existing.get("apiKeyRef") is not None and not explicit_secret_change):
+        raise ProviderConfigError("SECRET_REQUIRED_FOR_URL_CHANGE")
+    return updated
 
 
 class ProviderStore:
@@ -389,7 +420,7 @@ class ProviderStore:
             data = self._load_or_legacy()
             if len(data["providers"]) >= MAX_PROVIDERS:
                 raise ProviderConfigError("TOO_MANY_PROVIDERS")
-            provider = _normalize_provider(_apply_secret(raw, None))
+            provider = normalize_provider_input(raw)
             if any(item["id"] == provider["id"] for item in data["providers"]):
                 raise ProviderConfigError("DUPLICATE_ID")
             data["providers"].append(provider)
@@ -404,7 +435,7 @@ class ProviderStore:
             if index is None:
                 raise ProviderConfigError("UNKNOWN_PROVIDER")
             current = data["providers"][index]
-            updated = _normalize_provider(_apply_secret(raw, current), current)
+            updated = normalize_provider_input(raw, current)
             if updated == current:
                 return public_config(data)
             data["providers"][index] = updated

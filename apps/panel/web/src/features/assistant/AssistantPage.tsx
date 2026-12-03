@@ -1,6 +1,7 @@
 import { usePanelSession } from '../../app/usePanelSession';
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { Bot, Download, Eye, FileUp, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { useAssistantDraftGuard } from '../../app/AppShell';
 import { getAutomationProfiles } from '../inbox/api';
@@ -162,6 +163,10 @@ export function AssistantPage() {
     return !dirty || window.confirm('Hay cambios sin guardar. ¿Descartar el borrador?');
   }
 
+  function guardAssistantLink(event: ReactMouseEvent<HTMLAnchorElement>) {
+    if (!confirmDiscard()) event.preventDefault();
+  }
+
   function clearEditor() {
     setSelectedKey('');
     setIsNewProfile(false);
@@ -278,6 +283,13 @@ export function AssistantPage() {
           <p className="eyebrow"><Bot aria-hidden="true" size={14} /> Perfiles y comportamiento</p>
           <h1 id="assistant-title">Asistente</h1>
           <p className="assistant-subtitle">Edita los perfiles de IA, conserva tus borradores y descarga Markdown.</p>
+          <nav className="assistant-subnav" aria-label="Secciones del asistente">
+            <span aria-current="page">Perfiles</span>
+            {canManage && <>
+              <Link to="/assistant/providers" onClick={guardAssistantLink}>Proveedores</Link>
+              <Link to="/assistant/routing" onClick={guardAssistantLink}>Modelo principal y reservas</Link>
+            </>}
+          </nav>
         </div>
         {sessionQuery.isPending ? <span className="assistant-permission">Comprobando permisos…</span>
           : sessionQuery.isError ? <span className="assistant-permission" role="alert">No se pudo comprobar tu sesión.</span>

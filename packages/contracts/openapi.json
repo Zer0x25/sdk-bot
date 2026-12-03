@@ -1134,6 +1134,7 @@
     "/ai/provider-test": {
       "post": {
         "operationId": "testAiProvider",
+        "description": "Prueba un proveedor guardado o un borrador. El modo models pagina el catálogo sin ejecutar generación; los datos de página se envían en el cuerpo.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIProviderTestRequest" } } } },
         "responses": {
           "200": { "description": "Resultado acotado de la prueba.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIProviderTestResult" } } } },
@@ -1503,6 +1504,7 @@
       "AIProviderKind": { "$ref": "./schema.json#/$defs/AIProviderKind" },
       "AISecret": { "$ref": "./schema.json#/$defs/AISecret" },
       "AIProviderInput": { "$ref": "./schema.json#/$defs/AIProviderInput" },
+      "AIProviderTestProviderInput": { "$ref": "./schema.json#/$defs/AIProviderTestProviderInput" },
       "AIProvider": { "$ref": "./schema.json#/$defs/AIProvider" },
       "AIRoutingEntry": { "$ref": "./schema.json#/$defs/AIRoutingEntry" },
       "AIConfigResponse": { "$ref": "./schema.json#/$defs/AIConfigResponse" },

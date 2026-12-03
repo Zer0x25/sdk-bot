@@ -38,17 +38,17 @@ async function mockApi(page: import('@playwright/test').Page) {
   return calls;
 }
 
-test('proveedores: la clave no se guarda al probar un borrador', async ({ page }) => {
+test('proveedores: la clave queda local para guardar después del catálogo', async ({ page }) => {
   const calls = await mockApi(page);
   await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant/providers`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Proveedores de IA' })).toBeVisible();
   await expect(page.getByText('Proveedor falso')).toBeVisible();
   await page.getByLabel('Clave (solo escritura)').fill('clave-write-only-e2e');
-  await page.getByRole('button', { name: /Probar descubrimiento/ }).click();
+  await page.getByRole('button', { name: /Buscar modelos/ }).click();
   await expect.poll(() => calls.some(call => call.url.includes('/provider-test'))).toBe(true);
   await expect(page.getByRole('status').filter({ hasText: 'DISCOVERY_UNAVAILABLE' })).toBeVisible();
   expect(JSON.stringify(calls.find(call => call.url.includes('/provider-test'))?.body)).toContain('clave-write-only-e2e');
-  await expect(page.getByLabel('Clave (solo escritura)')).toHaveValue('');
+  await expect(page.getByLabel('Clave (solo escritura)')).toHaveValue('clave-write-only-e2e');
   expect(calls.some(call => call.method === 'POST' && call.url.endsWith('/ai/providers'))).toBe(false);
   expect(calls.filter(call => call.method === 'GET' && call.url.includes('/ai/config'))
     .some(call => JSON.stringify(call.body ?? '').includes('clave-write-only-e2e'))).toBe(false);

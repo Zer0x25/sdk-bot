@@ -9,6 +9,7 @@ import socket
 import sys
 import time
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
@@ -49,6 +50,7 @@ from profiles import (
     refresh_profiles,
 )
 from provider_registry import (
+    DISCOVERY_TOTAL_TIMEOUT_SECONDS,
     clear_models_cache,
     discover_models,
     health_providers,
@@ -62,8 +64,7 @@ from provider_store import (
     ProviderInUse,
     ProviderStore,
     VersionConflict,
-    _apply_secret,
-    _normalize_provider,
+    normalize_provider_input,
 )
 from providers import generate_ai_response, safe_log
 from runtime_paths import BRAIN_STATE_DIR
@@ -768,25 +769,54 @@ def _ai_pagination(request: Request) -> tuple[str, int, int]:
     return query, offset, limit
 
 
+def _ai_body_pagination(body: dict) -> tuple[str, int, int]:
+    query = body.get("query", "")
+    offset = body.get("offset", 0)
+    limit = body.get("limit", 50)
+    if (not isinstance(query, str) or len(query) > 128
+            or isinstance(offset, bool) or not isinstance(offset, int) or offset < 0
+            or isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50):
+        raise HTTPException(status_code=422, detail={"code": "INVALID_PAGE"})
+    return query, offset, limit
+
+
+def _ai_models_failure(offset: int, code: str) -> dict:
+    return {
+        "items": [], "total": 0, "offset": offset, "nextOffset": None,
+        "cachedAt": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        "cached": False, "available": False, "code": code,
+    }
+
+
 @app.get("/ai/providers/{provider_id}/models")
-def ai_provider_models(provider_id: str, request: Request):
+async def ai_provider_models(provider_id: str, request: Request):
     _ai_context(request)
     provider = _ai_provider_or_404(provider_id)
     query, offset, limit = _ai_pagination(request)
     try:
-        return discover_models(provider, query, offset, limit)
+        return await asyncio.wait_for(
+            asyncio.to_thread(discover_models, provider, query, offset, limit),
+            timeout=DISCOVERY_TOTAL_TIMEOUT_SECONDS + 0.5,
+        )
+    except TimeoutError:
+        return _ai_models_failure(offset, "DISCOVERY_TIMEOUT")
     except ProviderConfigError as error:
         raise _ai_http_error(error) from None
 
 
 @app.post("/ai/providers/{provider_id}/models/refresh")
-def ai_provider_models_refresh(provider_id: str, request: Request):
+async def ai_provider_models_refresh(provider_id: str, request: Request):
     _ai_context(request)
     provider = _ai_provider_or_404(provider_id)
     clear_models_cache(provider_id)
     query, offset, limit = _ai_pagination(request)
     try:
-        return discover_models(provider, query, offset, limit)
+        return await asyncio.wait_for(
+            asyncio.to_thread(discover_models, provider, query, offset, limit),
+            timeout=DISCOVERY_TOTAL_TIMEOUT_SECONDS + 0.5,
+        )
+    except TimeoutError:
+        return _ai_models_failure(offset, "DISCOVERY_TIMEOUT")
     except ProviderConfigError as error:
         raise _ai_http_error(error) from None
 
@@ -800,12 +830,25 @@ async def ai_provider_test(request: Request):
         raise HTTPException(status_code=422, detail={"code": "INVALID_TEST_MODE"})
     draft = body.get("provider")
     try:
+        query, offset, limit = _ai_body_pagination(body) if mode == "models" else ("", 0, 50)
         if isinstance(draft, dict):
             base = AI_STORE.data()["providers"]
             existing = next((item for item in base if item["id"] == draft.get("id")), None)
-            provider = _normalize_provider(_apply_secret(draft, existing), existing)
+            provider = normalize_provider_input(draft, existing, require_models=(mode != "models"),
+                                                resolve_url=(mode != "models"))
         else:
             provider = _ai_provider_or_404(str(body.get("providerId", "")))
+        if mode == "models":
+            try:
+                return await asyncio.wait_for(
+                    test_provider(provider, mode, AI_STORE, query, offset, limit),
+                    timeout=DISCOVERY_TOTAL_TIMEOUT_SECONDS + 0.5,
+                )
+            except TimeoutError:
+                failure = _ai_models_failure(offset, "DISCOVERY_TIMEOUT")
+                return {"ok": False, "code": failure["code"], "models": [], "total": 0,
+                        "offset": offset, "nextOffset": None, "cached": False,
+                        "available": False, "message": "Provider discovery exceeded its deadline."}
         return await test_provider(provider, mode, AI_STORE)
     except ProviderConfigError as error:
         raise _ai_http_error(error) from None

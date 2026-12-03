@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import hashlib
 import json
 import os
 import socket
@@ -16,7 +17,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 try:
     import httpx2 as _httpx
@@ -34,9 +35,10 @@ from config import (
 )
 from logging_setup import make_logger
 from provider_store import (
-    MAX_AUDIT,
+    FIXED_BASE_URLS,
     ProviderConfigError,
     ProviderStore,
+    _validate_url,
     assert_safe_target,
     resolve_secret,
     resolve_validated_ips,
@@ -45,13 +47,6 @@ from provider_store import (
     public_config as store_public_config,
 )
 
-try:
-    from google import genai
-    from google.genai import types
-except ImportError:
-    genai = None
-    types = None
-
 log = make_logger("brain.providers")
 
 DEFAULT_DEADLINE_MS = 85_000
@@ -59,6 +54,10 @@ MAX_DEADLINE_MS = 85_000  # Gateway cuts the job at 90 s.
 MAX_TEST_TEXT_LENGTH = 2000
 MAX_MODELS_RESPONSE_BYTES = 1024 * 1024
 MODELS_CACHE_TTL_SECONDS = 300
+DISCOVERY_TOTAL_TIMEOUT_SECONDS = 9
+DISCOVERY_REQUEST_TIMEOUT_SECONDS = 5
+MAX_DISCOVERY_PAGES = 10
+MAX_DISCOVERED_MODELS = 1000
 
 _REAL_GETADDRINFO = socket.getaddrinfo
 _PIN_LOCK = threading.Lock()
@@ -88,8 +87,12 @@ class _PinnedTransport(_httpx.HTTPTransport):
                 socket.getaddrinfo = _REAL_GETADDRINFO
 
 
+def _provider_base_url(provider: dict) -> str:
+    return provider.get("baseUrl") or FIXED_BASE_URLS.get(provider["kind"], "")
+
+
 def _pinned_client(provider: dict, timeout: float) -> _httpx.Client:
-    base = assert_safe_target(provider["baseUrl"], provider.get("allowPrivateNetwork", False))
+    base = assert_safe_target(_provider_base_url(provider), provider.get("allowPrivateNetwork", False))
     host = (urlsplit(base).hostname or "").lower()
     ips = resolve_validated_ips(host, provider.get("allowPrivateNetwork", False))
     transport = _PinnedTransport(host, ips[0])
@@ -136,7 +139,10 @@ def build_snapshot(store: ProviderStore | None = None) -> ProviderSnapshot:
         if not provider:
             raise ProviderConfigError("INVALID_CASCADE")
         if provider["kind"] == "openai_compatible":
-            assert_safe_target(provider["baseUrl"], provider["allowPrivateNetwork"])
+            # Validate URL structure and fixed blocked names here. DNS is checked
+            # only when this provider is actually attempted, so an unavailable
+            # fallback cannot prevent earlier entries from running.
+            _validate_url(provider["baseUrl"], provider["allowPrivateNetwork"], resolve=False)
     return ProviderSnapshot(providers, cascade, deadline_ms(), "runtime" if active.has_file() else "legacy")
 
 
@@ -167,54 +173,103 @@ def health_providers(snapshot: ProviderSnapshot | None = None) -> dict:
 
 
 def _openai_completion(provider: dict, model: str, messages: list[dict], timeout: float) -> str:
-    client = _pinned_client(provider, timeout)
     payload: dict[str, Any] = {
         "model": model,
         "messages": messages,
-        "temperature": BRAIN_TEMPERATURE,
-        "top_p": BRAIN_TOP_P,
         "stream": False,
     }
-    if BRAIN_MAX_OUTPUT_TOKENS > 0:
-        payload["max_tokens"] = BRAIN_MAX_OUTPUT_TOKENS
+    if provider["kind"] == "openai":
+        # OpenAI's Chat Completions API marks max_tokens deprecated and does not
+        # accept sampling parameters for every model family.
+        if BRAIN_MAX_OUTPUT_TOKENS > 0:
+            payload["max_completion_tokens"] = BRAIN_MAX_OUTPUT_TOKENS
+    else:
+        payload["temperature"] = BRAIN_TEMPERATURE
+        payload["top_p"] = BRAIN_TOP_P
+        if BRAIN_MAX_OUTPUT_TOKENS > 0:
+            payload["max_tokens"] = BRAIN_MAX_OUTPUT_TOKENS
     headers = {"content-type": "application/json"}
     secret = resolve_secret(provider)
     if provider.get("auth", "bearer") == "bearer" and secret:
         headers["authorization"] = f"Bearer {secret}"
-    base = assert_safe_target(provider["baseUrl"], provider.get("allowPrivateNetwork", False))
-    response = client.post(f"{base}/chat/completions", json=payload, headers=headers)
-    response.raise_for_status()
-    data = response.json()
+    base = assert_safe_target(_provider_base_url(provider), provider.get("allowPrivateNetwork", False))
+    with _pinned_client(provider, timeout) as client:
+        response = client.post(f"{base}/chat/completions", json=payload, headers=headers)
+        response.raise_for_status()
+        data = response.json()
     return data["choices"][0]["message"]["content"] or ""
+
+
+def _anthropic_completion(provider: dict, model: str, system_instruction: str, message: str,
+                          memory_history: list[dict], timeout: float) -> str:
+    messages = [
+        {"role": "user" if item["role"] == "user" else "assistant", "content": item["content"]}
+        for item in memory_history if item.get("role") in ("user", "assistant")
+    ]
+    messages.append({"role": "user", "content": message})
+    payload: dict[str, Any] = {
+        "model": model,
+        "max_tokens": BRAIN_MAX_OUTPUT_TOKENS if BRAIN_MAX_OUTPUT_TOKENS > 0 else 4096,
+        "system": system_instruction,
+        "messages": messages,
+    }
+    base, headers = _base_and_headers(provider)
+    headers["content-type"] = "application/json"
+    with _pinned_client(provider, timeout) as client:
+        response = client.post(f"{base}/messages", json=payload, headers=headers)
+        response.raise_for_status()
+        data = response.json()
+    content = data.get("content")
+    if not isinstance(content, list):
+        raise ProviderConfigError("INVALID_PROVIDER_RESPONSE")
+    return "".join(
+        block["text"] for block in content
+        if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
+    )
 
 
 def _gemini_completion(provider: dict, model: str, system_instruction: str, message: str,
                        memory_history: list[dict], timeout: float) -> str:
-    if genai is None:
-        raise RuntimeError("Gemini no disponible en este entorno")
-    client = genai.Client(api_key=resolve_secret(provider) or "unused")
-    history = []
+    contents = []
     for item in memory_history:
-        role = "user" if item["role"] == "user" else "model"
-        history.append({"role": role, "parts": [{"text": item["content"]}]})
-    config: dict[str, Any] = {
-        "system_instruction": system_instruction,
+        if item.get("role") in ("user", "assistant"):
+            role = "user" if item["role"] == "user" else "model"
+            contents.append({"role": role, "parts": [{"text": item["content"]}]})
+    contents.append({"role": "user", "parts": [{"text": message}]})
+    generation_config: dict[str, Any] = {
         "temperature": BRAIN_TEMPERATURE,
-        "top_p": BRAIN_TOP_P,
+        "topP": BRAIN_TOP_P,
     }
     if BRAIN_MAX_OUTPUT_TOKENS > 0:
-        config["max_output_tokens"] = BRAIN_MAX_OUTPUT_TOKENS
-    chat = client.chats.create(
-        model=model,
-        config=types.GenerateContentConfig(**config, http_options=types.HttpOptions(timeout=int(timeout * 1000))),
-        history=history,
-    )
-    response = chat.send_message(message)
-    return response.text or ""
+        generation_config["maxOutputTokens"] = BRAIN_MAX_OUTPUT_TOKENS
+    base, headers = _base_and_headers(provider)
+    headers["content-type"] = "application/json"
+    model_id = model.removeprefix("models/")
+    payload = {
+        "systemInstruction": {"parts": [{"text": system_instruction}]},
+        "contents": contents,
+        "generationConfig": generation_config,
+    }
+    with _pinned_client(provider, timeout) as client:
+        response = client.post(f"{base}/models/{quote(model_id, safe='-._~')}:generateContent",
+                               json=payload, headers=headers)
+        response.raise_for_status()
+        data = response.json()
+    candidates = data.get("candidates")
+    if not isinstance(candidates, list) or not candidates:
+        raise ProviderConfigError("EMPTY_PROVIDER_RESPONSE")
+    parts = candidates[0].get("content", {}).get("parts", [])
+    if not isinstance(parts, list):
+        raise ProviderConfigError("INVALID_PROVIDER_RESPONSE")
+    return "".join(part["text"] for part in parts
+                   if isinstance(part, dict) and part.get("thought") is not True
+                   and isinstance(part.get("text"), str))
 
 
 def _invoke(provider: dict, model: str, messages: list[dict], timeout: float,
             system_instruction: str, message: str, memory_history: list[dict]) -> str:
+    if provider["kind"] == "anthropic":
+        return _anthropic_completion(provider, model, system_instruction, message, memory_history, timeout)
     if provider["kind"] == "gemini":
         return _gemini_completion(provider, model, system_instruction, message, memory_history, timeout)
     return _openai_completion(provider, model, messages, timeout)
@@ -231,7 +286,10 @@ async def call_provider(snapshot: ProviderSnapshot, provider: dict, model: str, 
         functools.partial(_invoke, provider, model, messages, timeout,
                           system_instruction, message, memory_history)
     )
-    return await asyncio.wait_for(task, timeout=timeout + 0.5)
+    result = await asyncio.wait_for(task, timeout=timeout + 0.5)
+    if not isinstance(result, str) or not result.strip():
+        raise ProviderConfigError("EMPTY_PROVIDER_RESPONSE")
+    return result
 
 
 async def generate_ai_response(system_instruction: str, message: str, memory_history: list,
@@ -266,35 +324,59 @@ async def generate_with_snapshot(snapshot: ProviderSnapshot, system_instruction:
     raise RuntimeError("Todos los proveedores fallaron en la cascada. " + " | ".join(errors)) from None
 
 
-# --- Descubrimiento opcional de modelos (custom OpenAI-compatible) -------------
+# --- Descubrimiento paginado de modelos ---------------------------------------
 
 _MODELS_CACHE: dict[str, tuple[float, list[str]]] = {}
+_MODELS_CACHE_KEYS_BY_PROVIDER: dict[str, set[str]] = {}
+_MODELS_CACHE_LOCK = threading.Lock()
+_CACHE_SECRET_SALT = os.urandom(32)
 
 
 def _base_and_headers(provider: dict) -> tuple[str, dict[str, str]]:
-    base = assert_safe_target(provider["baseUrl"], provider["allowPrivateNetwork"])
+    base = assert_safe_target(_provider_base_url(provider), provider.get("allowPrivateNetwork", False))
     headers = {"accept": "application/json"}
     secret = resolve_secret(provider)
-    if provider.get("auth", "bearer") == "bearer" and secret:
+    if provider["kind"] == "anthropic":
+        headers["anthropic-version"] = "2023-06-01"
+        if secret:
+            headers["x-api-key"] = secret
+    elif provider["kind"] == "gemini":
+        if secret:
+            headers["x-goog-api-key"] = secret
+    elif provider.get("auth", "bearer") == "bearer" and secret:
         headers["authorization"] = f"Bearer {secret}"
     return base, headers
 
 
-def _fetch_models(provider: dict) -> dict:
-    base, headers = _base_and_headers(provider)
-    key = f"{provider['id']}|{base}"
-    cached = _MODELS_CACHE.get(key)
-    now = time.monotonic()
-    if cached and now - cached[0] < MODELS_CACHE_TTL_SECONDS:
-        return {"items": list(cached[1]), "cached": True, "available": True}
-    client = _pinned_client(provider, 5)
+def _models_cache_key(provider: dict, base: str) -> str:
+    secret = resolve_secret(provider) or ""
+    secret_digest = hashlib.sha256(_CACHE_SECRET_SALT + secret.encode("utf-8")).hexdigest()
+    return "|".join((provider["kind"], base, provider.get("auth", "bearer"), secret_digest))
+
+
+def _read_models_payload(provider: dict, base: str, headers: dict[str, str],
+                         params: dict[str, Any], deadline: float) -> dict | None:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ProviderConfigError("DISCOVERY_TIMEOUT")
+    timeout = min(DISCOVERY_REQUEST_TIMEOUT_SECONDS, remaining)
     try:
-        response = client.get(f"{base}/models", headers=headers)
-        if response.status_code in (404, 405):
-            return {"items": [], "cached": False, "available": False}
-        if response.status_code != 200:
-            raise ProviderConfigError("DISCOVERY_UNAVAILABLE")
-        raw = response.content
+        with _pinned_client(provider, timeout) as client:
+            with client.stream("GET", f"{base}/models", headers=headers, params=params) as response:
+                if response.status_code in (404, 405):
+                    return None
+                if response.status_code != 200:
+                    raise ProviderConfigError("DISCOVERY_UNAVAILABLE")
+                chunks = []
+                size = 0
+                for chunk in response.iter_bytes():
+                    if time.monotonic() >= deadline:
+                        raise ProviderConfigError("DISCOVERY_TIMEOUT")
+                    size += len(chunk)
+                    if size > MAX_MODELS_RESPONSE_BYTES:
+                        raise ProviderConfigError("DISCOVERY_TOO_LARGE")
+                    chunks.append(chunk)
+                raw = b"".join(chunks)
     except ProviderConfigError:
         raise
     except Exception as error:
@@ -303,23 +385,166 @@ def _fetch_models(provider: dict) -> dict:
         raise ProviderConfigError("DISCOVERY_TOO_LARGE")
     try:
         payload = json.loads(raw.decode("utf-8"))
-        entries = payload["data"]
-        if not isinstance(entries, list):
-            raise ValueError("data")
-        ids = [entry["id"] for entry in entries
-               if isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"]][:MAX_AUDIT]
-    except (ValueError, KeyError, TypeError, UnicodeDecodeError) as error:
+        if not isinstance(payload, dict):
+            raise ValueError("object")
+        return payload
+    except (ValueError, UnicodeDecodeError) as error:
         raise ProviderConfigError("DISCOVERY_INVALID") from error
-    _MODELS_CACHE[key] = (now, ids)
-    return {"items": list(ids), "cached": False, "available": True}
+
+
+def _model_ids(provider: dict, payload: dict) -> list[str]:
+    kind = provider["kind"]
+    entries = payload.get("models") if kind == "gemini" else payload.get("data")
+    if not isinstance(entries, list):
+        raise ProviderConfigError("DISCOVERY_INVALID")
+    ids = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if kind == "gemini":
+            methods = entry.get("supportedGenerationMethods")
+            if not isinstance(methods, list) or "generateContent" not in methods:
+                continue
+            model_id = entry.get("name")
+            if isinstance(model_id, str) and model_id.startswith("models/"):
+                model_id = model_id.removeprefix("models/")
+            if not isinstance(model_id, str) or not model_id:
+                model_id = entry.get("baseModelId")
+        else:
+            model_id = entry.get("id")
+        secret = resolve_secret(provider)
+        if (isinstance(model_id, str) and model_id and len(model_id) <= 256
+                and not (secret and secret in model_id) and model_id not in ids):
+            ids.append(model_id)
+    return ids
+
+
+def _load_model_catalog(provider: dict, base: str, headers: dict[str, str]) -> list[str] | None:
+    deadline = time.monotonic() + DISCOVERY_TOTAL_TIMEOUT_SECONDS
+    kind = provider["kind"]
+    ids: list[str] = []
+    if kind == "openrouter":
+        upstream_offset = 0
+        page_size = 200
+        for _ in range(MAX_DISCOVERY_PAGES):
+            payload = _read_models_payload(provider, base, headers, {
+                "limit": page_size,
+                "offset": upstream_offset,
+                "output_modalities": "text",
+                "endpoints": "/api/v1/chat/completions",
+            }, deadline)
+            if payload is None:
+                return None
+            entries = payload.get("data")
+            if not isinstance(entries, list):
+                raise ProviderConfigError("DISCOVERY_INVALID")
+            ids.extend(item for item in _model_ids(provider, payload) if item not in ids)
+            upstream_offset += len(entries)
+            if len(entries) < page_size or len(ids) >= MAX_DISCOVERED_MODELS:
+                break
+        return ids[:MAX_DISCOVERED_MODELS]
+
+    if kind == "anthropic":
+        cursor = None
+        for _ in range(MAX_DISCOVERY_PAGES):
+            params: dict[str, Any] = {"limit": 1000}
+            if cursor:
+                params["after_id"] = cursor
+            payload = _read_models_payload(provider, base, headers, params, deadline)
+            if payload is None:
+                return None
+            ids.extend(item for item in _model_ids(provider, payload) if item not in ids)
+            if not payload.get("has_more") or len(ids) >= MAX_DISCOVERED_MODELS:
+                break
+            next_cursor = payload.get("last_id")
+            if not isinstance(next_cursor, str) or not next_cursor or next_cursor == cursor:
+                raise ProviderConfigError("DISCOVERY_INVALID")
+            cursor = next_cursor
+        return ids[:MAX_DISCOVERED_MODELS]
+
+    if kind == "gemini":
+        page_token = None
+        for _ in range(MAX_DISCOVERY_PAGES):
+            params: dict[str, Any] = {"pageSize": 1000}
+            if page_token:
+                params["pageToken"] = page_token
+            payload = _read_models_payload(provider, base, headers, params, deadline)
+            if payload is None:
+                return None
+            ids.extend(item for item in _model_ids(provider, payload) if item not in ids)
+            page_token = payload.get("nextPageToken")
+            if not page_token or len(ids) >= MAX_DISCOVERED_MODELS:
+                break
+            if not isinstance(page_token, str):
+                raise ProviderConfigError("DISCOVERY_INVALID")
+        return ids[:MAX_DISCOVERED_MODELS]
+
+    payload = _read_models_payload(provider, base, headers, {}, deadline)
+    if payload is None:
+        return None
+    return _model_ids(provider, payload)[:MAX_DISCOVERED_MODELS]
+
+
+def _expire_models_cache(now: float) -> None:
+    expired = [key for key, (cached_at, _) in _MODELS_CACHE.items()
+               if now - cached_at >= MODELS_CACHE_TTL_SECONDS]
+    for key in expired:
+        _MODELS_CACHE.pop(key, None)
+        for provider_id in list(_MODELS_CACHE_KEYS_BY_PROVIDER):
+            _MODELS_CACHE_KEYS_BY_PROVIDER[provider_id].discard(key)
+            if not _MODELS_CACHE_KEYS_BY_PROVIDER[provider_id]:
+                _MODELS_CACHE_KEYS_BY_PROVIDER.pop(provider_id, None)
+
+
+def _fetch_models(provider: dict) -> dict:
+    base, headers = _base_and_headers(provider)
+    key = _models_cache_key(provider, base)
+    now = time.monotonic()
+    with _MODELS_CACHE_LOCK:
+        _expire_models_cache(now)
+        cached = _MODELS_CACHE.get(key)
+        if cached:
+            if provider.get("id"):
+                _MODELS_CACHE_KEYS_BY_PROVIDER.setdefault(provider["id"], set()).add(key)
+            return {"items": list(cached[1]), "cached": True, "available": True, "code": None}
+    try:
+        ids = _load_model_catalog(provider, base, headers)
+    except ProviderConfigError:
+        raise
+    except Exception as error:
+        raise ProviderConfigError("DISCOVERY_UNAVAILABLE") from error
+    if ids is None:
+        return {"items": [], "cached": False, "available": False, "code": "DISCOVERY_UNAVAILABLE"}
+    with _MODELS_CACHE_LOCK:
+        _MODELS_CACHE[key] = (time.monotonic(), ids)
+        if provider.get("id"):
+            _MODELS_CACHE_KEYS_BY_PROVIDER.setdefault(provider["id"], set()).add(key)
+    return {"items": list(ids), "cached": False, "available": True, "code": None}
+
+
+_DISCOVERY_FAILURE_CODES = frozenset({
+    "DISCOVERY_UNAVAILABLE", "DISCOVERY_INVALID", "DISCOVERY_TOO_LARGE", "DISCOVERY_TIMEOUT",
+    "DNS_UNAVAILABLE", "PRIVATE_TARGET_NOT_ALLOWED",
+})
 
 
 def discover_models(provider: dict, query: str = "", offset: int = 0, limit: int = 50) -> dict:
-    if provider["kind"] != "openai_compatible":
-        raise ProviderConfigError("DISCOVERY_NOT_SUPPORTED")
-    if not isinstance(offset, int) or offset < 0 or not isinstance(limit, int) or not 1 <= limit <= 50:
+    if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0 \
+            or not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 50:
         raise ProviderConfigError("INVALID_PAGE")
-    result = _fetch_models(provider)
+    if not isinstance(query, str) or len(query) > 128:
+        raise ProviderConfigError("INVALID_PAGE")
+    try:
+        result = _fetch_models(provider)
+    except ProviderConfigError as error:
+        code = str(error)
+        if code not in _DISCOVERY_FAILURE_CODES:
+            raise
+        return {
+            "items": [], "total": 0, "offset": offset, "nextOffset": None,
+            "cachedAt": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            "cached": False, "available": False, "code": code,
+        }
     ids = result["items"]
     if query:
         ids = [item for item in ids if query.lower() in item.lower()]
@@ -328,31 +553,37 @@ def discover_models(provider: dict, query: str = "", offset: int = 0, limit: int
     return {
         "items": page, "total": len(ids), "offset": offset, "nextOffset": next_offset,
         "cachedAt": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-        "cached": result["cached"], "available": result["available"],
+        "cached": result["cached"], "available": result["available"], "code": result["code"],
     }
 
 
 def clear_models_cache(provider_id: str | None = None) -> None:
-    if provider_id is None:
-        _MODELS_CACHE.clear()
-    else:
-        for key in [key for key in _MODELS_CACHE if key.startswith(f"{provider_id}|")]:
+    with _MODELS_CACHE_LOCK:
+        if provider_id is None:
+            _MODELS_CACHE.clear()
+            _MODELS_CACHE_KEYS_BY_PROVIDER.clear()
+            return
+        for key in _MODELS_CACHE_KEYS_BY_PROVIDER.pop(provider_id, set()):
             _MODELS_CACHE.pop(key, None)
 
 
-async def test_provider(provider: dict, mode: str, store: ProviderStore | None = None) -> dict:
+async def test_provider(provider: dict, mode: str, store: ProviderStore | None = None,
+                        query: str = "", offset: int = 0, limit: int = 50) -> dict:
     if mode not in ("models", "generation"):
         raise ProviderConfigError("INVALID_TEST_MODE")
     if mode == "models":
-        try:
-            result = discover_models(provider)
-            return {"ok": result["available"], "code": None if result["available"] else "DISCOVERY_UNAVAILABLE",
-                    "models": result["items"][:10]}
-        except ProviderConfigError as error:
-            snapshot = build_snapshot(store)
-            return {"ok": False, "code": str(error), "models": [],
-                    "message": sanitize_error(error, snapshot)}
-    snapshot = build_snapshot(store)
+        result = await asyncio.to_thread(discover_models, provider, query, offset, limit)
+        response = {
+            "ok": result["available"], "code": result["code"], "models": result["items"],
+            "total": result["total"], "offset": result["offset"],
+            "nextOffset": result["nextOffset"], "cached": result["cached"],
+            "available": result["available"],
+        }
+        if result["code"]:
+            response["message"] = sanitize_error(ProviderConfigError(result["code"]),
+                                                   ProviderSnapshot((provider,), (), deadline_ms(), "runtime"))
+        return response
+    snapshot = ProviderSnapshot((provider,), (), deadline_ms(), "runtime")
     synthetic = [{"role": "user", "content": "Responde exactamente: OK"}]
     try:
         text = await call_provider(snapshot, provider, provider["modelIds"][0], synthetic,
