@@ -152,22 +152,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/ai/routing/reimport": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["reimportAiRouting"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/attachments/{attachmentId}": {
         parameters: {
             query?: never;
@@ -1626,29 +1610,6 @@ export interface operations {
             403: components["responses"]["403"];
             409: components["responses"]["409"];
             422: components["responses"]["422"];
-            503: components["responses"]["503"];
-        };
-    };
-    reimportAiRouting: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Cascada legacy reimportada. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AIConfigResponse"];
-                };
-            };
-            401: components["responses"]["401"];
-            403: components["responses"]["403"];
             503: components["responses"]["503"];
         };
     };

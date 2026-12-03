@@ -27,10 +27,14 @@ def test_every_ai_admin_endpoint_returns_503_without_network(tmp_path, monkeypat
         ("PATCH", "/ai/providers/groq", {"expectedVersion": 1, "provider": {"name": "X"}}),
         ("DELETE", "/ai/providers/groq?expectedVersion=1", None),
         ("PUT", "/ai/routing", {"expectedVersion": 1, "cascade": []}),
-        ("POST", "/ai/routing/reimport", {}),
         ("POST", "/ai/provider-test", {"mode": "models", "providerId": "groq"}),
     ]
     for method, path, body in requests:
         response = client.request(method, path, json=body) if body is not None else client.request(method, path)
         assert response.status_code == 503, f"{method} {path}: {response.status_code}"
         assert response.json()["detail"]["code"] == "AI_CONFIG_UNAVAILABLE", (method, path, response.text)
+
+
+def test_legacy_routing_reimport_endpoint_is_removed():
+    response = TestClient(main.app).post("/ai/routing/reimport", json={})
+    assert response.status_code == 404

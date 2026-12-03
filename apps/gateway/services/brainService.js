@@ -723,7 +723,6 @@ function deleteAiProvider(id, expectedVersion) {
     return aiRequest('DELETE', `/ai/providers/${encodeURIComponent(id)}?expectedVersion=${expectedVersion}`);
 }
 function setAiRouting(expectedVersion, cascade) { return aiRequest('PUT', '/ai/routing', { expectedVersion, cascade }); }
-function reimportAiRouting() { return aiRequest('POST', '/ai/routing/reimport', {}); }
 function getAiModels(id, query = '') {
     return aiRequest('GET', `/ai/providers/${encodeURIComponent(id)}/models${query}`, undefined, 15000);
 }
@@ -760,7 +759,6 @@ module.exports = {
     updateAiProvider,
     deleteAiProvider,
     setAiRouting,
-    reimportAiRouting,
     getAiModels,
     refreshAiModels,
     testAiProvider,

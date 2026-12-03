@@ -750,15 +750,6 @@ async def ai_set_routing(request: Request):
         raise _ai_http_error(error) from None
 
 
-@app.post("/ai/routing/reimport")
-def ai_reimport_routing(request: Request):
-    actor, request_id = _ai_context(request)
-    try:
-        return AI_STORE.reimport_legacy(actor, request_id)
-    except ProviderConfigError as error:
-        raise _ai_http_error(error) from None
-
-
 def _ai_pagination(request: Request) -> tuple[str, int, int]:
     query = request.query_params.get("query", "")[:128]
     try:

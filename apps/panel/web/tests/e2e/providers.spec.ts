@@ -7,12 +7,18 @@ const PROVIDER = {
   source: 'runtime', secretConfigured: true, secretSource: 'runtime',
   modelIds: ['model-a'], timeoutMs: 25_000, allowPrivateNetwork: false,
 };
+const FALLBACK_PROVIDER = {
+  ...PROVIDER, id: 'fallback-1', name: 'Proveedor de reserva', modelIds: ['model-b'],
+};
 const CONFIG = {
   schemaVersion: 1, configVersion: 2, source: 'runtime', deadlineMs: 85_000,
-  providers: [PROVIDER], cascade: [{ providerId: 'custom-1', modelId: 'model-a' }],
+  providers: [PROVIDER, FALLBACK_PROVIDER], cascade: [
+    { providerId: 'custom-1', modelId: 'model-a' }, { providerId: 'fallback-1', modelId: 'model-b' },
+  ],
 };
 
-async function mockApi(page: import('@playwright/test').Page) {
+async function mockApi(page: import('@playwright/test').Page, { cascade = CONFIG.cascade } = {}) {
+  const responseConfig = { ...CONFIG, cascade };
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
   await page.route('**/api/v1/session', route => route.fulfill({ json: {
     actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
@@ -31,9 +37,9 @@ async function mockApi(page: import('@playwright/test').Page) {
       return route.fulfill({ json: { items: [`model-${offset}`], total: 80, offset, nextOffset: offset + 1 < 80 ? offset + 1 : null,
         cachedAt: new Date().toISOString(), cached: false, available: true } });
     }
-    if (method === 'DELETE' && url.includes('/providers/')) return route.fulfill({ json: { ...CONFIG, cascade: [], configVersion: 3 } });
-    if (method === 'PUT' && url.includes('/routing')) return route.fulfill({ json: { ...CONFIG, configVersion: 3 } });
-    return route.fulfill({ json: CONFIG });
+    if (method === 'DELETE' && url.includes('/providers/')) return route.fulfill({ json: { ...responseConfig, cascade: [], configVersion: 3 } });
+    if (method === 'PUT' && url.includes('/routing')) return route.fulfill({ json: { ...responseConfig, configVersion: 3 } });
+    return route.fulfill({ json: responseConfig });
   });
   return calls;
 }
@@ -58,11 +64,12 @@ test('proveedores: la clave queda local para guardar después del catálogo', as
 });
 
 test('proveedores: paginación real y borrado con confirmación', async ({ page }) => {
-  const calls = await mockApi(page);
+  // Este caso verifica el borrado permitido cuando el proveedor no está en la cascada.
+  const calls = await mockApi(page, { cascade: [] });
   page.on('dialog', dialog => void dialog.accept());
   await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant/providers`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByText('Proveedor falso')).toBeVisible();
-  await page.getByRole('button', { name: 'Ver modelos' }).click();
+  await page.getByRole('button', { name: 'Ver modelos' }).first().click();
   await expect(page.getByText(/desde 0/)).toBeVisible();
   await page.getByRole('button', { name: 'Siguiente página' }).click();
   await expect.poll(() => calls.some(call => call.url.includes('/models?') && call.url.includes('offset=1'))).toBe(true);
@@ -77,8 +84,9 @@ test('cascada: reordena con botones y guarda la versión vigente', async ({ page
   const calls = await mockApi(page);
   await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant/routing`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('button', { name: /Bajar custom-1/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Restaurar importación legacy/ })).toHaveCount(0);
   await page.getByRole('button', { name: /Bajar custom-1/ }).click();
-  await page.getByRole('button', { name: /Restaurar importación legacy/ }).click();
-  await expect.poll(() => calls.some(call => call.url.includes('/routing/reimport'))).toBe(true);
-  await expect(page.getByText('Cascada original reimportada.')).toBeVisible();
+  await page.getByRole('button', { name: /Guardar cascada/ }).click();
+  await expect.poll(() => calls.some(call => call.method === 'PUT' && call.url.endsWith('/routing'))).toBe(true);
+  await expect(page.getByText('Cascada guardada.')).toBeVisible();
 });

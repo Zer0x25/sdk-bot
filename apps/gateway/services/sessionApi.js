@@ -713,9 +713,6 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                         return send(res, 200, assertValid('AIConfigResponse',
                             await aiService.setAiRouting(body.expectedVersion, body.cascade)), context.requestId);
                     }
-                    if (method === 'POST' && pathname === '/v1/ai/routing/reimport') {
-                        return send(res, 200, assertValid('AIConfigResponse', await aiService.reimportAiRouting()), context.requestId);
-                    }
                     if (method === 'GET' && models) {
                         const suffix = aiQuery(req, ['query', 'offset', 'limit']);
                         return send(res, 200, assertValid('AIModelsResponse',

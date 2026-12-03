@@ -42,7 +42,6 @@ function aiService(overrides = {}) {
             if (version !== 1) throw conflict();
             return { ...config, cascade };
         },
-        reimportAiRouting: async () => { calls.push(['reimport']); return config; },
         getAiModels: async (id, suffix) => {
             calls.push(['models', id, suffix]);
             return { items: ['model-a'], total: 1, offset: 0, nextOffset: null,
@@ -142,6 +141,8 @@ test('audit and routing routes stay within their contracts', async () => {
         { expectedVersion: 1, cascade: [{ providerId: 'fake-1', modelId: 'model-a' }] });
     assert.equal(routed.status, 200);
     assert.equal(routed.response.cascade.length, 1);
+    const removed = await call(api, 'POST', '/v1/ai/routing/reimport', admin);
+    assert.equal(removed.status, 404);
 });
 
 test('proxy maps every AI route to a contract', () => {
@@ -150,7 +151,7 @@ test('proxy maps every AI route to a contract', () => {
     assert.equal(responseContract('PATCH', '/v1/ai/providers/fake-1', 200), 'AIConfigResponse');
     assert.equal(responseContract('DELETE', '/v1/ai/providers/fake-1', 200), 'AIConfigResponse');
     assert.equal(responseContract('PUT', '/v1/ai/routing', 200), 'AIConfigResponse');
-    assert.equal(responseContract('POST', '/v1/ai/routing/reimport', 200), 'AIConfigResponse');
+    assert.equal(responseContract('POST', '/v1/ai/routing/reimport', 200), null);
     assert.equal(responseContract('GET', '/v1/ai/providers/fake-1/models', 200), 'AIModelsResponse');
     assert.equal(responseContract('POST', '/v1/ai/providers/fake-1/models/refresh', 200), 'AIModelsResponse');
     assert.equal(responseContract('POST', '/v1/ai/provider-test', 200), 'AIProviderTestResult');

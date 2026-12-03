@@ -46,7 +46,7 @@ const {
     getBrainHealth, getAvailableProfiles, getProfileDetail, exportProfileFile,
     importProfileFile, deleteProfileFile, reloadProfiles,
     getAiConfig, createAiProvider, updateAiProvider, deleteAiProvider,
-    setAiRouting, reimportAiRouting, getAiModels, refreshAiModels,
+    setAiRouting, getAiModels, refreshAiModels,
     testAiProvider, getAiAudit
 } = require('./brainService');
 const { getContactsDB, getSettingsDB, saveSettingsDB } = require('./db');
@@ -1139,7 +1139,7 @@ function startInternalBus(opts = {}) {
         async () => (await getAvailableProfiles()) || [], opts.attachmentStore,
         opts.assistConversation || requestConversationAssistance,
         { getAiConfig, createAiProvider, updateAiProvider, deleteAiProvider, setAiRouting,
-            reimportAiRouting, getAiModels, refreshAiModels, testAiProvider, getAiAudit });
+            getAiModels, refreshAiModels, testAiProvider, getAiAudit });
     const lifecycle = opts.lifecycle ?? createResetLifecycle();
     const effects = {
         ...createLegacyProcessEffects(lifecycle, opts.processEffectDeps),

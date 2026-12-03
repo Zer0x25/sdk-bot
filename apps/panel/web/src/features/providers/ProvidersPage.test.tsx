@@ -55,7 +55,6 @@ function installApi(options: { canManage?: boolean; conflict?: boolean; provider
       return jsonResponse({ ...config, cascade: [], configVersion: 4 });
     }
     if (url.pathname === '/api/v1/ai/routing') return jsonResponse({ ...config, configVersion: 4 });
-    if (url.pathname === '/api/v1/ai/routing/reimport') return jsonResponse(config);
     return jsonResponse({ error: { code: 'NOT_FOUND', message: 'x', requestId: 'r' } }, 404);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -116,6 +115,7 @@ describe('proveedores y cascada IA', () => {
     const { calls } = installApi();
     renderAt('/assistant/routing');
     await screen.findByRole('button', { name: /Bajar gemini/ });
+    expect(screen.queryByRole('button', { name: /Restaurar importación legacy/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Bajar gemini/ }));
     await user.click(screen.getByRole('button', { name: /Guardar cascada/ }));
     await waitFor(() => {

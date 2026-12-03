@@ -80,10 +80,6 @@ export function setAiRouting(expectedVersion: number, cascade: AiConfig['cascade
   return requestJson<AiConfig>('/v1/ai/routing', jsonInit('PUT', { expectedVersion, cascade }));
 }
 
-export function reimportAiRouting(): Promise<AiConfig> {
-  return requestJson<AiConfig>('/v1/ai/routing/reimport', { method: 'POST' });
-}
-
 export function getAiModels(id: string, query: string, offset: number, limit = 50): Promise<AiModels> {
   const params = new URLSearchParams({ query, offset: String(offset), limit: String(limit) });
   return requestJson<AiModels>(`/v1/ai/providers/${encodeURIComponent(id)}/models?${params}`, {}, undefined, 20_000);

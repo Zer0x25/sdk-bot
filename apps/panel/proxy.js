@@ -32,7 +32,7 @@ function responseContract(method, pathname, status) {
     if (method === 'GET' && pathname === '/v1/ai/config') return 'AIConfigResponse';
     if (method === 'POST' && pathname === '/v1/ai/providers') return 'AIConfigResponse';
     if ((method === 'PATCH' || method === 'DELETE') && /^\/v1\/ai\/providers\/[^/]+$/.test(pathname)) return 'AIConfigResponse';
-    if ((method === 'PUT' && pathname === '/v1/ai/routing') || (method === 'POST' && pathname === '/v1/ai/routing/reimport')) return 'AIConfigResponse';
+    if (method === 'PUT' && pathname === '/v1/ai/routing') return 'AIConfigResponse';
     if ((method === 'GET' && /^\/v1\/ai\/providers\/[^/]+\/models$/.test(pathname))
         || (method === 'POST' && /^\/v1\/ai\/providers\/[^/]+\/models\/refresh$/.test(pathname))) return 'AIModelsResponse';
     if (method === 'POST' && pathname === '/v1/ai/provider-test') return 'AIProviderTestResult';

@@ -2288,3 +2288,24 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   principal; el aviso apareció enfocado en su tarjeta y el enlace llevó a la
   cascada. POST/PUT/PATCH/DELETE de `/api/v1/ai/*` quedaron interceptados; no se
   intentó ninguna mutación. No se guardó la cascada ni se borró el proveedor.
+
+## Retiro de reimportación legacy de proveedores IA — 2026-12-03
+
+- Se quitó de la cascada del Panel el botón para restaurar la importación legacy,
+  junto con su cliente, ruta Gateway, puente al Brain, endpoint y operación de
+  `ProviderStore`. El OpenAPI y `generated.d.ts` ya no publican esa ruta. Alta,
+  edición, borrado y guardado de la cascada permanecen como el método runtime.
+- Se conserva `legacy_data()` y `_load_or_legacy`: si `ai_providers.json` no
+  existe, la configuración legacy sigue siendo la base de la primera mutación.
+  Al existir el archivo, las mutaciones nuevas mantienen sus datos y ya no hay
+  una acción para reemplazarlos con el legacy de entorno.
+- Verificación: `npm run check` en raíz pasó con contratos 19/19;
+  `cd apps/gateway && npm run check` pasó con lint, typecheck, Panel 86/86,
+  `panelWebBuild` 1/1, Gateway 626/626 y builds; Brain (`test_provider_store.py`
+  y `test_ai_admin_fail_closed.py`) pasó 13/13. Gateway y Brain comprueban que
+  la ruta retirada responde 404. `git diff --check` limpio.
+- `providers.spec.ts` pasó 3/3 contra el Panel servido por Compose, en Chrome
+  `1440-light`; las llamadas API quedaron interceptadas por fixtures. La regresión
+  cubre la cascada sin restauración legacy, guardar cambios, la paginación y el
+  borrado cuando el proveedor no forma parte de la cascada. Sin proveedores ni
+  canales reales.

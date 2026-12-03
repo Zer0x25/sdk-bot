@@ -34,12 +34,6 @@ export function RoutingPage() {
     onSuccess: async result => { await apply(result); setFeedback('Cascada guardada.'); setError(false); },
     onError: value => { setFeedback(value instanceof Error ? value.message : 'No se pudo guardar la cascada.'); setError(true); }
   });
-  const reimport = useMutation({
-    mutationFn: api.reimportAiRouting,
-    onSuccess: async result => { await apply(result); setFeedback('Cascada original reimportada.'); setError(false); },
-    onError: value => { setFeedback(value instanceof Error ? value.message : 'No se pudo reimportar.'); setError(true); }
-  });
-
   function move(index: number, delta: number) {
     setCascade(current => {
       const next = [...current];
@@ -84,11 +78,6 @@ export function RoutingPage() {
 
   function guardLink(event: ReactMouseEvent<HTMLAnchorElement>) {
     if (!discardGuard()) event.preventDefault();
-  }
-
-  function requestReimport() {
-    if (!discardGuard()) return;
-    reimport.mutate();
   }
 
   return (
@@ -172,8 +161,6 @@ export function RoutingPage() {
             <button className="system-secondary-button" type="button" onClick={addFallback}>Agregar fallback</button>
             <button className="system-primary-button" type="button" disabled={!dirty || cascade.some(entry => !entry.modelId) || save.isPending}
               onClick={() => save.mutate()}><Save aria-hidden="true" size={14} /> {save.isPending ? 'Guardando…' : 'Guardar cascada'}</button>
-            <button className="system-secondary-button" type="button" disabled={reimport.isPending}
-              onClick={requestReimport}>Restaurar importación legacy</button>
           </div>
         </section>
 

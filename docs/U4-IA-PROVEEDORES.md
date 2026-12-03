@@ -30,7 +30,9 @@ garantiza que ese ID acepte todos los parámetros de generación del adapter.
   `.env.tuning`. Si existe pero está corrupto, el sistema **falla cerrado**:
   no hay llamadas IA ni fallback silencioso.
 - La primera mutación importa una imagen completa de la configuración legacy.
-  Desde entonces el archivo es la autoridad; reimportar es una acción explícita.
+  Desde entonces el archivo es la autoridad; no hay una acción para reimportar
+  ni reemplazar la configuración runtime con valores legacy. Proveedores y
+  cascada se mantienen con las operaciones de alta, edición, borrado y guardado.
 - El DTO público nunca incluye claves: solo `secretConfigured` y `secretSource`
   (`env`, `runtime` o `none`). La clave se envía como
   `{action:"set", value:"..."}` o `{action:"clear"}` y se limpia del estado
@@ -49,7 +51,6 @@ garantiza que ese ID acepte todos los parámetros de generación del adapter.
 | `PATCH` | `/api/v1/ai/providers/:id` | Edición con `expectedVersion` |
 | `DELETE` | `/api/v1/ai/providers/:id?expectedVersion=N` | Borrado; 409 si está en cascada |
 | `PUT` | `/api/v1/ai/routing` | Sustituye la cascada con `expectedVersion` |
-| `POST` | `/api/v1/ai/routing/reimport` | Restaura la importación legacy |
 | `GET` | `/api/v1/ai/providers/:id/models?query=&offset=&limit=` | Página de 50 modelos |
 | `POST` | `/api/v1/ai/providers/:id/models/refresh` | Redescubrimiento |
 | `POST` | `/api/v1/ai/provider-test` | Descubrimiento `models` del borrador o proveedor guardado; prueba sintética `generation` |
@@ -171,3 +172,19 @@ La aceptación live es: descubrir o registrar un modelo manual y ejecutar una
 generación mínima con prompt sintético y sin historial. Si exige otro payload,
 streaming o auth, se implementa un adapter específico; eso bloquea solo ese
 destino custom, no a los proveedores clásicos.
+
+## Actualización 2026-12-03 — retiro de la reimportación legacy
+
+La cascada y el registro runtime se administran mediante alta, edición, borrado
+y guardado de cascada. Se quitó el botón y el endpoint que reemplazaban la
+configuración guardada por los valores legacy. La importación inicial sigue
+disponible solo como bootstrap: si `ai_providers.json` no existe, la primera
+mutación parte de `legacy_data()`; después, el archivo privado continúa siendo
+la autoridad.
+
+Verificación: contratos raíz 19/19; `cd apps/gateway && npm run check` con
+Panel 86/86, prueba `panelWebBuild` 1/1 y Gateway 626/626; Brain, pruebas
+`test_provider_store.py` y `test_ai_admin_fail_closed.py`, 13/13. La ruta retirada
+devuelve 404 en las pruebas Gateway y Brain. `providers.spec.ts` de Playwright
+pasó 3/3 en el Panel Compose (proyecto `1440-light`, API simulada). No se
+conectaron proveedores ni canales reales.

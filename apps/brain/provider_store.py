@@ -476,13 +476,5 @@ class ProviderStore:
             data["cascade"] = normalized
             return self._commit(data, "routing.update", None, ["cascade"], actor, request_id)
 
-    def reimport_legacy(self, actor: str, request_id: str) -> dict:
-        with self._lock:
-            current = self._load_or_legacy()
-            data = legacy_data()
-            data["configVersion"] = current["configVersion"]
-            data["audit"] = deepcopy(current.get("audit", []))
-            return self._commit(data, "routing.reimport", None, ["legacy"], actor, request_id)
-
     def has_file(self) -> bool:
         return self.path.exists()

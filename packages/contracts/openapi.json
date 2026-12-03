@@ -1098,16 +1098,6 @@
         }
       }
     },
-    "/ai/routing/reimport": {
-      "post": {
-        "operationId": "reimportAiRouting",
-        "responses": {
-          "200": { "description": "Cascada legacy reimportada.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIConfigResponse" } } } },
-          "401": { "$ref": "#/components/responses/401" }, "403": { "$ref": "#/components/responses/403" },
-          "503": { "$ref": "#/components/responses/503" }
-        }
-      }
-    },
     "/ai/providers/{providerId}/models": {
       "parameters": [{ "name": "providerId", "in": "path", "required": true, "schema": { "type": "string" } }],
       "get": {

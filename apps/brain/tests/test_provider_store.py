@@ -91,12 +91,16 @@ def test_idempotency_conflict_and_provider_in_use(tmp_path):
 
 def test_audit_is_bounded_and_never_contains_secret_values(tmp_path):
     active = _store(tmp_path)
-    active.create_provider({
+    created = active.create_provider({
         "kind": "openai_compatible", "name": "Fake", "baseUrl": "https://93.184.216.34/v1",
         "modelIds": ["m"], "secret": {"action": "set", "value": "secret-value"},
     }, "admin", "req-1")
+    provider_id = created["providers"][-1]["id"]
+    version = created["configVersion"]
     for index in range(store.MAX_AUDIT + 5):
-        active.reimport_legacy("admin", f"req-{index}")
+        cascade = [{"providerId": provider_id, "modelId": "m"}] if index % 2 == 0 else []
+        result = active.set_routing(cascade, version, "admin", f"req-{index}")
+        version = result["configVersion"]
     audit = active.audit()
     assert len(audit) == store.MAX_AUDIT
     assert "secret-value" not in json.dumps(audit)
