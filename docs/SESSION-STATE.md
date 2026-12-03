@@ -2264,3 +2264,7 @@ Unidad integrada en `main` (`5c216c9`, PR #42):
   `panelWebBuild` 1/1, Gateway 626/626, lint, typecheck y builds. `git diff --check`
   está limpio. Los envíos y el proveedor son simulados; no se usó una cuenta real
   ni se hizo entrega live. BUG-089–091 quedan cerrados con esta unidad.
+
+### Seguridad de dependencias npm — 2026-12-03
+
+Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gateway en 7.30.3. Las auditorías npm y las instalaciones del build Docker reportan cero vulnerabilidades. `npm run check` de raíz pasó 19 pruebas y el check de Gateway pasó 84 pruebas del panel y 626 del Gateway con `umask 0022`. Se ajustó la prueba de paginación para seleccionar el proveedor correspondiente. Con `umask 0002` las pruebas del helper de reset fallan por permisos de grupo del fixture, registrado como BUG-092. Compose se reconstruyó, los cuatro servicios quedaron saludables y WhatsApp reconectó.

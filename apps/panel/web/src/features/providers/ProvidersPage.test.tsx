@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App, { createAppQueryClient } from '../../app/App';
@@ -128,8 +128,10 @@ describe('proveedores y cascada IA', () => {
     const user = userEvent.setup();
     const { calls } = installApi();
     renderAt('/assistant/providers');
-    await screen.findByText('Custom');
-    await user.click(screen.getByRole('button', { name: 'Ver modelos' }));
+    const custom = await screen.findByText('Custom');
+    const card = custom.closest('article');
+    expect(card).not.toBeNull();
+    await user.click(within(card!).getByRole('button', { name: 'Ver modelos' }));
     expect(await screen.findByText(/desde 0/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Siguiente página' }));
     await waitFor(() => expect(calls.some(call => call.path.includes('/models?') && call.path.includes('offset=1'))).toBe(true));
