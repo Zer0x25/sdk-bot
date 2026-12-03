@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import socket
+import ssl
 import threading
 import time
 from dataclasses import dataclass
@@ -29,9 +30,6 @@ from config import (
     BRAIN_MAX_OUTPUT_TOKENS,
     BRAIN_TEMPERATURE,
     BRAIN_TOP_P,
-    GEMINI_MODEL,
-    GROQ_MODEL,
-    OPENROUTER_MODEL,
 )
 from logging_setup import make_logger
 from provider_store import (
@@ -61,6 +59,60 @@ MAX_DISCOVERED_MODELS = 1000
 
 _REAL_GETADDRINFO = socket.getaddrinfo
 _PIN_LOCK = threading.Lock()
+
+
+def _http_error_code(status_code: int) -> str:
+    """Build a bounded diagnostic without including upstream response text."""
+    if status_code in (401, 403):
+        category = "AUTH_REJECTED"
+    elif status_code == 404:
+        category = "NOT_FOUND"
+    elif status_code in (408, 504):
+        category = "TIMEOUT"
+    elif status_code == 429:
+        category = "RATE_LIMITED"
+    elif 400 <= status_code < 500:
+        category = "REQUEST_REJECTED"
+    elif 500 <= status_code < 600:
+        category = "UPSTREAM_ERROR"
+    elif 300 <= status_code < 400:
+        category = "REDIRECT_REJECTED"
+    else:
+        category = "HTTP_ERROR"
+    return f"HTTP_{status_code}_{category}"
+
+
+def provider_error_code(error: BaseException) -> str:
+    """Return a safe, stable provider failure code, never an exception message."""
+    current: BaseException | None = error
+    seen: set[int] = set()
+    network_fallback: str | None = None
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, _httpx.HTTPStatusError):
+            status = getattr(getattr(current, "response", None), "status_code", None)
+            if isinstance(status, int) and not isinstance(status, bool):
+                return _http_error_code(status)
+            return "PROVIDER_HTTP_ERROR"
+        if isinstance(current, ProviderConfigError):
+            code = str(current)
+            if code and len(code) <= 64 and all(char.isupper() or char.isdigit() or char == "_" for char in code):
+                return code
+            return "PROVIDER_CONFIGURATION_ERROR"
+        if isinstance(current, (TimeoutError, _httpx.TimeoutException)):
+            return "PROVIDER_TIMEOUT"
+        if isinstance(current, socket.gaierror):
+            return "DNS_UNAVAILABLE"
+        if isinstance(current, ssl.SSLError):
+            return "TLS_ERROR"
+        if isinstance(current, _httpx.ConnectError):
+            network_fallback = network_fallback or "CONNECTION_FAILED"
+        elif isinstance(current, (_httpx.NetworkError, _httpx.RequestError)):
+            network_fallback = network_fallback or "NETWORK_ERROR"
+        if isinstance(current, (KeyError, IndexError, TypeError, ValueError)):
+            return "INVALID_PROVIDER_RESPONSE"
+        current = current.__cause__ or current.__context__
+    return network_fallback or "PROVIDER_REQUEST_FAILED"
 
 
 class _PinnedTransport(_httpx.HTTPTransport):
@@ -120,13 +172,11 @@ class ProviderSnapshot:
 
 
 def sanitize_error(error: BaseException, snapshot: ProviderSnapshot | None = None) -> str:
-    text = f"{type(error).__name__}: {error}"[:300]
-    if snapshot:
-        for provider in snapshot.providers:
-            secret = resolve_secret(provider)
-            if secret:
-                text = text.replace(secret, "[redacted]")
-    return text
+    # Keep the snapshot parameter for existing callers. Diagnostics are formed
+    # only from exception types/status and trusted internal codes, never bodies,
+    # URLs, headers, or provider messages.
+    del snapshot
+    return provider_error_code(error)
 
 
 def build_snapshot(store: ProviderStore | None = None) -> ProviderSnapshot:
@@ -143,21 +193,21 @@ def build_snapshot(store: ProviderStore | None = None) -> ProviderSnapshot:
             # only when this provider is actually attempted, so an unavailable
             # fallback cannot prevent earlier entries from running.
             _validate_url(provider["baseUrl"], provider["allowPrivateNetwork"], resolve=False)
-    return ProviderSnapshot(providers, cascade, deadline_ms(), "runtime" if active.has_file() else "legacy")
+    return ProviderSnapshot(providers, cascade, deadline_ms(), "runtime")
 
 
 def public_config(store: ProviderStore | None = None) -> dict:
     active = store or ProviderStore()
     data = active.data()
     result = public_config_data(data)
-    result["source"] = "runtime" if active.has_file() else "legacy"
+    result["source"] = "runtime"
     result["deadlineMs"] = deadline_ms()
     return result
 
 
 def public_config_data(data: dict) -> dict:
     result = store_public_config(data)
-    result["source"] = "legacy"
+    result["source"] = "runtime"
     result["deadlineMs"] = deadline_ms()
     return result
 
@@ -319,8 +369,9 @@ async def generate_with_snapshot(snapshot: ProviderSnapshot, system_instruction:
                        {"role": "assistant", "content": text}]
             return text, label, history
         except Exception as error:
-            errors.append(f"{provider['name']}: {sanitize_error(error, snapshot)}")
-            log.info(f"⚠️ {provider['name']} falló; probando siguiente proveedor.")
+            diagnostic = sanitize_error(error, snapshot)
+            errors.append(f"{provider['name']}: {diagnostic}")
+            log.info(f"⚠️ {provider['name']} falló ({diagnostic}); probando siguiente proveedor.")
     raise RuntimeError("Todos los proveedores fallaron en la cascada. " + " | ".join(errors)) from None
 
 
@@ -363,10 +414,8 @@ def _read_models_payload(provider: dict, base: str, headers: dict[str, str],
     try:
         with _pinned_client(provider, timeout) as client:
             with client.stream("GET", f"{base}/models", headers=headers, params=params) as response:
-                if response.status_code in (404, 405):
-                    return None
                 if response.status_code != 200:
-                    raise ProviderConfigError("DISCOVERY_UNAVAILABLE")
+                    raise ProviderConfigError(_http_error_code(response.status_code))
                 chunks = []
                 size = 0
                 for chunk in response.iter_bytes():
@@ -380,7 +429,7 @@ def _read_models_payload(provider: dict, base: str, headers: dict[str, str],
     except ProviderConfigError:
         raise
     except Exception as error:
-        raise ProviderConfigError("DISCOVERY_UNAVAILABLE") from error
+        raise ProviderConfigError(provider_error_code(error)) from None
     if len(raw) > MAX_MODELS_RESPONSE_BYTES:
         raise ProviderConfigError("DISCOVERY_TOO_LARGE")
     try:
@@ -512,7 +561,7 @@ def _fetch_models(provider: dict) -> dict:
     except ProviderConfigError:
         raise
     except Exception as error:
-        raise ProviderConfigError("DISCOVERY_UNAVAILABLE") from error
+        raise ProviderConfigError(provider_error_code(error)) from None
     if ids is None:
         return {"items": [], "cached": False, "available": False, "code": "DISCOVERY_UNAVAILABLE"}
     with _MODELS_CACHE_LOCK:
@@ -524,7 +573,8 @@ def _fetch_models(provider: dict) -> dict:
 
 _DISCOVERY_FAILURE_CODES = frozenset({
     "DISCOVERY_UNAVAILABLE", "DISCOVERY_INVALID", "DISCOVERY_TOO_LARGE", "DISCOVERY_TIMEOUT",
-    "DNS_UNAVAILABLE", "PRIVATE_TARGET_NOT_ALLOWED",
+    "DNS_UNAVAILABLE", "PRIVATE_TARGET_NOT_ALLOWED", "PROVIDER_TIMEOUT", "TLS_ERROR",
+    "CONNECTION_FAILED", "NETWORK_ERROR", "PROVIDER_REQUEST_FAILED",
 })
 
 
@@ -538,7 +588,7 @@ def discover_models(provider: dict, query: str = "", offset: int = 0, limit: int
         result = _fetch_models(provider)
     except ProviderConfigError as error:
         code = str(error)
-        if code not in _DISCOVERY_FAILURE_CODES:
+        if code not in _DISCOVERY_FAILURE_CODES and not code.startswith("HTTP_"):
             raise
         return {
             "items": [], "total": 0, "offset": offset, "nextOffset": None,
@@ -590,8 +640,5 @@ async def test_provider(provider: dict, mode: str, store: ProviderStore | None =
                                    "Responde con una sola palabra.", "OK", [], time.monotonic())
         return {"ok": True, "code": None, "text": text[:MAX_TEST_TEXT_LENGTH]}
     except Exception as error:
-        return {"ok": False, "code": type(error).__name__, "message": sanitize_error(error, snapshot)}
-
-
-def legacy_models() -> dict[str, str]:
-    return {"groq": GROQ_MODEL, "openrouter": OPENROUTER_MODEL, "gemini": GEMINI_MODEL}
+        code = sanitize_error(error, snapshot)
+        return {"ok": False, "code": code, "message": code}

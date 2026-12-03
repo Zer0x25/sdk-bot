@@ -3,10 +3,10 @@
 import asyncio
 import json
 import socket
+import ssl
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import ClassVar
 
 import pytest
@@ -34,6 +34,10 @@ from provider_store import (
 class FakeProviderHandler(BaseHTTPRequestHandler):
     calls: ClassVar[list] = []
     models_available: ClassVar[bool] = True
+    models_status: ClassVar[int] = 200
+    models_error_body: ClassVar[str] = ""
+    chat_status: ClassVar[int] = 200
+    chat_error_body: ClassVar[str] = ""
 
     def log_message(self, *_args):
         pass
@@ -50,6 +54,8 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
         if self.path.startswith("/v1/models"):
             if not self.models_available:
                 return self._json(404, {"error": "not found"})
+            if self.models_status != 200:
+                return self._json(self.models_status, {"error": self.models_error_body})
             return self._json(200, {"data": [{"id": "fake-model"}, {"id": "otro-modelo"}]})
         self._json(404, {"error": "not found"})
 
@@ -57,6 +63,8 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
         length = int(self.headers.get("content-length", "0"))
         body = self.rfile.read(length)
         self.calls.append((self.path, dict(self.headers), body))
+        if self.chat_status != 200:
+            return self._json(self.chat_status, {"error": self.chat_error_body})
         self._json(200, {
             "id": "chatcmpl-test", "object": "chat.completion", "created": 0, "model": "fake-model",
             "choices": [{"index": 0, "message": {"role": "assistant", "content": "OK"}, "finish_reason": "stop"}],
@@ -67,6 +75,10 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
 def fake_provider_server():
     FakeProviderHandler.calls = []
     FakeProviderHandler.models_available = True
+    FakeProviderHandler.models_status = 200
+    FakeProviderHandler.models_error_body = ""
+    FakeProviderHandler.chat_status = 200
+    FakeProviderHandler.chat_error_body = ""
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeProviderHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -87,13 +99,13 @@ def _custom_provider(base_url, secret="test-key", models=None):
     return _normalize_provider(_apply_secret(raw, None), None)
 
 
-def test_legacy_cascade_falls_back_and_keeps_history(monkeypatch):
-    monkeypatch.setattr(store, "GROQ_API_KEY", "g")
-    monkeypatch.setattr(store, "OPENROUTER_API_KEY", "o")
-    monkeypatch.setattr(store, "GEMINI_API_KEY", "m")
-    monkeypatch.setattr(store, "BRAIN_PRIMARY_MODEL", "gemini")
-    snapshot = build_snapshot(ProviderStore(Path("/nonexistent")))
-    assert snapshot.source == "legacy"
+def test_migrated_cascade_falls_back_and_keeps_history(monkeypatch, tmp_path):
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "o")
+    monkeypatch.setenv("GEMINI_API_KEY", "m")
+    monkeypatch.setenv("BRAIN_PRIMARY_MODEL", "gemini")
+    snapshot = build_snapshot(ProviderStore(tmp_path / "ai_providers.json"))
+    assert snapshot.source == "runtime"
     assert [entry["providerId"] for entry in snapshot.cascade] == ["gemini", "groq", "openrouter"]
 
     def fake_invoke(provider, _model, _messages, _timeout, _system, _message, _history):
@@ -138,6 +150,99 @@ def test_secret_never_appears_in_errors(monkeypatch):
     with pytest.raises(RuntimeError) as caught:
         asyncio.run(generate_with_snapshot(snapshot, "sys", "hola", []))
     assert "super-secret" not in str(caught.value)
+
+
+@pytest.mark.parametrize(("status", "expected"), [
+    (401, "HTTP_401_AUTH_REJECTED"),
+    (403, "HTTP_403_AUTH_REJECTED"),
+    (404, "HTTP_404_NOT_FOUND"),
+    (408, "HTTP_408_TIMEOUT"),
+    (429, "HTTP_429_RATE_LIMITED"),
+    (500, "HTTP_500_UPSTREAM_ERROR"),
+])
+def test_http_error_diagnostics_use_status_category_only(status, expected):
+    request = registry._httpx.Request("POST", "https://provider.test/v1/chat/completions?token=secret-value")
+    response = registry._httpx.Response(status, request=request, text="upstream body with secret-value and customer text")
+    error = registry._httpx.HTTPStatusError("secret-value in exception text", request=request, response=response)
+
+    diagnostic = registry.sanitize_error(error)
+
+    assert diagnostic == expected
+    assert "secret-value" not in diagnostic
+    assert "customer text" not in diagnostic
+    assert "provider.test" not in diagnostic
+
+
+def test_non_http_provider_errors_have_safe_categories_only():
+    assert registry.sanitize_error(TimeoutError("private timeout detail")) == "PROVIDER_TIMEOUT"
+    assert registry.sanitize_error(socket.gaierror("private resolver detail")) == "DNS_UNAVAILABLE"
+    assert registry.sanitize_error(registry._httpx.ConnectError("private connection detail")) == "CONNECTION_FAILED"
+    assert registry.sanitize_error(RuntimeError("private provider response")) == "PROVIDER_REQUEST_FAILED"
+
+
+def test_wrapped_tls_provider_error_keeps_tls_category_without_details():
+    error = registry._httpx.ConnectError("private connection detail")
+    error.__cause__ = ssl.SSLError("private certificate detail")
+
+    diagnostic = registry.sanitize_error(error)
+
+    assert diagnostic == "TLS_ERROR"
+    assert "private" not in diagnostic
+
+
+def test_generation_provider_test_returns_http_status_without_body_or_secret(fake_provider_server):
+    FakeProviderHandler.chat_status = 429
+    FakeProviderHandler.chat_error_body = "upstream-private-body super-secret-key"
+    base = f"http://127.0.0.1:{fake_provider_server.server_port}/v1"
+    provider = _custom_provider(base, secret="super-secret-key")
+
+    result = asyncio.run(run_provider_test(provider, "generation", None))
+
+    assert result == {
+        "ok": False,
+        "code": "HTTP_429_RATE_LIMITED",
+        "message": "HTTP_429_RATE_LIMITED",
+    }
+    assert "upstream-private-body" not in json.dumps(result)
+    assert "super-secret-key" not in json.dumps(result)
+
+
+def test_generation_failure_logs_and_returns_safe_http_status(fake_provider_server, monkeypatch):
+    FakeProviderHandler.chat_status = 429
+    FakeProviderHandler.chat_error_body = "upstream-private-body super-secret-key"
+    base = f"http://127.0.0.1:{fake_provider_server.server_port}/v1"
+    provider = _custom_provider(base, secret="super-secret-key")
+    snapshot = ProviderSnapshot((provider,), ({"providerId": provider["id"], "modelId": "fake-model"},),
+                                5000, "runtime")
+    logged = []
+    monkeypatch.setattr(registry.log, "info", logged.append)
+
+    with pytest.raises(RuntimeError) as caught:
+        asyncio.run(generate_with_snapshot(snapshot, "sys", "hola", []))
+
+    assert "HTTP_429_RATE_LIMITED" in str(caught.value)
+    assert "upstream-private-body" not in str(caught.value)
+    assert "super-secret-key" not in str(caught.value)
+    assert len(logged) == 1
+    assert "HTTP_429_RATE_LIMITED" in logged[0]
+    assert "upstream-private-body" not in logged[0]
+    assert "super-secret-key" not in logged[0]
+
+
+def test_models_provider_test_returns_http_status_without_body_or_secret(fake_provider_server):
+    FakeProviderHandler.models_status = 401
+    FakeProviderHandler.models_error_body = "upstream-private-body super-secret-key"
+    base = f"http://127.0.0.1:{fake_provider_server.server_port}/v1"
+    provider = _custom_provider(base, secret="super-secret-key")
+
+    result = asyncio.run(run_provider_test(provider, "models", None))
+
+    assert result["ok"] is False
+    assert result["available"] is False
+    assert result["code"] == "HTTP_401_AUTH_REJECTED"
+    assert result["message"] == "HTTP_401_AUTH_REJECTED"
+    assert "upstream-private-body" not in json.dumps(result)
+    assert "super-secret-key" not in json.dumps(result)
 
 
 def test_models_discovery_and_manual_chat_with_fake_server(fake_provider_server):
@@ -222,11 +327,12 @@ def test_proxy_environment_is_ignored(monkeypatch, fake_provider_server):
     assert page["available"] is True  # el proxy del entorno (127.0.0.1:9) no se usó
 
 
-def test_health_reflects_effective_cascade(monkeypatch):
-    monkeypatch.setattr(store, "GROQ_API_KEY", "g")
-    monkeypatch.setattr(store, "BRAIN_PRIMARY_MODEL", "groq")
-    data = store.legacy_data()
-    snapshot = build_snapshot(ProviderStore(Path("/nonexistent")))
+def test_health_reflects_effective_cascade(monkeypatch, tmp_path):
+    monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("BRAIN_PRIMARY_MODEL", "groq")
+    active = ProviderStore(tmp_path / "ai_providers.json")
+    data = active.data()
+    snapshot = build_snapshot(active)
     from provider_registry import health_providers
     health = health_providers(snapshot)
     assert health["primary"].startswith("Groq (")

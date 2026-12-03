@@ -2342,9 +2342,9 @@
         "baseUrl": { "anyOf": [{ "type": "string", "maxLength": 512 }, { "type": "null" }] },
         "auth": { "type": "string", "enum": ["none", "bearer"] },
         "enabled": { "type": "boolean" },
-        "source": { "type": "string", "enum": ["env", "runtime", "none"] },
+        "source": { "type": "string", "enum": ["runtime", "none"] },
         "secretConfigured": { "type": "boolean" },
-        "secretSource": { "type": "string", "enum": ["env", "runtime", "none"] },
+        "secretSource": { "type": "string", "enum": ["runtime", "none"] },
         "modelIds": { "type": "array", "items": { "type": "string" }, "maxItems": 200 },
         "timeoutMs": { "type": "integer", "minimum": 0 },
         "allowPrivateNetwork": { "type": "boolean" }
@@ -2367,7 +2367,7 @@
       "properties": {
         "schemaVersion": { "type": "integer", "minimum": 1 },
         "configVersion": { "type": "integer", "minimum": 1 },
-        "source": { "type": "string", "enum": ["legacy", "runtime"] },
+        "source": { "type": "string", "const": "runtime" },
         "deadlineMs": { "type": "integer", "minimum": 1 },
         "providers": { "type": "array", "items": { "$ref": "#/$defs/AIProvider" }, "maxItems": 20 },
         "cascade": { "type": "array", "items": { "$ref": "#/$defs/AIRoutingEntry" }, "maxItems": 10 }

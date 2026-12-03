@@ -509,8 +509,8 @@ export interface components {
             deadlineMs: number;
             providers: components["schemas"]["AIProvider"][];
             schemaVersion: number;
-            /** @enum {string} */
-            source: "legacy" | "runtime";
+            /** @constant */
+            source: "runtime";
         };
         AIModelsResponse: {
             available: boolean;
@@ -535,9 +535,9 @@ export interface components {
             name: string;
             secretConfigured: boolean;
             /** @enum {string} */
-            secretSource: "env" | "runtime" | "none";
+            secretSource: "runtime" | "none";
             /** @enum {string} */
-            source: "env" | "runtime" | "none";
+            source: "runtime" | "none";
             timeoutMs: number;
         };
         AIProviderInput: {

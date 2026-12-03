@@ -50,7 +50,7 @@ if [ ! -s "$SECRET_FILE" ]; then
 fi
 chmod 600 "$SECRET_FILE"
 if [ ! -f "$REPO/brain/.env" ]; then
-    printf '# Agrega OPENROUTER_API_KEY o GROQ_API_KEY para habilitar respuestas de IA.\n' > "$REPO/brain/.env"
+    printf '# Configura proveedores IA desde el panel local: /assistant/providers.\n' > "$REPO/brain/.env"
     chmod 600 "$REPO/brain/.env"
 fi
 for service in brain gateway panel; do
@@ -64,4 +64,4 @@ if ! SVDIR="$SVDIR" sv status sdk-brain >/dev/null 2>&1; then
 fi
 SVDIR="$SVDIR" sv up sdk-brain sdk-gateway sdk-panel
 SVDIR="$SVDIR" sv status sdk-brain sdk-gateway sdk-panel
-printf '\nPanel local: http://127.0.0.1:5201\nConfigura las claves en %s/brain/.env\n' "$REPO"
+printf '\nPanel local: http://127.0.0.1:5201\nConfigura proveedores IA desde /assistant/providers.\n'

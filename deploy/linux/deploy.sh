@@ -74,13 +74,13 @@ ensure_panel_env() {
 
 ensure_brain_env() {
     if [ -f "$BRAIN_ENV_FILE" ]; then
-        log "✅ brain/.env presente"
+        log "✅ brain/.env presente; configura nuevos proveedores desde el panel"
         return 0
     fi
     mkdir -p "$(dirname "$BRAIN_ENV_FILE")"
     ( umask 077; printf 'BRAIN_API_KEY=%s\n' "$(openssl rand -hex 32)" > "$BRAIN_ENV_FILE" )
     chmod 600 "$BRAIN_ENV_FILE" 2>/dev/null || true
-    log "✅ brain/.env creado (modo 600). Añade ahí tus claves de IA (OPENROUTER_API_KEY, GROQ_API_KEY, GEMINI_API_KEY)."
+    log "✅ brain/.env creado (modo 600). Configura nuevos proveedores desde el panel; claves antiguas se importan una vez."
 }
 
 # El stack de desarrollo y los contenedores no pueden coexistir: ambos abren

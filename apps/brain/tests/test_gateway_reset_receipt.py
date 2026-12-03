@@ -65,7 +65,11 @@ def wait_for_brain(server, address, log):
 def test_real_brain_receipt_controls_gateway_reset(tmp_path, busy):
     database = tmp_path / "memory.db"
     provider = tmp_path / "ai_providers.json"
-    provider.write_bytes(b"provider-canary")
+    provider_bytes = json.dumps({
+        "schemaVersion": 1, "configVersion": 1, "providers": [], "cascade": [], "audit": [],
+    }).encode("utf-8")
+    provider.write_bytes(provider_bytes)
+    provider.chmod(0o600)
     log = tmp_path / "uvicorn.log"
     env = {
         "PATH": os.defpath,
@@ -75,6 +79,16 @@ def test_real_brain_receipt_controls_gateway_reset(tmp_path, busy):
         "BRAIN_PROVIDERS_CONFIG_PATH": str(provider),
         "BRAIN_RESET_STATE_ENABLED": "1",
         "BRAIN_API_KEY": "fixture",
+        "GROQ_API_KEY": "",
+        "OPENROUTER_API_KEY": "",
+        "GEMINI_API_KEY": "",
+        "BRAIN_PRIMARY_MODEL": "",
+        "GROQ_MODEL": "",
+        "OPENROUTER_MODEL": "",
+        "GEMINI_MODEL": "",
+        "BRAIN_TIMEOUT_GROQ": "",
+        "BRAIN_TIMEOUT_OPENROUTER": "",
+        "BRAIN_TIMEOUT_GEMINI": "",
     }
 
     with socket.socket() as listener, log.open("w") as output:
@@ -110,7 +124,7 @@ def test_real_brain_receipt_controls_gateway_reset(tmp_path, busy):
         assert reader.execute("SELECT reset_id, epoch, messages, generations FROM reset_receipts").fetchall() == [
             ("real-brain", 1, 2, 1)
         ]
-    assert provider.read_bytes() == b"provider-canary"
+    assert provider.read_bytes() == provider_bytes
 
     result = json.loads(gateway.stdout)
     assert result["record"]["resetId"] == "real-brain"

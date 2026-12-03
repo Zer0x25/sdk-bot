@@ -51,7 +51,7 @@
 - Las decisiones de arquitectura viven en `docs/adr/`: 001 hub multi-canal, 002 procesos y planos (datos/control), 003 dueno unico del transporte por canal, 004 resiliencia de la interaccion. Leelas antes de refactors grandes; cualquier cambio que rompa esos contratos exige una ADR nueva.
 - Todo `fetch` saliente lleva `AbortSignal.timeout(ms)` explicito y clasificacion 4xx (no reintentar) vs transitorio (1 reintento); ver ADR-004.
 - Usa `syntaxError()`/`COMMAND_USAGE` para errores de comandos y `sanitizeMarkdown()` para texto de usuario interpolado en respuestas Markdown.
-- El orden del router del brain lo define `BRAIN_PRIMARY_MODEL` (`apps/brain/providers.py`); `.env.tuning` selecciona Gemini -> Groq -> OpenRouter. Los perfiles editables son Markdown en `brain/profiles/`, se recargan en caliente y `default` es el fallback.
+- En el primer arranque sin `brain/ai_providers.json`, el Brain importa una vez el orden, modelos, timeouts y claves antiguas desde `BRAIN_PRIMARY_MODEL`, `.env.tuning` y `brain/.env`. Después, `brain/ai_providers.json` es la única autoridad runtime y los proveedores se editan desde el panel; modificar las variables antiguas ya no cambia la cascada. Los perfiles editables son Markdown en `brain/profiles/`, se recargan en caliente y `default` es el fallback.
 
 ## Setup y verificacion
 

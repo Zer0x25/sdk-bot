@@ -16,33 +16,41 @@ _TUNING_PATH = REPO_ROOT / ".env.tuning"
 if os.path.exists(_TUNING_PATH):
     load_dotenv(dotenv_path=_TUNING_PATH, override=False)
 
-# API Keys
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-
 # Seguridad (Fase 2, S1): si se define BRAIN_API_KEY, el middleware exige el
 # header X-API-Key en TODAS las rutas excepto /. El gateway la lee de este
 # mismo .env, así que solo hay que pegarla una vez.
 BRAIN_API_KEY = os.getenv("BRAIN_API_KEY", "")
 
+
+def legacy_provider_settings() -> dict:
+    """Read old provider env values only for the one-time runtime migration.
+
+    Active provider settings and secrets live in the private ai_providers.json
+    store. This snapshot must only be consumed when that file is absent or when
+    an old file still contains env: secret references.
+    """
+    return {
+        "primary": os.getenv("BRAIN_PRIMARY_MODEL", "gemini"),
+        "models": {
+            "groq": os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
+            "openrouter": os.getenv("OPENROUTER_MODEL", "openrouter/free"),
+            "gemini": os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite"),
+        },
+        "timeouts": {
+            "groq": os.getenv("BRAIN_TIMEOUT_GROQ", "25"),
+            "openrouter": os.getenv("BRAIN_TIMEOUT_OPENROUTER", "25"),
+            "gemini": os.getenv("BRAIN_TIMEOUT_GEMINI", "40"),
+        },
+        "api_keys": {
+            "groq": os.getenv("GROQ_API_KEY"),
+            "openrouter": os.getenv("OPENROUTER_API_KEY"),
+            "gemini": os.getenv("GEMINI_API_KEY"),
+        },
+    }
+
 # Host de escucha: por defecto SOLO local (el gateway vive en la misma máquina).
 # Si algún día quieres el brain en otra máquina, pon BRAIN_HOST=0.0.0.0 + API key.
 BRAIN_HOST = os.getenv("BRAIN_HOST", "127.0.0.1")
-
-# Modelos recomendados y estables
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
-# Primary por defecto del bot (tunable vía .env.tuning -> BRAIN_PRIMARY_MODEL).
-# Gemini 3.1 Flash Lite: barato, rápido, buen español. Groq/OpenRouter quedan
-# como respaldo en la cascada de providers.py.
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
-BRAIN_PRIMARY_MODEL = os.getenv("BRAIN_PRIMARY_MODEL", "gemini")
-
-# Timeouts por proveedor (segundos). Antes hardcodeados en providers.py.
-BRAIN_TIMEOUT_GROQ = float(os.getenv("BRAIN_TIMEOUT_GROQ", "25"))
-BRAIN_TIMEOUT_OPENROUTER = float(os.getenv("BRAIN_TIMEOUT_OPENROUTER", "25"))
-BRAIN_TIMEOUT_GEMINI = float(os.getenv("BRAIN_TIMEOUT_GEMINI", "40"))
 
 # Ventana del rate-limit (segundos). Antes hardcodeada en 60.0 en main.py.
 BRAIN_RATE_LIMIT_WINDOW = float(os.getenv("BRAIN_RATE_LIMIT_WINDOW", "60"))

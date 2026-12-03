@@ -1,8 +1,8 @@
 """Private, atomic persistence for AI providers, cascade and audit.
 
 The file is equivalent in sensitivity to brain/.env: mode 0600, never served to
-the browser and never returned through a DTO. Legacy configuration remains the
-source of truth only while the file does not exist.
+the browser and never returned through a DTO. Environment settings are imported
+once only when the runtime file is absent or still contains old env references.
 """
 
 from __future__ import annotations
@@ -19,18 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from config import (
-    BRAIN_PRIMARY_MODEL,
-    BRAIN_TIMEOUT_GEMINI,
-    BRAIN_TIMEOUT_GROQ,
-    BRAIN_TIMEOUT_OPENROUTER,
-    GEMINI_API_KEY,
-    GEMINI_MODEL,
-    GROQ_API_KEY,
-    GROQ_MODEL,
-    OPENROUTER_API_KEY,
-    OPENROUTER_MODEL,
-)
+from config import legacy_provider_settings
 from runtime_paths import BRAIN_STATE_DIR
 
 # Deadline total de una cascada. El registro (provider_registry) lo usa para
@@ -45,6 +34,14 @@ MAX_CASCADE = 10
 MAX_AUDIT = 500
 MAX_MODELS = 200
 MAX_SECRET_LENGTH = 4096
+LEGACY_PROVIDER_ENV_NAMES = (
+    "BRAIN_PRIMARY_MODEL", "GROQ_MODEL", "OPENROUTER_MODEL", "GEMINI_MODEL",
+    "BRAIN_TIMEOUT_GROQ", "BRAIN_TIMEOUT_OPENROUTER", "BRAIN_TIMEOUT_GEMINI",
+    "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY",
+)
+LEGACY_PROVIDER_SECRET_ENV_NAMES = frozenset({
+    "GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY",
+})
 
 KINDS = ("groq", "openrouter", "gemini", "openai", "anthropic", "openai_compatible")
 FIXED_BASE_URLS = {
@@ -75,41 +72,62 @@ def provider_config_path() -> Path:
     return Path(configured).expanduser() if configured else BRAIN_STATE_DIR / "ai_providers.json"
 
 
-def legacy_data() -> dict:
-    """Import the current env/tuning configuration without duplicating secrets."""
-    primary = (BRAIN_PRIMARY_MODEL or "gemini").lower()
+def _legacy_timeout_ms(value: str) -> int:
+    try:
+        timeout = int(float(value) * 1000)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ProviderConfigError("INVALID_TIMEOUT") from error
+    if not 1000 <= timeout <= 300_000:
+        raise ProviderConfigError("INVALID_TIMEOUT")
+    return timeout
+
+
+def build_legacy_migration_data() -> dict:
+    """Build the one-time import snapshot; never use this as a runtime fallback."""
+    settings = legacy_provider_settings()
+    primary = str(settings.get("primary") or "gemini").lower()
     if primary not in ("groq", "openrouter", "gemini"):
         primary = "gemini"
-    providers = [
-        {
-            "id": "groq", "kind": "groq", "name": "Groq",
-            "baseUrl": FIXED_BASE_URLS["groq"], "auth": "bearer",
-            "apiKeyRef": "env:GROQ_API_KEY" if GROQ_API_KEY else None,
-            "modelIds": [GROQ_MODEL], "timeoutMs": int(BRAIN_TIMEOUT_GROQ * 1000),
-            "enabled": True, "allowPrivateNetwork": False,
-        },
-        {
-            "id": "openrouter", "kind": "openrouter", "name": "OpenRouter",
-            "baseUrl": FIXED_BASE_URLS["openrouter"], "auth": "bearer",
-            "apiKeyRef": "env:OPENROUTER_API_KEY" if OPENROUTER_API_KEY else None,
-            "modelIds": [OPENROUTER_MODEL], "timeoutMs": int(BRAIN_TIMEOUT_OPENROUTER * 1000),
-            "enabled": True, "allowPrivateNetwork": False,
-        },
-        {
-            "id": "gemini", "kind": "gemini", "name": "Gemini",
-            "baseUrl": None, "auth": "bearer",
-            "apiKeyRef": "env:GEMINI_API_KEY" if GEMINI_API_KEY else None,
-            "modelIds": [GEMINI_MODEL], "timeoutMs": int(BRAIN_TIMEOUT_GEMINI * 1000),
-            "enabled": True, "allowPrivateNetwork": False,
-        },
-    ]
+    specs = (
+        ("groq", "Groq", "llama-3.3-70b-versatile", "25"),
+        ("openrouter", "OpenRouter", "openrouter/free", "25"),
+        ("gemini", "Gemini", "gemini-3.1-flash-lite", "40"),
+    )
+    providers = []
+    models = settings.get("models", {})
+    timeouts = settings.get("timeouts", {})
+    api_keys = settings.get("api_keys", {})
+    for kind, name, default_model, default_timeout in specs:
+        api_key = api_keys.get(kind)
+        if isinstance(api_key, str) and api_key.startswith("env:"):
+            raise ProviderConfigError("INVALID_SECRET")
+        raw = {
+            "id": kind,
+            "kind": kind,
+            "name": name,
+            "modelIds": [models.get(kind) or default_model],
+            "timeoutMs": _legacy_timeout_ms(timeouts.get(kind, default_timeout)),
+            "enabled": True,
+            "allowPrivateNetwork": False,
+            "apiKeyRef": api_key or None,
+        }
+        providers.append(_normalize_provider(raw, require_models=True, resolve_url=False))
     order = [primary] + [kind for kind in ("gemini", "groq", "openrouter") if kind != primary]
+    timestamp = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     return {
         "schemaVersion": SCHEMA_VERSION,
         "configVersion": 1,
         "providers": providers,
         "cascade": [{"providerId": kind, "modelId": providers[[p["id"] for p in providers].index(kind)]["modelIds"][0]} for kind in order],
-        "audit": [],
+        "audit": [{
+            "actor": "system",
+            "action": "provider.legacy-env-import",
+            "providerId": None,
+            "fields": ["cascade", "providers"],
+            "version": 1,
+            "requestId": "provider-legacy-import-v1",
+            "timestamp": timestamp,
+        }],
     }
 
 
@@ -260,13 +278,13 @@ def resolve_secret(provider: dict) -> str | None:
     if not reference:
         return None
     if reference.startswith("env:"):
-        return os.getenv(reference[4:])
+        raise ProviderConfigError("UNMIGRATED_SECRET_REFERENCE")
     return reference
 
 
 def public_provider(provider: dict) -> dict:
     reference = provider.get("apiKeyRef")
-    source = "env" if reference and reference.startswith("env:") else "runtime" if reference else "none"
+    source = "runtime" if reference else "none"
     configured = bool(resolve_secret(provider))
     return {
         "id": provider["id"], "kind": provider["kind"], "name": provider["name"],
@@ -381,22 +399,119 @@ class ProviderStore:
                 pass
             raise
 
-    def _load_or_legacy(self) -> dict:
+    def _write_new_unlocked(self, data: dict) -> bool:
+        """Install a migrated first config without ever replacing a concurrent file."""
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            fd, temporary = tempfile.mkstemp(prefix=".ai_providers-migrate-", dir=str(self.path.parent))
+        except OSError as error:
+            raise ProviderConfigError("CONFIG_MIGRATION_WRITE_FAILED") from error
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(data, handle, ensure_ascii=False, sort_keys=True, indent=2)
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                # A hard link atomically installs only if the destination is
+                # still absent; this path never overwrites a concurrent edit.
+                os.link(temporary, self.path)
+            except FileExistsError:
+                self._cache = None
+                return False
+            self._cache = data
+            return True
+        except ProviderConfigError:
+            raise
+        except OSError as error:
+            raise ProviderConfigError("CONFIG_MIGRATION_WRITE_FAILED") from error
+        finally:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+
+    def _promote_env_secrets(self, data: dict) -> tuple[dict, list[str]]:
+        updated = deepcopy(data)
+        consumed: list[str] = []
+        changed = False
+        for provider in updated["providers"]:
+            if not isinstance(provider, dict):
+                raise ProviderConfigError("CONFIG_CORRUPT")
+            reference = provider.get("apiKeyRef")
+            if not isinstance(reference, str) or not reference.startswith("env:"):
+                continue
+            env_name = reference[4:]
+            if env_name not in LEGACY_PROVIDER_SECRET_ENV_NAMES:
+                raise ProviderConfigError("UNSUPPORTED_SECRET_REFERENCE")
+            secret = os.getenv(env_name) if env_name else None
+            if not secret:
+                raise ProviderConfigError("MIGRATION_SECRET_MISSING")
+            if len(secret) > MAX_SECRET_LENGTH or secret.startswith("env:"):
+                raise ProviderConfigError("INVALID_SECRET")
+            provider["apiKeyRef"] = secret
+            consumed.append(env_name)
+            changed = True
+        if not changed:
+            return updated, consumed
+
+        updated["configVersion"] += 1
+        updated["audit"] = [
+            *updated["audit"],
+            {
+                "actor": "system",
+                "action": "provider.env-secret-import",
+                "providerId": None,
+                "fields": ["apiKeyRef"],
+                "version": updated["configVersion"],
+                "requestId": "provider-env-secret-import-v1",
+                "timestamp": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            },
+        ][-MAX_AUDIT:]
+        return updated, consumed
+
+    @staticmethod
+    def _scrub_legacy_environment(extra_names: list[str] | None = None) -> None:
+        for name in (*LEGACY_PROVIDER_ENV_NAMES, *(extra_names or [])):
+            os.environ.pop(name, None)
+
+    def _load_runtime_unlocked(self) -> dict:
         data = self._read_unlocked()
-        return deepcopy(data) if data is not None else legacy_data()
+        if data is None:
+            imported = build_legacy_migration_data()
+            if self._write_new_unlocked(imported):
+                data = imported
+            else:
+                # Another process won the no-clobber install race. Read its
+                # runtime file and preserve it as the source of truth.
+                self._cache = None
+                data = self._read_unlocked()
+                if data is None:
+                    raise ProviderConfigError("CONFIG_MIGRATION_RACE")
+
+        data, consumed = self._promote_env_secrets(data)
+        if consumed:
+            self._write_unlocked(data)
+        self._scrub_legacy_environment(consumed)
+        return deepcopy(data)
 
     def data(self) -> dict:
         with self._lock:
-            return self._load_or_legacy()
+            return self._load_runtime_unlocked()
 
     def config(self) -> dict:
         with self._lock:
-            return public_config(self._load_or_legacy())
+            return public_config(self._load_runtime_unlocked())
 
     def audit(self) -> list[dict]:
         with self._lock:
-            data = self._load_or_legacy()
+            data = self._load_runtime_unlocked()
             return deepcopy(data.get("audit", [])[-MAX_AUDIT:])
+
+    def ensure_runtime(self) -> None:
+        """Complete one-time provider migration before the Brain starts serving."""
+        with self._lock:
+            self._load_runtime_unlocked()
 
     def _commit(self, data: dict, action: str, provider_id: str | None, fields: list[str],
                 actor: str, request_id: str) -> dict:
@@ -417,7 +532,7 @@ class ProviderStore:
 
     def create_provider(self, raw: dict, actor: str, request_id: str) -> dict:
         with self._lock:
-            data = self._load_or_legacy()
+            data = self._load_runtime_unlocked()
             if len(data["providers"]) >= MAX_PROVIDERS:
                 raise ProviderConfigError("TOO_MANY_PROVIDERS")
             provider = normalize_provider_input(raw)
@@ -429,7 +544,7 @@ class ProviderStore:
     def update_provider(self, provider_id: str, raw: dict, expected: int,
                         actor: str, request_id: str) -> dict:
         with self._lock:
-            data = self._load_or_legacy()
+            data = self._load_runtime_unlocked()
             self._check_version(data, expected)
             index = next((i for i, item in enumerate(data["providers"]) if item["id"] == provider_id), None)
             if index is None:
@@ -444,7 +559,7 @@ class ProviderStore:
 
     def delete_provider(self, provider_id: str, expected: int, actor: str, request_id: str) -> dict:
         with self._lock:
-            data = self._load_or_legacy()
+            data = self._load_runtime_unlocked()
             self._check_version(data, expected)
             if not any(item["id"] == provider_id for item in data["providers"]):
                 raise ProviderConfigError("UNKNOWN_PROVIDER")
@@ -455,7 +570,7 @@ class ProviderStore:
 
     def set_routing(self, cascade: object, expected: int, actor: str, request_id: str) -> dict:
         with self._lock:
-            data = self._load_or_legacy()
+            data = self._load_runtime_unlocked()
             self._check_version(data, expected)
             if not isinstance(cascade, list) or len(cascade) > MAX_CASCADE:
                 raise ProviderConfigError("INVALID_CASCADE")
@@ -475,6 +590,3 @@ class ProviderStore:
                 return public_config(data)
             data["cascade"] = normalized
             return self._commit(data, "routing.update", None, ["cascade"], actor, request_id)
-
-    def has_file(self) -> bool:
-        return self.path.exists()

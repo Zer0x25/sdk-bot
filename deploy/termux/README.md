@@ -21,12 +21,27 @@ puede pasarse con `SDK_BOT_REPO`. Crea `brain/venv`, instala dependencias Python
 con `requirements-termux.txt`, ejecuta `npm ci` para gateway y panel, compila el
 frontend y registra los tres servicios en `~/.local/share/sdk-bot/service`.
 En Android compilar dependencias de Python con Rust puede tardar varios minutos.
-`google-genai` se omite en Termux: configura Groq u OpenRouter.
+`google-genai` se omite en Termux; los adapters del Brain usan HTTP compatible
+con los proveedores configurados.
 
-Edita `brain/.env` y añade al menos una clave de proveedor, por ejemplo
-`GROQ_API_KEY=...` u `OPENROUTER_API_KEY=...`. El gateway inicia sin sesión de
-WhatsApp; vincúlala desde el panel. Un despliegue nuevo comienza en modo restrictivo;
-un administrador debe permitir contactos antes de responderles.
+Los proveedores y sus claves se configuran desde
+`http://127.0.0.1:5201/assistant/providers`. En Termux, habilita el actor local
+antes de abrir esa pantalla; crea o edita `gateway/panel/.env` y agrega:
+
+```env
+PANEL_DEV_ACTOR=true
+PANEL_ACTOR_GRANTS={"dev:local":["conversations:read","admin:write"]}
+```
+
+Luego reinicia el panel con
+`SVDIR="$HOME/.local/share/sdk-bot/service" sv restart sdk-panel`. El panel
+escucha solo en loopback: no actives este actor si expones el servicio en una
+red. Las claves que ya estén en `brain/.env` se importan una sola vez si todavía
+no existe `ai_providers.json`; no agregues claves nuevas allí.
+
+El gateway inicia sin sesión de WhatsApp; vincúlala desde el panel. Un despliegue
+nuevo comienza en modo restrictivo; un administrador debe permitir contactos
+antes de responderles.
 
 La clave local para firmar tráfico entre gateway y panel se crea en
 `gateway/panel/termux-secret` con permisos privados. Si el archivo existente
@@ -53,8 +68,9 @@ desarrollo no requiere OAuth: úsalo únicamente en loopback, sin exponer el pan
 a una red ni a un túnel. Para acceso remoto configura autenticación según
 `docs/FRONTERA-AUTENTICADA-V1.md`.
 
-La bandeja aún no tiene un formulario para guardar claves de proveedores de IA;
-esas claves se configuran en `brain/.env`. Tras editarlas, reinicia `sdk-brain`.
+La ruta `/assistant/providers` guarda proveedores y claves en
+`ai_providers.json`. La bandeja `/inbox/` puede permanecer desactivada hasta que
+se configure `PANEL_CONVERSATIONS_UI_ENABLED`.
 
 ## Servicios
 

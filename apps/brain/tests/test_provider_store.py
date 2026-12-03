@@ -25,18 +25,164 @@ def _store(tmp_path):
     return ProviderStore(tmp_path / "ai_providers.json")
 
 
-def test_legacy_configuration_keeps_every_primary_cascade(monkeypatch):
-    monkeypatch.setattr(store, "GROQ_API_KEY", "g")
-    monkeypatch.setattr(store, "OPENROUTER_API_KEY", "o")
-    monkeypatch.setattr(store, "GEMINI_API_KEY", "m")
+def test_one_time_environment_import_keeps_every_primary_cascade(monkeypatch, tmp_path):
     for primary, expected in (
         ("gemini", ["gemini", "groq", "openrouter"]),
         ("groq", ["groq", "gemini", "openrouter"]),
         ("openrouter", ["openrouter", "gemini", "groq"]),
     ):
-        monkeypatch.setattr(store, "BRAIN_PRIMARY_MODEL", primary)
-        cascade = [entry["providerId"] for entry in store.legacy_data()["cascade"]]
+        monkeypatch.setenv("GROQ_API_KEY", "groq-migration-secret")
+        monkeypatch.setenv("OPENROUTER_API_KEY", "openrouter-migration-secret")
+        monkeypatch.setenv("GEMINI_API_KEY", "gemini-migration-secret")
+        monkeypatch.setenv("BRAIN_PRIMARY_MODEL", primary)
+        active = ProviderStore(tmp_path / primary / "ai_providers.json")
+        public = active.config()
+        cascade = [entry["providerId"] for entry in public["cascade"]]
         assert cascade == expected
+        assert public["source"] == "runtime"
+        assert all(provider["secretSource"] == "runtime" for provider in public["providers"])
+        raw = json.loads(active.path.read_text(encoding="utf-8"))
+        secrets = {provider["id"]: provider["apiKeyRef"] for provider in raw["providers"]}
+        assert secrets == {
+            "groq": "groq-migration-secret",
+            "openrouter": "openrouter-migration-secret",
+            "gemini": "gemini-migration-secret",
+        }
+        assert stat.S_IMODE(active.path.stat().st_mode) == 0o600
+        assert all(name not in os.environ for name in store.LEGACY_PROVIDER_ENV_NAMES)
+
+
+def test_runtime_file_stays_authoritative_after_legacy_import(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "first-secret")
+    monkeypatch.setenv("OPENROUTER_MODEL", "first-model")
+    active = ProviderStore(tmp_path / "ai_providers.json")
+    first = active.config()
+    original = active.path.read_bytes()
+    assert next(p for p in first["providers"] if p["kind"] == "openrouter")["modelIds"] == ["first-model"]
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "later-secret")
+    monkeypatch.setenv("OPENROUTER_MODEL", "later-model")
+    restarted = ProviderStore(active.path)
+    second = restarted.config()
+    openrouter = next(p for p in second["providers"] if p["kind"] == "openrouter")
+    assert openrouter["modelIds"] == ["first-model"]
+    assert openrouter["secretConfigured"] is True
+    assert active.path.read_bytes() == original
+    assert "later-secret" not in active.path.read_text(encoding="utf-8")
+
+
+def test_existing_env_secret_reference_is_promoted_atomically(monkeypatch, tmp_path):
+    path = tmp_path / "ai_providers.json"
+    data = {
+        "schemaVersion": 1,
+        "configVersion": 7,
+        "providers": [{
+            "id": "openrouter-old", "kind": "openrouter", "name": "OpenRouter",
+            "baseUrl": "https://openrouter.ai/api/v1", "auth": "bearer",
+            "apiKeyRef": "env:OPENROUTER_API_KEY", "modelIds": ["user/model"],
+            "timeoutMs": 27000, "enabled": True, "allowPrivateNetwork": False,
+        }],
+        "cascade": [{"providerId": "openrouter-old", "modelId": "user/model"}],
+        "audit": [],
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    path.chmod(0o600)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "preserve-this-key")
+
+    result = ProviderStore(path).config()
+
+    migrated = json.loads(path.read_text(encoding="utf-8"))
+    assert result["configVersion"] == 8
+    assert result["source"] == "runtime"
+    assert result["cascade"] == data["cascade"]
+    assert migrated["providers"][0]["modelIds"] == ["user/model"]
+    assert migrated["providers"][0]["timeoutMs"] == 27000
+    assert migrated["providers"][0]["apiKeyRef"] == "preserve-this-key"
+    assert migrated["audit"][-1]["action"] == "provider.env-secret-import"
+    assert "preserve-this-key" not in json.dumps(result)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert "OPENROUTER_API_KEY" not in os.environ
+
+
+def test_missing_env_secret_for_existing_reference_fails_without_changing_file(monkeypatch, tmp_path):
+    path = tmp_path / "ai_providers.json"
+    data = {
+        "schemaVersion": 1,
+        "configVersion": 3,
+        "providers": [{
+            "id": "openrouter-old", "kind": "openrouter", "name": "OpenRouter",
+            "baseUrl": "https://openrouter.ai/api/v1", "auth": "bearer",
+            "apiKeyRef": "env:OPENROUTER_API_KEY", "modelIds": ["user/model"],
+            "timeoutMs": 25000, "enabled": True, "allowPrivateNetwork": False,
+        }],
+        "cascade": [{"providerId": "openrouter-old", "modelId": "user/model"}],
+        "audit": [],
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    with pytest.raises(ProviderConfigError, match="MIGRATION_SECRET_MISSING") as caught:
+        ProviderStore(path).config()
+
+    assert "OPENROUTER_API_KEY" not in str(caught.value)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("env_name", ["AWS_SECRET_ACCESS_KEY", "BRAIN_API_KEY"])
+def test_unapproved_env_secret_reference_fails_without_reading_or_writing(env_name, monkeypatch, tmp_path):
+    path = tmp_path / "ai_providers.json"
+    data = {
+        "schemaVersion": 1,
+        "configVersion": 3,
+        "providers": [{
+            "id": "openrouter-old", "kind": "openrouter", "name": "OpenRouter",
+            "baseUrl": "https://openrouter.ai/api/v1", "auth": "bearer",
+            "apiKeyRef": f"env:{env_name}", "modelIds": ["user/model"],
+            "timeoutMs": 25000, "enabled": True, "allowPrivateNetwork": False,
+        }],
+        "cascade": [{"providerId": "openrouter-old", "modelId": "user/model"}],
+        "audit": [],
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    before = path.read_bytes()
+    monkeypatch.setenv(env_name, "unrelated-secret-canary")
+
+    with pytest.raises(ProviderConfigError, match="UNSUPPORTED_SECRET_REFERENCE") as caught:
+        ProviderStore(path).config()
+
+    assert "unrelated-secret-canary" not in str(caught.value)
+    assert path.read_bytes() == before
+
+
+def test_initial_import_never_overwrites_a_concurrent_runtime_file(monkeypatch, tmp_path):
+    path = tmp_path / "ai_providers.json"
+    active = ProviderStore(path)
+    existing = {
+        "schemaVersion": 1,
+        "configVersion": 12,
+        "providers": [{
+            "id": "user-provider", "kind": "openai", "name": "User provider",
+            "baseUrl": "https://api.openai.com/v1", "auth": "bearer",
+            "apiKeyRef": "runtime-key", "modelIds": ["user-model"],
+            "timeoutMs": 41000, "enabled": True, "allowPrivateNetwork": False,
+        }],
+        "cascade": [{"providerId": "user-provider", "modelId": "user-model"}],
+        "audit": [],
+    }
+
+    def concurrent_link(_source, destination):
+        path.write_text(json.dumps(existing), encoding="utf-8")
+        path.chmod(0o600)
+        raise FileExistsError(destination)
+
+    monkeypatch.setattr(store.os, "link", concurrent_link)
+    result = active.config()
+
+    assert result["configVersion"] == 12
+    assert result["providers"][0]["id"] == "user-provider"
+    assert result["cascade"] == existing["cascade"]
+    assert json.loads(path.read_text(encoding="utf-8")) == existing
 
 
 def test_private_file_is_atomic_restartable_and_sanitized(tmp_path):
@@ -127,7 +273,9 @@ def test_network_target_policy():
     with pytest.raises(ProviderConfigError, match="INVALID_URL"):
         _validate_url("ftp://example.invalid/v1", True)
     assert _validate_url("http://127.0.0.1:8080/v1", True) == "http://127.0.0.1:8080/v1"
-    assert "source" in store_public_config(store.legacy_data())
+    assert store_public_config({
+        "schemaVersion": 1, "configVersion": 1, "providers": [], "cascade": [], "audit": [],
+    })["source"] == "runtime"
 
 
 def test_special_targets_are_blocked_even_with_allow_private():
@@ -181,11 +329,13 @@ def test_config_path_environment_override(monkeypatch, tmp_path):
     assert ProviderStore().path.name == "ai_providers.json"
 
 
-def test_no_environment_secret_leaks_into_public_dto(monkeypatch):
+def test_migrated_environment_secret_never_leaks_into_public_dto(monkeypatch, tmp_path):
     monkeypatch.setenv("GROQ_API_KEY", "env-secret")
-    monkeypatch.setattr(store, "GROQ_API_KEY", "env-secret")
-    dto = store_public_config(store.legacy_data())
-    assert dto["providers"][0]["source"] == "env"
+    dto = ProviderStore(tmp_path / "ai_providers.json").config()
+    groq = next(provider for provider in dto["providers"] if provider["kind"] == "groq")
+    assert groq["source"] == "runtime"
+    assert groq["secretSource"] == "runtime"
+    assert groq["secretConfigured"] is True
     assert "env-secret" not in json.dumps(dto)
 
 

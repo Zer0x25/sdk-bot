@@ -26,15 +26,22 @@ garantiza que ese ID acepte todos los parámetros de generación del adapter.
   auditorías. Escritura atómica: temporal `0600` en el mismo directorio,
   `flush`/`fsync`, `os.replace`. No se usa cifrado casero: el volumen y sus
   backups se tratan como secretos, igual que `brain/.env`.
-- Si el archivo **no existe**, se usa la configuración legacy de entorno y
-  `.env.tuning`. Si existe pero está corrupto, el sistema **falla cerrado**:
-  no hay llamadas IA ni fallback silencioso.
-- La primera mutación importa una imagen completa de la configuración legacy.
-  Desde entonces el archivo es la autoridad; no hay una acción para reimportar
-  ni reemplazar la configuración runtime con valores legacy. Proveedores y
-  cascada se mantienen con las operaciones de alta, edición, borrado y guardado.
+- Al iniciar Brain, si el archivo **no existe**, se realiza una única
+  migración desde las variables antiguas de `brain/.env` y `.env.tuning` y se
+  instala el archivo privado con escritura atómica sin reemplazar un archivo
+  concurrente. Se conservan modelos, orden de cascada, timeouts y claves como
+  valores runtime. Si el archivo existe pero está corrupto, el sistema
+  **falla cerrado**.
+- Si un archivo existente conserva referencias antiguas `env:VARIABLE`, la
+  migración las convierte a claves runtime y conserva el resto del documento.
+  Si falta una clave referenciada, falla cerrado sin modificar el archivo. Un
+  archivo runtime existente nunca se reimporta desde el entorno.
+- Después de la migración, el archivo es la única autoridad. No hay una acción
+  para reimportar ni reemplazar la configuración runtime con valores de
+  entorno. Proveedores y cascada se mantienen con las operaciones de alta,
+  edición, borrado y guardado.
 - El DTO público nunca incluye claves: solo `secretConfigured` y `secretSource`
-  (`env`, `runtime` o `none`). La clave se envía como
+  (`runtime` o `none`). La clave se envía como
   `{action:"set", value:"..."}` o `{action:"clear"}` y se limpia del estado
   local del formulario al guardar o probar. No entra en React Query,
   `localStorage`, logs ni auditoría.
@@ -144,8 +151,9 @@ debajo de los 90 s del Gateway). Cada intento usa
 ## Operación
 
 - Docker comparte `/var/lib/sdk-bot/ai_providers.json` entre Brain y Gateway
-  mediante `BRAIN_PROVIDERS_CONFIG_PATH`. El reset de fábrica incluye ese
-  archivo; un Brain detenido no lo recrea (solo se crea al mutar).
+  mediante `BRAIN_PROVIDERS_CONFIG_PATH`. El reset coordinado conserva la
+  configuración de proveedores. En una instalación nueva el archivo se crea
+  al iniciar Brain, antes de aceptar tráfico.
 - El backup del volumen contiene claves: mantener el mismo tratamiento secreto,
   sin exportaciones separadas ni valores en logs/checksums.
 
@@ -177,10 +185,10 @@ destino custom, no a los proveedores clásicos.
 
 La cascada y el registro runtime se administran mediante alta, edición, borrado
 y guardado de cascada. Se quitó el botón y el endpoint que reemplazaban la
-configuración guardada por los valores legacy. La importación inicial sigue
-disponible solo como bootstrap: si `ai_providers.json` no existe, la primera
-mutación parte de `legacy_data()`; después, el archivo privado continúa siendo
-la autoridad.
+configuración guardada por los valores legacy. La importación inicial queda
+disponible solo como bootstrap de una sola vez: si `ai_providers.json` no existe,
+el inicio de Brain escribe la migración al archivo privado; después, las
+variables de entorno ya no son fuente de configuración.
 
 Verificación: contratos raíz 19/19; `cd apps/gateway && npm run check` con
 Panel 86/86, prueba `panelWebBuild` 1/1 y Gateway 626/626; Brain, pruebas
@@ -188,3 +196,42 @@ Panel 86/86, prueba `panelWebBuild` 1/1 y Gateway 626/626; Brain, pruebas
 devuelve 404 en las pruebas Gateway y Brain. `providers.spec.ts` de Playwright
 pasó 3/3 en el Panel Compose (proyecto `1440-light`, API simulada). No se
 conectaron proveedores ni canales reales.
+
+## Actualización 2026-12-03 — diagnóstico seguro de fallos
+
+Los fallos del proveedor ahora exponen códigos acotados en `code` y `message`.
+Las respuestas HTTP incluyen status y categoría, por ejemplo
+`HTTP_429_RATE_LIMITED`, `HTTP_401_AUTH_REJECTED` o
+`HTTP_503_UPSTREAM_ERROR`. DNS, TLS, conexión y timeout tienen categorías
+propias. El catálogo devuelve el mismo status/categoría cuando el endpoint
+responde fuera de 200.
+
+Brain registra el código al avanzar a la siguiente entrada de cascada. No
+registra URL, headers, cuerpo upstream, mensaje de excepción ni clave. La
+respuesta del error de generación conserva únicamente códigos internos
+conocidos o la clasificación; no incluye el contenido recibido del proveedor.
+
+Evidencia local: `cd apps/brain && ../../brain/venv/bin/python -m pytest tests/test_provider_registry.py -q` (20/20) y Ruff focal sobre
+`provider_registry.py` y `tests/test_provider_registry.py`. Las pruebas usan un
+servidor HTTP local y cuerpos canario; no contactan proveedores ni canales.
+
+## Retiro del uso runtime de variables legacy
+
+El primer inicio conserva una ventana de importación para instalaciones sin
+`ai_providers.json`. El importador escribe las claves en el JSON con permisos
+`0600`; no registra valores ni los devuelve por API. Solo promueve las
+referencias antiguas `env:GROQ_API_KEY`, `env:OPENROUTER_API_KEY` y
+`env:GEMINI_API_KEY`. Una referencia fuera de esa lista, una clave faltante o
+un fallo de escritura detiene el inicio y conserva el archivo original.
+
+Las variables de proveedor que quedan en `.env.tuning` y `brain/.env` son solo
+fuente de migración mientras una instalación todavía no tenga archivo runtime.
+Después de la primera migración, cambiarlas no cambia el provider ni la
+cascada. No borrar esa fuente antes de confirmar la existencia del JSON en una
+instalación antigua: allí puede estar la única copia de sus modelos y
+timeouts.
+
+Verificación focal: las pruebas de `provider_store.py` cubren importación de
+claves sin fugas al DTO, autoridad permanente del JSON, promoción de referencias
+`env:`, fallo cerrado si falta una clave y protección contra reemplazo
+concurrente. No se ejecutó la migración contra volúmenes reales.

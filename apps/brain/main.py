@@ -127,6 +127,7 @@ async def _generation_retention_loop():
 
 @asynccontextmanager
 async def _lifespan(_app):
+    await asyncio.to_thread(AI_STORE.ensure_runtime)
     await asyncio.to_thread(sweep_generation_retention)
     retention_task = asyncio.create_task(_generation_retention_loop())
     try:
