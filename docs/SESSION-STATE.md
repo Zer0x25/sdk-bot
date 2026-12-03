@@ -1798,11 +1798,11 @@ preliminar. No se ejecutaron pruebas ni se llamaron proveedores reales; no se
 afirma compatibilidad live. La pasada final de build/tipos queda en el hilo
 principal.
 
-**Datos del usuario:** `brain/ai_providers.json` contiene solo el marcador de
-prueba `preserve` (8 bytes), sin secretos; no hay copias ni historial Git que
-permitan recuperar un contenido anterior. No se modificó ni eliminó: mientras
-exista, Brain lo considera configuración corrupta y responde 503. Requiere
-decisión del usuario antes de retirarlo o reemplazarlo.
+**Datos del usuario (actualización 2026-12-03):** `brain/ai_providers.json` ya no
+existe en este checkout, así que la advertencia anterior sobre el marcador de
+prueba `preserve` quedó obsoleta y no aplica el 503 descrito. Si reaparece un
+archivo corrupto o sin permisos, el Brain sigue fallando cerrado; no se debe
+retirar ni reemplazar un archivo de usuario sin decisión explícita.
 
 ## Journal de reset J0/J1 (trabajo desconectado)
 
@@ -2309,3 +2309,25 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   cubre la cascada sin restauración legacy, guardar cambios, la paginación y el
   borrado cuando el proveedor no forma parte de la cascada. Sin proveedores ni
   canales reales.
+
+## Cierre BUG-092 y BUG-084 — 2026-12-03
+
+- **BUG-092 cerrado:** las suites del helper de reset dependían del umask del
+  entorno. La reproducción con `umask 0002` fallaba 9/14. Los fixtures ahora fijan
+  permisos privados explícitos: binarios compilados `0555` y archivos de estado
+  `0600`; el helper conserva su rechazo a escritores de grupo/otros y el caso
+  intencional `0666` sigue cubierto. No se relajó ninguna validación.
+- Verificación focal: `resetWipeBridge.test.js` y `runtimeResetWipe.test.js` pasan
+  14/14 con `umask 0002` y 14/14 con `umask 0022`. Gateway lint y typecheck
+  limpios. `npm test` de Gateway pasó 628/628; el primer `npm run check` quedó
+  bloqueado por cambios concurrentes sin commitear en Panel/contracts, ajenos a
+  esta unidad.
+- **BUG-084 cerrado documentalmente:** el fix ya estaba fusionado en `5544a8f`
+  (PR #23). `whatsappReconnect.test.js` pasa 5/5: un solo reintento con revisión
+  distinta, parada visible ante una segunda revisión inválida y backoff normal.
+  Se actualizó la fila del backlog, que aún figuraba abierta.
+- También se corrigió la nota obsoleta sobre `brain/ai_providers.json`: el archivo
+  ya no existe en este checkout, por lo que no aplica el 503 descrito.
+- Siguiente punto: BUG-051 sigue como puerta operativa antes de migrar un archivo
+  preexistente real. Omnirouter live continúa bloqueado por datos del proveedor.
+  No se tocaron canales, proveedores ni estado runtime.

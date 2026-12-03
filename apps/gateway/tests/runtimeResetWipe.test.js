@@ -145,9 +145,9 @@ test('runtime-resolved bridge wipes Gateway state and preserves Brain logs and p
         SDK_ADMIN_WEB_LOG_BRAIN: path.join(brainRoot, 'logs'),
         BRAIN_MEMORY_DB: path.join(stateRoot, 'memory.db'),
         BRAIN_PROVIDERS_CONFIG_PATH: path.join(stateRoot, 'ai_providers.json') };
-    fs.writeFileSync(env.SDK_CONTACTS_DB_PATH, 'runtime inventory canary');
-    fs.writeFileSync(path.join(brainLogs, 'brain.log'), 'retain for recovery');
-    fs.writeFileSync(env.BRAIN_PROVIDERS_CONFIG_PATH, 'retain provider credentials');
+    fs.writeFileSync(env.SDK_CONTACTS_DB_PATH, 'runtime inventory canary', { mode: 0o600 });
+    fs.writeFileSync(path.join(brainLogs, 'brain.log'), 'retain for recovery', { mode: 0o600 });
+    fs.writeFileSync(env.BRAIN_PROVIDERS_CONFIG_PATH, 'retain provider credentials', { mode: 0o600 });
     const bridge = createRuntimeResetWipe({ journal, instance, env, gatewayRoot: stateRoot, brainRoot, helperPath });
     const resetId = 'runtime-wipe-integration';
 

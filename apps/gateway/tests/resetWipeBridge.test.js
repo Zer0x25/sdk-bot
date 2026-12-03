@@ -23,6 +23,10 @@ before(() => {
     execFileSync('cc', ['-xc', '-', '-o', slowBinary], {
         input: '#include <unistd.h>\nint main(void) { sleep(30); return 0; }\n'
     });
+    // The helper must reject group/other-writable binaries regardless of the
+    // umask used by the environment running the suite.
+    fs.chmodSync(binary, 0o555);
+    fs.chmodSync(slowBinary, 0o555);
 });
 after(() => { if (binDir) fs.rmSync(binDir, { recursive: true, force: true }); });
 
@@ -42,13 +46,13 @@ async function fixture(t) {
     const journal = createResolvedResetJournal({ env: {}, gatewayStateDir: stateRoot });
     const canaries = [path.join(brainRoot, 'memory.db'), path.join(brainRoot, 'ai_providers.json'),
         path.join(brainRoot, '.brain.lock'), path.join(stateRoot, '.env')];
-    for (const file of canaries) fs.writeFileSync(file, 'canary');
+    for (const file of canaries) fs.writeFileSync(file, 'canary', { mode: 0o600 });
     const auth = path.join(stateRoot, 'auth_info_baileys');
     const contacts = path.join(stateRoot, 'contacts_db.json');
     const settings = path.join(stateRoot, 'settings.json');
     fs.mkdirSync(auth, { mode: 0o700 });
-    fs.writeFileSync(path.join(auth, 'creds.json'), 'session');
-    fs.writeFileSync(contacts, 'contacts');
+    fs.writeFileSync(path.join(auth, 'creds.json'), 'session', { mode: 0o600 });
+    fs.writeFileSync(contacts, 'contacts', { mode: 0o600 });
     const inventory = {
         env: { SDK_CONTACTS_DB_PATH: contacts, SDK_SETTINGS_DB_PATH: settings },
         gatewayRoot: stateRoot, stateRoot, gatewayLock, brainRoot,
@@ -79,7 +83,7 @@ linuxTest('coordinator passes a real flock, a wiping journal and pinned inventor
         closeResources() {
             assert.equal(f.journal.read().phase, 'closing');
             assert.equal(fs.existsSync(f.contacts), true);
-            fs.writeFileSync(f.settings, 'last flush');
+            fs.writeFileSync(f.settings, 'last flush', { mode: 0o600 });
         }
     });
     const outcome = await coordinator.run('bridge-success');
@@ -138,7 +142,7 @@ linuxTest('wipe requires an exact resetId in wiping and an unchanged guard and h
 linuxTest('a native rejection stops the batch and leaves durable wiping across a fresh journal instance', async t => {
     const f = await fixture(t);
     fs.chmodSync(f.contacts, 0o666); // The native helper rejects other writers.
-    fs.writeFileSync(f.settings, 'must survive');
+    fs.writeFileSync(f.settings, 'must survive', { mode: 0o600 });
     const bridge = createResetWipeBridge(f);
     const coordinator = createResetCoordinator({
         ...bridge, lifecycle: createResetLifecycle(), journal: f.journal,
@@ -157,6 +161,7 @@ linuxTest('a native rejection stops the batch and leaves durable wiping across a
 
 linuxTest('timeout kills the child, stops remaining work and leaves the journal in wiping', async t => {
     const f = await fixture(t);
+    fs.rmSync(f.helperPath);
     fs.copyFileSync(slowBinary, f.helperPath);
     const bridge = createResetWipeBridge({ ...f, timeoutMs: 100 });
     const id = 'bridge-timeout';
