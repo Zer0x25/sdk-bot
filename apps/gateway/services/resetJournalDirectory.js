@@ -75,8 +75,14 @@ function withJournalDirectory(directory, fsApi, action) {
         fd = openDirectory(directory, fsApi);
         if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_FD', fd);
         const anchor = descriptorPath(fd);
-        fsApi.accessSync(`${anchor}/.`, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
-        if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_ACCESS_OK');
+        try {
+            fsApi.accessSync(`${anchor}/.`, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
+        } catch (error) {
+            if (process.platform !== 'android') throw error;
+            // Android can deny access(2) on /proc/self/fd; the directory fd was
+            // opened read-only and fdinfo remains readable.
+            fsApi.readFileSync(`/proc/self/fdinfo/${fd}`, 'utf8');
+        }
         const identity = directoryIdentity(fd, fsApi);
         if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_IDENTITY', identity);
         store = {
