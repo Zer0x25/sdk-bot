@@ -16,6 +16,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/audio-capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Capacidad de audio nativo por proveedor y modelo, confirmada por un probe real. Ausente = no probado (se asume solo texto). */
+        get: operations["getAiAudioCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ai/audit": {
         parameters: {
             query?: never;
@@ -98,6 +115,25 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["updateAiProvider"];
+        trace?: never;
+    };
+    "/ai/providers/{providerId}/audio-probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Envía un clip de audio de referencia nativo al modelo y comprueba que acepta audio y devuelve texto. Persiste el resultado por proveedor+modelo. */
+        post: operations["probeAiProviderAudio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/ai/providers/{providerId}/models": {
@@ -489,6 +525,29 @@ export interface components {
             /** Format: unicode-text */
             displayName: string;
             id: components["schemas"]["Id"];
+        };
+        AIAudioCapabilitiesResponse: {
+            items: components["schemas"]["AIAudioCapability"][];
+        };
+        AIAudioCapability: {
+            checkedAt: string | null;
+            code: string | null;
+            modelId: string;
+            providerId: string;
+            status: components["schemas"]["AIAudioCapabilityStatus"];
+        };
+        /** @enum {string} */
+        AIAudioCapabilityStatus: "unproven" | "verified" | "unsupported" | "error";
+        AIAudioProbeRequest: {
+            modelId: string;
+        };
+        AIAudioProbeResult: {
+            /** Format: date-time */
+            checkedAt: string;
+            code: string | null;
+            modelId: string;
+            providerId: string;
+            status: components["schemas"]["AIAudioCapabilityStatus"];
         };
         AIAuditEntry: {
             action: string;
@@ -1383,6 +1442,29 @@ export interface operations {
             503: components["responses"]["503"];
         };
     };
+    getAiAudioCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Capacidades de audio conocidas. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIAudioCapabilitiesResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
     getAiAudit: {
         parameters: {
             query?: never;
@@ -1541,6 +1623,37 @@ export interface operations {
             403: components["responses"]["403"];
             404: components["responses"]["404"];
             409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    probeAiProviderAudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIAudioProbeRequest"];
+            };
+        };
+        responses: {
+            /** @description Resultado del probe de audio. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIAudioProbeResult"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
             422: components["responses"]["422"];
             503: components["responses"]["503"];
         };

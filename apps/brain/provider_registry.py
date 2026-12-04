@@ -222,12 +222,24 @@ def health_providers(snapshot: ProviderSnapshot | None = None) -> dict:
     return {"primary": labels[0] if labels else "—", "fallbacks": labels[1:]}
 
 
-def _openai_completion(provider: dict, model: str, messages: list[dict], timeout: float) -> str:
+def _openai_completion(provider: dict, model: str, messages: list[dict], timeout: float,
+                       audio: dict | None = None) -> str:
     payload: dict[str, Any] = {
         "model": model,
         "messages": messages,
         "stream": False,
     }
+    if audio is not None:
+        # OpenAI-compatible audio input: a user turn with a text part plus an
+        # input_audio part carrying base64 data and its container format.
+        payload["messages"] = [
+            *messages,
+            {"role": "user", "content": [
+                {"type": "text", "text": "Transcribe o describe brevemente este audio."},
+                {"type": "input_audio",
+                 "input_audio": {"data": audio["data"], "format": audio["format"]}},
+            ]},
+        ]
     if provider["kind"] == "openai":
         # OpenAI's Chat Completions API marks max_tokens deprecated and does not
         # accept sampling parameters for every model family.
@@ -279,13 +291,18 @@ def _anthropic_completion(provider: dict, model: str, system_instruction: str, m
 
 
 def _gemini_completion(provider: dict, model: str, system_instruction: str, message: str,
-                       memory_history: list[dict], timeout: float) -> str:
+                       memory_history: list[dict], timeout: float, audio: dict | None = None) -> str:
     contents = []
     for item in memory_history:
         if item.get("role") in ("user", "assistant"):
             role = "user" if item["role"] == "user" else "model"
             contents.append({"role": role, "parts": [{"text": item["content"]}]})
-    contents.append({"role": "user", "parts": [{"text": message}]})
+    user_parts: list[dict[str, Any]] = []
+    if audio is not None:
+        # Gemini native audio: an inline_data part with the mime type and base64.
+        user_parts.append({"inline_data": {"mime_type": audio["mime"], "data": audio["data"]}})
+    user_parts.append({"text": message})
+    contents.append({"role": "user", "parts": user_parts})
     generation_config: dict[str, Any] = {
         "temperature": BRAIN_TEMPERATURE,
         "topP": BRAIN_TOP_P,
@@ -317,29 +334,84 @@ def _gemini_completion(provider: dict, model: str, system_instruction: str, mess
 
 
 def _invoke(provider: dict, model: str, messages: list[dict], timeout: float,
-            system_instruction: str, message: str, memory_history: list[dict]) -> str:
+            system_instruction: str, message: str, memory_history: list[dict],
+            audio: dict | None = None) -> str:
     if provider["kind"] == "anthropic":
+        # Anthropic audio is not part of this probe's scope; text-only path.
         return _anthropic_completion(provider, model, system_instruction, message, memory_history, timeout)
     if provider["kind"] == "gemini":
-        return _gemini_completion(provider, model, system_instruction, message, memory_history, timeout)
-    return _openai_completion(provider, model, messages, timeout)
+        return _gemini_completion(provider, model, system_instruction, message, memory_history, timeout, audio)
+    return _openai_completion(provider, model, messages, timeout, audio)
+
+
+def _reference_audio() -> dict:
+    """Build a short, valid mono WAV clip used as the native-audio probe.
+
+    The probe's contract is "accepts audio and returns text": a model that
+    rejects the audio modality answers with a 4xx (surfaced as ``unsupported``),
+    while a model that accepts it answers 2xx with text (``verified``). The clip
+    is a short enveloped tone so no external asset or network fetch is needed.
+    """
+    import base64
+    import math
+    import struct
+
+    sample_rate = 16000
+    duration = 0.4
+    frames = int(sample_rate * duration)
+    samples = bytearray()
+    for index in range(frames):
+        # 0.4 s, 440 Hz, with a linear fade in/out to avoid clicks.
+        envelope = min(1.0, index / (sample_rate * 0.05), (frames - index) / (sample_rate * 0.05))
+        value = int(32767 * 0.3 * envelope * math.sin(2 * math.pi * 440 * index / sample_rate))
+        samples += struct.pack("<h", value)
+    header = b"RIFF" + struct.pack("<I", 36 + len(samples)) + b"WAVE"
+    header += b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, sample_rate, sample_rate * 2, 2, 16)
+    header += b"data" + struct.pack("<I", len(samples))
+    wav = header + bytes(samples)
+    return {
+        "data": base64.b64encode(wav).decode("ascii"),
+        "mime": "audio/wav",
+        "format": "wav",
+    }
 
 
 async def call_provider(snapshot: ProviderSnapshot, provider: dict, model: str, messages: list[dict],
                         system_instruction: str, message: str, memory_history: list[dict],
-                        started: float) -> str:
+                        started: float, audio: dict | None = None) -> str:
     remaining = snapshot.deadline_ms / 1000 - (time.monotonic() - started)
     if remaining <= 0:
         raise TimeoutError("DEADLINE_EXCEEDED")
     timeout = min(provider["timeoutMs"] / 1000, remaining)
     task = asyncio.to_thread(
         functools.partial(_invoke, provider, model, messages, timeout,
-                          system_instruction, message, memory_history)
+                          system_instruction, message, memory_history, audio)
     )
     result = await asyncio.wait_for(task, timeout=timeout + 0.5)
     if not isinstance(result, str) or not result.strip():
         raise ProviderConfigError("EMPTY_PROVIDER_RESPONSE")
     return result
+
+
+async def probe_audio(provider: dict, model: str) -> dict:
+    """Send the reference clip natively and classify the outcome.
+
+    Returns ``{"status": "verified"|"unsupported"|"error", "code": str|None}``.
+    ``unsupported`` means the provider rejected the audio modality (4xx);
+    ``error`` covers transport/timeout/5xx and is treated as inconclusive.
+    """
+    snapshot = ProviderSnapshot((provider,), (), deadline_ms(), "runtime")
+    audio = _reference_audio()
+    messages = [{"role": "system", "content": "Eres un transcriptor de audio."}]
+    try:
+        text = await call_provider(snapshot, provider, model, messages,
+                                   "Transcribe o describe brevemente el audio.",
+                                   "Describe brevemente este audio.", [], time.monotonic(), audio)
+        return {"status": "verified", "code": None, "text": text[:MAX_TEST_TEXT_LENGTH]}
+    except Exception as error:
+        code = sanitize_error(error, snapshot)
+        status = "unsupported" if code.startswith("HTTP_4") else "error"
+        return {"status": status, "code": code}
 
 
 async def generate_ai_response(system_instruction: str, message: str, memory_history: list,

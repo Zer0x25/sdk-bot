@@ -47,7 +47,7 @@ const {
     importProfileFile, deleteProfileFile, reloadProfiles,
     getAiConfig, createAiProvider, updateAiProvider, deleteAiProvider,
     setAiRouting, getAiModels, refreshAiModels,
-    testAiProvider, getAiAudit
+    testAiProvider, getAiAudit, getAiAudioCapabilities, probeAiAudio
 } = require('./brainService');
 const { getContactsDB, getSettingsDB, saveSettingsDB } = require('./db');
 const { requestJson: telegramRequest, failure: telegramFailure } = require('./telegramHttp');
@@ -1139,7 +1139,8 @@ function startInternalBus(opts = {}) {
         async () => (await getAvailableProfiles()) || [], opts.attachmentStore,
         opts.assistConversation || requestConversationAssistance,
         { getAiConfig, createAiProvider, updateAiProvider, deleteAiProvider, setAiRouting,
-            getAiModels, refreshAiModels, testAiProvider, getAiAudit });
+            getAiModels, refreshAiModels, testAiProvider, getAiAudit,
+            getAiAudioCapabilities, probeAiAudio });
     const lifecycle = opts.lifecycle ?? createResetLifecycle();
     const effects = {
         ...createLegacyProcessEffects(lifecycle, opts.processEffectDeps),

@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from audio_capabilities import AudioCapabilityStore
 from config import (
     BRAIN_API_KEY,
     BRAIN_GENERATION_RETENTION_SWEEP_SECONDS,
@@ -54,6 +55,7 @@ from provider_registry import (
     clear_models_cache,
     discover_models,
     health_providers,
+    probe_audio,
     test_provider,
 )
 from provider_registry import (
@@ -71,6 +73,7 @@ from runtime_paths import BRAIN_STATE_DIR
 
 START_TIME = time.time()
 AI_STORE = ProviderStore()
+AUDIO_STORE = AudioCapabilityStore()
 MAX_AI_BODY_BYTES = 65_536
 
 
@@ -850,6 +853,48 @@ async def ai_provider_test(request: Request):
 def ai_audit(request: Request):
     _ai_context(request)
     return {"items": AI_STORE.audit()}
+
+
+@app.get("/ai/audio-capabilities")
+def ai_audio_capabilities(request: Request):
+    _ai_context(request)
+    return {"items": AUDIO_STORE.all()}
+
+
+@app.post("/ai/providers/{provider_id}/audio-probe")
+async def ai_audio_probe(provider_id: str, request: Request):
+    _ai_context(request)
+    provider = _ai_provider_or_404(provider_id)
+    body = await _ai_body(request)
+    model_id = body.get("modelId")
+    if not isinstance(model_id, str) or not model_id or len(model_id) > 256:
+        raise HTTPException(status_code=422, detail={"code": "INVALID_MODEL"})
+    if model_id not in provider["modelIds"]:
+        raise HTTPException(status_code=422, detail={"code": "UNKNOWN_MODEL"})
+    try:
+        result = await asyncio.wait_for(
+            probe_audio(provider, model_id),
+            timeout=DISCOVERY_TOTAL_TIMEOUT_SECONDS + 0.5,
+        )
+    except TimeoutError:
+        result = {"status": "error", "code": "PROVIDER_TIMEOUT"}
+    status = result["status"]
+    code = result.get("code")
+    if status in ("verified", "unsupported"):
+        entry = AUDIO_STORE.record(provider_id, model_id, status, code)
+    else:
+        # Inconclusive probe: do not overwrite a prior verified/unsupported mark.
+        existing = AUDIO_STORE.get(provider_id, model_id)
+        entry = existing or {
+            "providerId": provider_id, "modelId": model_id,
+            "status": "unproven",
+            "checkedAt": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            "code": code,
+        }
+    return {
+        "providerId": entry["providerId"], "modelId": entry["modelId"],
+        "status": entry["status"], "checkedAt": entry["checkedAt"], "code": entry["code"],
+    }
 
 
 # -------------------------------------------------------------

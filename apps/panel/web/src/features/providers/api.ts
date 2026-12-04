@@ -7,6 +7,9 @@ export type AiProviderTestInput = Contract<'AIProviderTestProviderInput'>;
 export type AiModels = Contract<'AIModelsResponse'>;
 export type AiTestResult = Contract<'AIProviderTestResult'>;
 export type AiAudit = Contract<'AIAuditResponse'>;
+export type AiAudioCapabilities = Contract<'AIAudioCapabilitiesResponse'>;
+export type AiAudioCapability = Contract<'AIAudioCapability'>;
+export type AiAudioProbeResult = Contract<'AIAudioProbeResult'>;
 
 export class AiApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -101,4 +104,13 @@ export function testAiProvider(input: {
 
 export function getAiAudit(signal?: AbortSignal): Promise<AiAudit> {
   return requestJson<AiAudit>('/v1/ai/audit', {}, signal);
+}
+
+export function getAiAudioCapabilities(signal?: AbortSignal): Promise<AiAudioCapabilities> {
+  return requestJson<AiAudioCapabilities>('/v1/ai/audio-capabilities', {}, signal);
+}
+
+export function probeAiAudio(providerId: string, modelId: string): Promise<AiAudioProbeResult> {
+  return requestJson<AiAudioProbeResult>(`/v1/ai/providers/${encodeURIComponent(providerId)}/audio-probe`,
+    jsonInit('POST', { modelId }), undefined, 90_000);
 }

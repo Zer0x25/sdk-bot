@@ -43,6 +43,14 @@ function installApi(options: { canManage?: boolean; conflict?: boolean; provider
       return jsonResponse({ ok: false, code: 'DISCOVERY_UNAVAILABLE', models: [] });
     }
     if (url.pathname === '/api/v1/ai/audit') return jsonResponse({ items: [] });
+    if (url.pathname === '/api/v1/ai/audio-capabilities') {
+      return jsonResponse({ items: [{ providerId: 'gemini', modelId: 'model-a', status: 'verified',
+        checkedAt: new Date().toISOString(), code: null }] });
+    }
+    if (url.pathname.endsWith('/audio-probe')) {
+      const modelId = (body as { modelId?: string })?.modelId ?? '';
+      return jsonResponse({ providerId: 'gemini', modelId, status: 'verified', checkedAt: new Date().toISOString(), code: null });
+    }
     if (url.pathname.includes('/models')) {
       const offset = Number(url.searchParams.get('offset') ?? 0);
       return jsonResponse({ items: [`model-${offset}`], total: 80, offset, nextOffset: offset + 1 < 80 ? offset + 1 : null,
@@ -249,5 +257,15 @@ describe('proveedores y cascada IA', () => {
     renderAt('/assistant/providers');
     expect(await screen.findByText('Se requiere permiso administrativo')).toBeInTheDocument();
     expect(calls.every(call => call.path === '/api/v1/session')).toBe(true);
+  });
+
+  it('shows the native-audio badge and probes a model on demand', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    renderAt('/assistant/providers');
+    expect(await screen.findByText('Audio nativo: verificado')).toBeInTheDocument();
+    const probeButtons = screen.getAllByRole('button', { name: 'Probar audio' });
+    await user.click(probeButtons[0]);
+    await waitFor(() => expect(calls.some(call => call.path.endsWith('/audio-probe'))).toBe(true));
   });
 });

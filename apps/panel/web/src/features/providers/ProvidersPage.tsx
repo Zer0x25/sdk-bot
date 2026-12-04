@@ -145,6 +145,7 @@ export function ProvidersPage() {
   const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const configQuery = useQuery({ queryKey: ['ai', 'config'], queryFn: ({ signal }) => api.getAiConfig(signal), enabled: canManage });
+  const audioCapsQuery = useQuery({ queryKey: ['ai', 'audio-capabilities'], queryFn: ({ signal }) => api.getAiAudioCapabilities(signal), enabled: canManage });
   const [draft, setDraft] = useState<Draft>(emptyDraft());
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState(false);
@@ -294,6 +295,29 @@ export function ProvidersPage() {
       void queryClient.invalidateQueries({ queryKey: ['ai', 'config'] });
     }
   });
+
+  const probeAudio = useMutation({
+    mutationFn: ({ providerId, modelId }: { providerId: string; modelId: string }) => api.probeAiAudio(providerId, modelId),
+    onSuccess: async result => {
+      await queryClient.invalidateQueries({ queryKey: ['ai', 'audio-capabilities'] });
+      const label = result.status === 'verified' ? 'acepta audio nativo y devuelve texto'
+        : result.status === 'unsupported' ? 'rechaza el audio (solo texto)'
+          : `sin resultado concluyente (${result.code ?? 'desconocido'})`;
+      showFeedback(`Probe de audio · ${result.modelId}: ${label}.`, result.status === 'error');
+    },
+    onError: value => { showFeedback(value instanceof Error ? value.message : 'No se pudo probar el audio.', true); }
+  });
+
+  function audioStatus(providerId: string, modelId: string): api.AiAudioCapability['status'] {
+    return audioCapsQuery.data?.items.find(item => item.providerId === providerId && item.modelId === modelId)?.status ?? 'unproven';
+  }
+
+  function audioBadgeLabel(status: api.AiAudioCapability['status']) {
+    return status === 'verified' ? 'Audio nativo: verificado'
+      : status === 'unsupported' ? 'Audio nativo: no soporta'
+        : status === 'error' ? 'Audio nativo: error en probe'
+          : 'Audio nativo: sin probar';
+  }
 
   const saved = configQuery.data?.providers.find(item => item.id === draft.id);
   const dirty = JSON.stringify(toInput(draft)) !== JSON.stringify(toInput(saved ? toDraft(saved) : emptyDraft()));
@@ -555,6 +579,19 @@ export function ProvidersPage() {
                     {provider.modelIds.map(model => <option key={model} value={model}>{model}</option>)}
                   </select>
                 </label>}
+                <ul className="provider-audio-list" aria-label={`Capacidad de audio de ${provider.name}`}>
+                  {provider.modelIds.map(model => {
+                    const status = audioStatus(provider.id, model);
+                    return <li key={model} className={`provider-audio-item is-${status}`}>
+                      <code>{model}</code>
+                      <span className="provider-audio-badge">{audioBadgeLabel(status)}</span>
+                      <button className="system-secondary-button" type="button" disabled={probeAudio.isPending}
+                        onClick={() => probeAudio.mutate({ providerId: provider.id, modelId: model })}>
+                        {probeAudio.isPending ? 'Probando…' : 'Probar audio'}
+                      </button>
+                    </li>;
+                  })}
+                </ul>
                 <div className="system-card-actions">
                   <button className="system-secondary-button" type="button" disabled={discover.isPending}
                     onClick={() => loadDraft(toDraft(provider))}>Editar</button>

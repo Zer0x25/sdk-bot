@@ -108,7 +108,7 @@ def test_migrated_cascade_falls_back_and_keeps_history(monkeypatch, tmp_path):
     assert snapshot.source == "runtime"
     assert [entry["providerId"] for entry in snapshot.cascade] == ["gemini", "groq", "openrouter"]
 
-    def fake_invoke(provider, _model, _messages, _timeout, _system, _message, _history):
+    def fake_invoke(provider, _model, _messages, _timeout, _system, _message, _history, _audio=None):
         if provider["kind"] == "gemini":
             raise RuntimeError("sin clave")
         return "respuesta"
@@ -338,3 +338,51 @@ def test_health_reflects_effective_cascade(monkeypatch, tmp_path):
     assert health["primary"].startswith("Groq (")
     assert len(health["fallbacks"]) == 2
     assert data["cascade"][0]["providerId"] == "groq"
+
+
+def test_reference_audio_is_a_valid_wav():
+    import base64
+
+    audio = registry._reference_audio()
+    assert audio["mime"] == "audio/wav"
+    assert audio["format"] == "wav"
+    raw = base64.b64decode(audio["data"])
+    assert raw[:4] == b"RIFF"
+    assert raw[8:12] == b"WAVE"
+
+
+def test_openai_probe_sends_native_audio_part(fake_provider_server):
+    base = f"http://127.0.0.1:{fake_provider_server.server_port}/v1"
+    provider = _custom_provider(base)
+    result = asyncio.run(registry.probe_audio(provider, "fake-model"))
+    assert result["status"] == "verified"
+    path, _headers, body = FakeProviderHandler.calls[-1]
+    assert path == "/v1/chat/completions"
+    payload = json.loads(body)
+    parts = payload["messages"][-1]["content"]
+    audio_parts = [part for part in parts if part.get("type") == "input_audio"]
+    assert len(audio_parts) == 1
+    assert audio_parts[0]["input_audio"]["format"] == "wav"
+    assert audio_parts[0]["input_audio"]["data"]
+
+
+def test_probe_marks_unsupported_on_4xx(fake_provider_server):
+    FakeProviderHandler.chat_status = 400
+    FakeProviderHandler.chat_error_body = "audio not supported"
+    base = f"http://127.0.0.1:{fake_provider_server.server_port}/v1"
+    provider = _custom_provider(base, secret="super-secret-key")
+    result = asyncio.run(registry.probe_audio(provider, "fake-model"))
+    assert result["status"] == "unsupported"
+    assert result["code"].startswith("HTTP_400")
+    assert "super-secret-key" not in json.dumps(result)
+    assert "audio not supported" not in json.dumps(result)
+
+
+def test_probe_marks_error_on_transient(fake_provider_server):
+    FakeProviderHandler.chat_status = 503
+    FakeProviderHandler.chat_error_body = "upstream down"
+    base = f"http://127.0.0.1:{fake_provider_server.server_port}/v1"
+    provider = _custom_provider(base)
+    result = asyncio.run(registry.probe_audio(provider, "fake-model"))
+    assert result["status"] == "error"
+    assert result["code"].startswith("HTTP_503")

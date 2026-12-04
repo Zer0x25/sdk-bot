@@ -1142,6 +1142,31 @@
           "503": { "$ref": "#/components/responses/503" }
         }
       }
+    },
+    "/ai/audio-capabilities": {
+      "get": {
+        "operationId": "getAiAudioCapabilities",
+        "description": "Capacidad de audio nativo por proveedor y modelo, confirmada por un probe real. Ausente = no probado (se asume solo texto).",
+        "responses": {
+          "200": { "description": "Capacidades de audio conocidas.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIAudioCapabilitiesResponse" } } } },
+          "401": { "$ref": "#/components/responses/401" }, "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/ai/providers/{providerId}/audio-probe": {
+      "parameters": [{ "name": "providerId", "in": "path", "required": true, "schema": { "type": "string" } }],
+      "post": {
+        "operationId": "probeAiProviderAudio",
+        "description": "Envía un clip de audio de referencia nativo al modelo y comprueba que acepta audio y devuelve texto. Persiste el resultado por proveedor+modelo.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIAudioProbeRequest" } } } },
+        "responses": {
+          "200": { "description": "Resultado del probe de audio.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AIAudioProbeResult" } } } },
+          "401": { "$ref": "#/components/responses/401" }, "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" }, "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
     }
   },
   "components": {
@@ -1507,7 +1532,12 @@
       "AIProviderTestRequest": { "$ref": "./schema.json#/$defs/AIProviderTestRequest" },
       "AIProviderTestResult": { "$ref": "./schema.json#/$defs/AIProviderTestResult" },
       "AIAuditEntry": { "$ref": "./schema.json#/$defs/AIAuditEntry" },
-      "AIAuditResponse": { "$ref": "./schema.json#/$defs/AIAuditResponse" }
+      "AIAuditResponse": { "$ref": "./schema.json#/$defs/AIAuditResponse" },
+      "AIAudioCapabilityStatus": { "$ref": "./schema.json#/$defs/AIAudioCapabilityStatus" },
+      "AIAudioCapability": { "$ref": "./schema.json#/$defs/AIAudioCapability" },
+      "AIAudioCapabilitiesResponse": { "$ref": "./schema.json#/$defs/AIAudioCapabilitiesResponse" },
+      "AIAudioProbeRequest": { "$ref": "./schema.json#/$defs/AIAudioProbeRequest" },
+      "AIAudioProbeResult": { "$ref": "./schema.json#/$defs/AIAudioProbeResult" }
     }
   }
 }

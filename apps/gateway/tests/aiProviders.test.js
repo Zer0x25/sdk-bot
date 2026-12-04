@@ -60,6 +60,14 @@ function aiService(overrides = {}) {
             actor: admin.id, action: 'provider.create', providerId: 'fake-1', fields: ['name'],
             version: 2, requestId: 'req-1', timestamp: new Date().toISOString(),
         }] }; },
+        getAiAudioCapabilities: async () => { calls.push(['audio-caps']); return { items: [{
+            providerId: 'fake-1', modelId: 'model-a', status: 'verified',
+            checkedAt: new Date().toISOString(), code: null,
+        }] }; },
+        probeAiAudio: async (providerId, modelId) => {
+            calls.push(['audio-probe', providerId, modelId]);
+            return { providerId, modelId, status: 'verified', checkedAt: new Date().toISOString(), code: null };
+        },
         ...overrides,
     };
 }
@@ -156,6 +164,23 @@ test('proxy maps every AI route to a contract', () => {
     assert.equal(responseContract('POST', '/v1/ai/providers/fake-1/models/refresh', 200), 'AIModelsResponse');
     assert.equal(responseContract('POST', '/v1/ai/provider-test', 200), 'AIProviderTestResult');
     assert.equal(responseContract('GET', '/v1/ai/audit', 200), 'AIAuditResponse');
+    assert.equal(responseContract('GET', '/v1/ai/audio-capabilities', 200), 'AIAudioCapabilitiesResponse');
+    assert.equal(responseContract('POST', '/v1/ai/providers/fake-1/audio-probe', 200), 'AIAudioProbeResult');
+});
+
+test('audio capability routes require admin and honor their contracts', async () => {
+    const { api, service } = route();
+    const denied = await call(api, 'GET', '/v1/ai/audio-capabilities', readOnly);
+    assert.equal(denied.status, 403);
+    const caps = await call(api, 'GET', '/v1/ai/audio-capabilities', admin);
+    assert.equal(caps.status, 200);
+    assert.equal(validate('AIAudioCapabilitiesResponse', caps.response).valid, true);
+    const probe = await call(api, 'POST', '/v1/ai/providers/fake-1/audio-probe', admin, { modelId: 'model-a' });
+    assert.equal(probe.status, 200);
+    assert.equal(validate('AIAudioProbeResult', probe.response).valid, true);
+    assert.equal(service.calls.some(call => call[0] === 'audio-probe'), true);
+    const invalid = await call(api, 'POST', '/v1/ai/providers/fake-1/audio-probe', admin, { modelId: '' });
+    assert.equal(invalid.status, 422);
 });
 
 test('brainService targets the Brain admin endpoints with API key and bounded errors', async () => {

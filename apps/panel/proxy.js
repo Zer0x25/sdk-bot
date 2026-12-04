@@ -37,6 +37,8 @@ function responseContract(method, pathname, status) {
         || (method === 'POST' && /^\/v1\/ai\/providers\/[^/]+\/models\/refresh$/.test(pathname))) return 'AIModelsResponse';
     if (method === 'POST' && pathname === '/v1/ai/provider-test') return 'AIProviderTestResult';
     if (method === 'GET' && pathname === '/v1/ai/audit') return 'AIAuditResponse';
+    if (method === 'GET' && pathname === '/v1/ai/audio-capabilities') return 'AIAudioCapabilitiesResponse';
+    if (method === 'POST' && /^\/v1\/ai\/providers\/[^/]+\/audio-probe$/.test(pathname)) return 'AIAudioProbeResult';
     return null;
 }
 
@@ -80,6 +82,7 @@ function upstreamTimeoutFor(method, pathname, v1, {
     }
     if (v1 && ((method === 'GET' && /^\/v1\/ai\/providers\/[^/]+\/models$/.test(pathname))
         || (method === 'POST' && /^\/v1\/ai\/providers\/[^/]+\/models\/refresh$/.test(pathname))
+        || (method === 'POST' && /^\/v1\/ai\/providers\/[^/]+\/audio-probe$/.test(pathname))
         || (method === 'POST' && pathname === '/v1/ai/provider-test'))) {
         return aiCatalogTimeoutMs;
     }

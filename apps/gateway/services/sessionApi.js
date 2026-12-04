@@ -749,6 +749,7 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                 const provider = /^\/v1\/ai\/providers\/([^/]+)$/.exec(pathname);
                 const models = /^\/v1\/ai\/providers\/([^/]+)\/models$/.exec(pathname);
                 const refresh = /^\/v1\/ai\/providers\/([^/]+)\/models\/refresh$/.exec(pathname);
+                const audioProbe = /^\/v1\/ai\/providers\/([^/]+)\/audio-probe$/.exec(pathname);
                 try {
                     if (method === 'GET' && pathname === '/v1/ai/config') {
                         return send(res, 200, assertValid('AIConfigResponse', await aiService.getAiConfig()), context.requestId);
@@ -799,6 +800,20 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                     }
                     if (method === 'GET' && pathname === '/v1/ai/audit') {
                         return send(res, 200, assertValid('AIAuditResponse', await aiService.getAiAudit()), context.requestId);
+                    }
+                    if (method === 'GET' && pathname === '/v1/ai/audio-capabilities') {
+                        return send(res, 200, assertValid('AIAudioCapabilitiesResponse',
+                            await aiService.getAiAudioCapabilities()), context.requestId);
+                    }
+                    if (method === 'POST' && audioProbe) {
+                        let body;
+                        try { body = assertValid('AIAudioProbeRequest', JSON.parse(requestBody.toString('utf8'))); }
+                        catch (error) {
+                            if (error instanceof TypeError || error instanceof SyntaxError) throw invalid('Prueba de audio inválida.');
+                            throw error;
+                        }
+                        return send(res, 200, assertValid('AIAudioProbeResult',
+                            await aiService.probeAiAudio(decodeURIComponent(audioProbe[1]), body.modelId)), context.requestId);
                     }
                     throw new BoundaryError(404, 'NOT_FOUND', 'Ruta IA no disponible.');
                 } catch (error) {

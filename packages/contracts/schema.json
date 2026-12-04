@@ -2517,6 +2517,50 @@
       },
       "required": ["items"],
       "additionalProperties": false
+    },
+    "AIAudioCapabilityStatus": {
+      "type": "string",
+      "enum": ["unproven", "verified", "unsupported", "error"]
+    },
+    "AIAudioCapability": {
+      "type": "object",
+      "properties": {
+        "providerId": { "type": "string", "maxLength": 64 },
+        "modelId": { "type": "string", "maxLength": 256 },
+        "status": { "$ref": "#/$defs/AIAudioCapabilityStatus" },
+        "checkedAt": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
+        "code": { "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }] }
+      },
+      "required": ["providerId", "modelId", "status", "checkedAt", "code"],
+      "additionalProperties": false
+    },
+    "AIAudioCapabilitiesResponse": {
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/AIAudioCapability" }, "maxItems": 2000 }
+      },
+      "required": ["items"],
+      "additionalProperties": false
+    },
+    "AIAudioProbeRequest": {
+      "type": "object",
+      "properties": {
+        "modelId": { "type": "string", "minLength": 1, "maxLength": 256 }
+      },
+      "required": ["modelId"],
+      "additionalProperties": false
+    },
+    "AIAudioProbeResult": {
+      "type": "object",
+      "properties": {
+        "providerId": { "type": "string", "maxLength": 64 },
+        "modelId": { "type": "string", "maxLength": 256 },
+        "status": { "$ref": "#/$defs/AIAudioCapabilityStatus" },
+        "checkedAt": { "type": "string", "format": "date-time" },
+        "code": { "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }] }
+      },
+      "required": ["providerId", "modelId", "status", "checkedAt", "code"],
+      "additionalProperties": false
     }
   }
 }

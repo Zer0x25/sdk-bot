@@ -733,6 +733,10 @@ function testAiProvider(input) {
     return aiRequest('POST', '/ai/provider-test', input, input?.mode === 'models' ? 15000 : 90000);
 }
 function getAiAudit() { return aiRequest('GET', '/ai/audit'); }
+function getAiAudioCapabilities() { return aiRequest('GET', '/ai/audio-capabilities'); }
+function probeAiAudio(providerId, modelId) {
+    return aiRequest('POST', `/ai/providers/${encodeURIComponent(providerId)}/audio-probe`, { modelId }, 90000);
+}
 
 module.exports = {
     processAIChat,
@@ -762,5 +766,7 @@ module.exports = {
     getAiModels,
     refreshAiModels,
     testAiProvider,
-    getAiAudit
+    getAiAudit,
+    getAiAudioCapabilities,
+    probeAiAudio
 };
