@@ -360,6 +360,10 @@ identificadores de cuenta ni IDs de chat Telegram. El DTO conserva sus UUIDs
 contractuales (`id`, `accountId`, `contactId` y `canonicalIdentityId`), pero el
 fallback no los usa. Los registros legacy de `contacts_db.json` conservan `phone`
 y `lid` como dígitos, pero esos campos no establecen un alias para la bandeja.
+La ficha usa `Conversation.contactPhone`, independiente del nombre: prefiere una
+identidad archivada única y, si no existe, puede mostrar el teléfono del registro
+legacy único que coincide por un LID archivado. Es solo presentación; no crea
+aliases, no deduplica ni decide control.
 Los estados de control actuales son una
 proyección de solo lectura de la agenda/settings heredados. Sus versiones
 wire comienzan en `1`. F5.1 añadió columnas de control versionado y auditoría a

@@ -66,13 +66,31 @@ test('conversation fallback prefers names and shows only an exact phone or LID f
     assert.equal(namedLid.identityFallback, null);
     assert.equal(namedLid.contactPhone, null);
 
-    // Legacy phone/lid fields are plain digits, but a phone is not an archived
-    // alias just because the conversation matched that row by its LID.
+    // The legacy phone is not an archived alias (the fallback label stays LID),
+    // but it can be shown when the same unique record supplies the contact data.
     const legacyPhone = project(row([lidIdentity]), {
         oldLidKey: { phone: '56912345678', lid: '272048244940855', estado: 'neutro' }
     });
     assert.deepEqual(legacyPhone.identityFallback, { kind: 'lid', value: '272048244940855' });
-    assert.equal(legacyPhone.contactPhone, null);
+    assert.equal(legacyPhone.contactPhone, '56912345678');
+
+    const namedLegacyPhone = project(row([lidIdentity]), {
+        oldLidKey: { phone: '56572545539', lid: '272048244940855', savedName: 'Reloj Control Espacio OX', estado: 'neutro' }
+    });
+    assert.equal(namedLegacyPhone.displayName, 'Reloj Control Espacio OX');
+    assert.equal(namedLegacyPhone.identityFallback, null);
+    assert.equal(namedLegacyPhone.contactPhone, '56572545539');
+
+    const archivedPhoneWins = project(row([phoneIdentity, lidIdentity]), {
+        oldLidKey: { phone: '56999999999', lid: '272048244940855', savedName: 'Ana Pérez', estado: 'neutro' }
+    });
+    assert.equal(archivedPhoneWins.contactPhone, '56912345678');
+
+    const mismatchedLegacyPhone = project(row([lidIdentity]), {
+        oldLidKey: { phone: '56912345678', lid: '999999999999999', savedName: 'Otro', estado: 'neutro' }
+    });
+    assert.equal(mismatchedLegacyPhone.displayName, null);
+    assert.equal(mismatchedLegacyPhone.contactPhone, null);
 });
 
 test('conversation fallback hides ambiguous, invalid, unreviewed, Telegram and internal IDs', () => {
@@ -103,4 +121,22 @@ test('conversation fallback hides ambiguous, invalid, unreviewed, Telegram and i
     assert.equal(project(row([{ kind: 'telegram_chat_id', exactValue: '-9007199254740993' }], { channel: 'telegram' })).contactPhone, null);
     assert.equal(project(row([])).identityFallback, null); // canonical_id is an internal UUID, never a label
     assert.equal(project(row([])).contactPhone, null);
+
+    const legacyLid = { kind: 'whatsapp_lid', exactValue: '272048244940855@lid' };
+    const sharedLegacyPhone = project(row([legacyLid]), {
+        first: { phone: '56912345678', lid: '272048244940855', savedName: 'Uno', estado: 'neutro' },
+        second: { phone: '56912345678', savedName: 'Dos', estado: 'neutro' }
+    });
+    assert.equal(sharedLegacyPhone.displayName, 'Uno');
+    assert.equal(sharedLegacyPhone.contactPhone, null);
+
+    const reviewedLegacyPhone = project(row([legacyLid], { requiresReview: true }), {
+        oldLidKey: { phone: '56912345678', lid: '272048244940855', savedName: 'Revisión', estado: 'neutro' }
+    });
+    assert.equal(reviewedLegacyPhone.contactPhone, null);
+
+    const invalidLegacyPhone = project(row([legacyLid]), {
+        oldLidKey: { phone: '0', lid: '272048244940855', savedName: 'Inválido', estado: 'neutro' }
+    });
+    assert.equal(invalidLegacyPhone.contactPhone, null);
 });

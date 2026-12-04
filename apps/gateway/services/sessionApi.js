@@ -457,11 +457,34 @@ function exactWhatsappLid(identity) {
     return /^([1-9][0-9]{0,31})@lid$/.exec(identity.exactValue)?.[1] ?? null;
 }
 
-function exactWhatsappPhoneValue(row) {
-    if (row.channel !== 'whatsapp') return null;
+function archivedWhatsappPhones(row) {
+    if (row.channel !== 'whatsapp') return new Set();
     const identities = Array.isArray(row.identity_keys) ? row.identity_keys : [];
-    const phones = new Set(identities.map(exactWhatsappPhone).filter(Boolean));
-    return phones.size === 1 ? [...phones][0] : null;
+    return new Set(identities.map(exactWhatsappPhone).filter(Boolean));
+}
+
+function legacyContactPhone(row, projection, contact) {
+    if (row.channel !== 'whatsapp' || !contact?.record) return null;
+    const record = contact.record;
+    const lid = phoneDigits(record.lid);
+    if (!lid) return null;
+    const identities = Array.isArray(row.identity_keys) ? row.identity_keys : [];
+    const matchesArchivedLid = identities.some(identity =>
+        identity.kind === 'whatsapp_lid' && exactWhatsappLid(identity) === lid);
+    if (!matchesArchivedLid) return null;
+    const phone = phoneDigits(record.phone);
+    if (!phone || !/^[1-9][0-9]{1,14}$/.test(phone)) return null;
+    const owners = projection.exact.get(`${phone}@s.whatsapp.net`) || [];
+    if (owners.length !== 1 || owners[0].key !== contact.key) return null;
+    return phone;
+}
+
+function contactPhoneValue(row, projection, match, safeIdentity) {
+    if (!safeIdentity) return null;
+    const phones = archivedWhatsappPhones(row);
+    if (phones.size === 1) return [...phones][0];
+    if (phones.size > 1) return null;
+    return legacyContactPhone(row, projection, match.contact);
 }
 
 function identityFallback(row) {
@@ -582,7 +605,7 @@ function projectConversation(row, projection, globalPolicy, nowMs, authority = '
         id: row.id, accountId: row.account_id, contactId: row.contact_id,
         displayName,
         identityFallback: !displayName && safeIdentity ? identityFallback(row) : null,
-        contactPhone: safeIdentity ? exactWhatsappPhoneValue(row) : null,
+        contactPhone: contactPhoneValue(row, projection, match, safeIdentity),
         canonicalIdentityId: row.canonical_id, control: control.control,
         aggregateVersion: row.aggregate_version, lastActivityAt: row.last_activity_at,
         historyCoverage, unreadCount: row.unread_count,

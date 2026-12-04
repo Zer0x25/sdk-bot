@@ -2398,8 +2398,8 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `identityFallback` solo aplica a conversaciones sin nombre. Se añadió
   `Conversation.contactPhone` opcional, independiente de `displayName`, derivado
   de un JID `@s.whatsapp.net` o identidad `phone` E.164 archivados y únicos.
-  Conflicto, revisión, múltiples teléfonos, formatos inválidos, LID-only y
-  Telegram devuelven `null`; no se usa la agenda legacy como alias.
+  Conflicto, revisión, múltiples teléfonos, formatos inválidos, LID sin teléfono
+  legacy y Telegram devuelven `null`.
 - La ficha y el drawer muestran `+<dígitos>` o «No disponible».
   `ConversationDetails.test.tsx` cubre el render con nombre y teléfono.
 - Validación: raíz **19/19** contratos; `cd apps/gateway && npm run check` pasa
@@ -2409,6 +2409,26 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   healthy, WhatsApp reconectó con la sesión guardada (un `405` y reintento con
   revisión alternativa), Panel healthy y HTTP 200. La API real devolvió
   `contactPhone: "56926426947"` para Jaime aunque `displayName` estuviera
-  presente; la ficha renderizada mostró `Teléfono +56926426947`. La conversación
-  LID-only devolvió `null`. No se envió ni guardó ningún mensaje y no se hizo
-  reset. Evidencia: [INBOX-CONTACT-PHONE](INBOX-CONTACT-PHONE.md).
+  presente; la ficha renderizada mostró `Teléfono +56926426947`. No se envió ni
+  guardó ningún mensaje y no se hizo reset. Evidencia:
+  [INBOX-CONTACT-PHONE](INBOX-CONTACT-PHONE.md).
+
+## BUG-097 — teléfono desde la agenda para LID-only — 2026-12-03
+
+- «Reloj Control Espacio OX» no mostraba teléfono: el archivo solo tenía
+  `3921976274986@lid`, aunque el registro legacy `whatsapp:56572545539` guardaba
+  `phone`, `lid` y `savedName`. `contactPhone` ahora usa, solo si no hay teléfono
+  archivado, el teléfono válido y exclusivo del registro legacy único que coincide
+  por un LID archivado. Sigue sin crear aliases ni cambiar deduplicación,
+  identidades o control; `identityFallback` mantiene el LID si no hay nombre.
+- Guardas: revisión/conflicto, varios teléfonos archivados, teléfono compartido por
+  varias filas legacy, LID no coincidente, formato inválido o Telegram devuelven
+  `null`.
+- Validación: `sessionApiIdentityFallback.test.js` +
+  `conversationArchive.test.js` **23/23**; `cd apps/gateway && npm run check`
+  pasa con Panel **88/88** y Gateway **629/629**. `git diff --check` limpio.
+- Docker: se reconstruyó y recreó solo el Gateway; Panel no se reinició. Gateway
+  healthy y WhatsApp reconectó con la sesión guardada. La API real devolvió
+  `contactPhone: "56572545539"` para «Reloj Control Espacio OX» y la ficha mostró
+  `Teléfono +56572545539`. Sin mensajes enviados, sin reset y sin tocar Brain/STT.
+  Evidencia: [INBOX-CONTACT-PHONE](INBOX-CONTACT-PHONE.md#bug-097--teléfono-desde-la-agenda-para-lid-only).

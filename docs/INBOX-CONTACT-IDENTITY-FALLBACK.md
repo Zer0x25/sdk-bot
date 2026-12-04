@@ -18,9 +18,12 @@ reinicio de una instancia activa.
   chat ID, no una identidad WhatsApp.
 - La UI muestra el teléfono como dígitos y añade `LID ·` a un LID. Lista, cabecera
   del hilo y ficha derecha usan el mismo helper.
-- Extensión BUG-096: la ficha también muestra el teléfono cuando ya hay nombre,
-  mediante `Conversation.contactPhone`, independiente de `identityFallback`.
-  Ver [INBOX-CONTACT-PHONE](INBOX-CONTACT-PHONE.md).
+- Extensión BUG-096/097: la ficha también muestra el teléfono cuando ya hay
+  nombre, mediante `Conversation.contactPhone`, independiente de
+  `identityFallback`. Si no hay teléfono archivado y solo existe un LID, puede
+  usar el teléfono del registro legacy único que coincide por ese LID, solo para
+  presentación y sin crear aliases. Ver
+  [INBOX-CONTACT-PHONE](INBOX-CONTACT-PHONE.md).
 
 ## Datos y compatibilidad legacy
 
