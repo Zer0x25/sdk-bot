@@ -2558,3 +2558,22 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   [reporte](../apps/gateway/docs/evidence/BUG-051-reconcile-20261204.json) y
   [reconciliación](../apps/gateway/docs/evidence/BUG-051-reconciliation-20261204.json).
   La herramienta sigue disponible para futuros archivos pre-v3.
+
+## Audio nativo por modelo (probe + enrutado) — 2026-12-04
+
+- **Identificación (Unit A):** el catálogo de modelos no dice si un modelo acepta
+  audio. Se añadió un probe real que envía un clip WAV de referencia nativo al
+  modelo y comprueba que acepta audio y devuelve texto. Resultado persistido por
+  proveedor+modelo (`brain/ai_audio_capabilities.json`, 0600) y expuesto en
+  `GET /v1/ai/audio-capabilities`. El panel muestra por modelo la insignia
+  «Audio nativo: verificado / no soporta / sin probar» y un botón **Probar audio**.
+- **Enrutado (Unit B):** en runtime, `services/audioRouting.js` decide si el
+  modelo principal de la cascada está `verified`; solo entonces el adapter
+  (WhatsApp/Telegram) descarga el audio y lo emite en base64 por el pipeline
+  normal (mismo control/serialización/debounce) hacia `/generate-reply`, que
+  reenvía el audio nativo al proveedor (OpenAI `input_audio` / Gemini
+  `inline_data`). Cualquier duda, error o modelo no verificado cae a STT.
+- **Límites:** no se envían mensajes de prueba a terceros; el probe usa un clip
+  sintético local. La capacidad se asume solo-texto hasta que un probe la marque
+  `verified`. Evidencia de tests: brain 107, gateway 635/638 (3 fallos
+  ambientales preexistentes de reset/wipe, ajenos a este cambio).

@@ -308,7 +308,7 @@ async function runTrackedHandler(work, runConfirmedReset = completeCleanReset, {
 }
 
 async function processIncomingMessage(stdMsg, { onDurableComplete, deferCleanReset = false } = {}) {
-    if (!stdMsg || !stdMsg.text) return;
+    if (!stdMsg || (!stdMsg.text && !stdMsg.audio)) return;
 
     runtimeStats.receivedMessages += 1;
 
@@ -433,7 +433,8 @@ async function processIncomingMessage(stdMsg, { onDurableComplete, deferCleanRes
             if (resetConfirmation) return;
             logAI.info('\n🤖 [ASISTENTE PERSONAL EN SELF-CHAT] Mensaje admitido.');
             if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
-            await enqueueHandlerAI(decision.text, remoteJid, metadata, adapter, { signal: reset.signal });
+            await enqueueHandlerAI(decision.text, remoteJid, metadata, adapter,
+                { signal: reset.signal, ...(stdMsg.audio ? { audio: stdMsg.audio } : {}) });
             if (reset.signal.aborted) return deferDuringReset(onDurableComplete);
             return;
         }
@@ -489,6 +490,7 @@ async function processIncomingMessage(stdMsg, { onDurableComplete, deferCleanRes
                 let inflightBuffer = messageBuffers.get(bufferKey);
                 if (inflightBuffer) {
                     inflightBuffer.messages.push(decision.text);
+                    if (stdMsg.audio) (inflightBuffer.audios ||= []).push(stdMsg.audio);
                     if (sourceMessageId) (inflightBuffer.archiveMessageIds ||= []).push(sourceMessageId);
                     if (onDurableComplete) (inflightBuffer.dispatchAcks ||= []).push(onDurableComplete);
                     inflightBuffer.lastActivity = Date.now();
@@ -503,6 +505,7 @@ async function processIncomingMessage(stdMsg, { onDurableComplete, deferCleanRes
                 } else {
                     messageBuffers.set(bufferKey, {
                         messages: [decision.text],
+                        audios: stdMsg.audio ? [stdMsg.audio] : [],
                         archiveMessageIds: sourceMessageId ? [sourceMessageId] : [],
                         dispatchAcks: onDurableComplete ? [onDurableComplete] : [],
                         remoteJid, metadata, adapter, controlSnapshot,
@@ -525,6 +528,7 @@ async function processIncomingMessage(stdMsg, { onDurableComplete, deferCleanRes
             if (existingBuffer) {
                 if (existingBuffer.timer) clearTimeout(existingBuffer.timer);
                 existingBuffer.messages.push(decision.text);
+                if (stdMsg.audio) (existingBuffer.audios ||= []).push(stdMsg.audio);
                 if (sourceMessageId) (existingBuffer.archiveMessageIds ||= []).push(sourceMessageId);
                 if (onDurableComplete) (existingBuffer.dispatchAcks ||= []).push(onDurableComplete);
                 existingBuffer.onTimeout = onTimeout;
@@ -541,6 +545,7 @@ async function processIncomingMessage(stdMsg, { onDurableComplete, deferCleanRes
             } else {
                 const newBuffer = {
                     messages: [decision.text],
+                    audios: stdMsg.audio ? [stdMsg.audio] : [],
                     archiveMessageIds: sourceMessageId ? [sourceMessageId] : [],
                     dispatchAcks: onDurableComplete ? [onDurableComplete] : [],
                     remoteJid, metadata, adapter, controlSnapshot,
@@ -634,6 +639,8 @@ function createBufferTimeout(bufferKey, fallbackMetadata, fallbackAdapter) {
 
         const fullBufferedText = buf.messages.join('\n');
         const batchCount = buf.messages.length;
+        // A lo sumo un audio nativo por lote; el resto se transcribió o se descartó.
+        const audio = (buf.audios?.splice(0) || [])[0] || null;
         buf.messages = []; // Los mensajes procesados salen del buffer; no se borra el buffer aún
         const sourceMessageIds = buf.archiveMessageIds?.splice(0) || [];
         const dispatchAcks = buf.dispatchAcks?.splice(0) || [];
@@ -647,8 +654,12 @@ function createBufferTimeout(bufferKey, fallbackMetadata, fallbackAdapter) {
             // 🎯 La cola FIFO global limita las llamadas simultáneas a la IA
             const { active, queued } = poolStats();
             logAI.info(`🎯 [POOL AI] Esperando turno en cola global (activas: ${active}, en cola: ${queued})...`);
-            const jobOptions = controlSnapshot ? { controlSnapshot, sourceMessageIds, signal: controller.signal,
-                isCurrent: () => controlService.isSnapshotCurrent(controlSnapshot) } : { signal: controller.signal };
+            const jobOptions = {
+                ...(controlSnapshot ? { controlSnapshot, sourceMessageIds,
+                    isCurrent: () => controlService.isSnapshotCurrent(controlSnapshot) } : {}),
+                signal: controller.signal,
+                ...(audio ? { audio } : {})
+            };
             await enqueueHandlerAI(fullBufferedText, remoteJid, metadata, adapter, jobOptions);
             for (const acknowledge of dispatchAcks) {
                 if (reset.signal.aborted) break;

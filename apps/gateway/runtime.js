@@ -154,7 +154,9 @@ async function startGateway(lifecycle) {
     log.info('Iniciando Hub de Canales del Gateway...');
 
     // 1. Iniciar WhatsApp
-    const whatsapp = new WhatsappAdapter({ archive: conversationArchive, attachmentStore });
+    const { createAudioRouter } = require('./services/audioRouting');
+    const audioRouter = createAudioRouter();
+    const whatsapp = new WhatsappAdapter({ archive: conversationArchive, attachmentStore, audioRouter });
     if (enabledChannels.has('whatsapp')) adapters.set('whatsapp', whatsapp);
     lifecycle.registerQuiescer(() => whatsapp.stopForReset());
 
@@ -214,7 +216,7 @@ async function startGateway(lifecycle) {
     });
 
     // 2. Iniciar Telegram
-    const telegram = new TelegramAdapter({ archive: conversationArchive, attachmentStore });
+    const telegram = new TelegramAdapter({ archive: conversationArchive, attachmentStore, audioRouter });
     if (enabledChannels.has('telegram')) adapters.set('telegram', telegram);
     lifecycle.registerQuiescer(() => telegram.stopForReset());
     internalBus.setTelegramChatIdResolver((token, options) => telegram.discoverChatId(token, options));

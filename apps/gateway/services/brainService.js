@@ -217,7 +217,7 @@ async function processAIChat(textMessage, remoteJid, metadata, adapter, opts = {
     const displayName = metadata.savedName || metadata.pushName || 'Desconocido';
     log.info('[IA] Generación iniciada.');
     
-    let payload = {
+    let payload = /** @type {any} */ ({
         user_id: remoteJid,
         message: textMessage,
         bot_profile: metadata.perfil || state.CURRENT_PROFILE,
@@ -230,8 +230,9 @@ async function processAIChat(textMessage, remoteJid, metadata, adapter, opts = {
         country: metadata.country,
         language: metadata.language,
         bio: metadata.bio,
-        is_business: metadata.isBusiness
-    };
+        is_business: metadata.isBusiness,
+        ...(opts.audio ? { audio: opts.audio } : {})
+    });
     let endpoint = BRAIN_API_URL;
     let contextVersion = opts.controlSnapshot?.contextVersion || null;
 

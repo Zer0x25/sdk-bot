@@ -199,12 +199,17 @@ class ContextMessage(BaseModel):
     author_kind: Literal["customer", "ai", "operator", "external_self", "system", "unknown"]
     content: str = Field(max_length=65536)
 
+class AudioPart(BaseModel):
+    data: str = Field(min_length=1, max_length=8_000_000)
+    mime: str = Field(min_length=1, max_length=64)
+
 class GenerateReplyRequest(ChatRequest):
     generation_id: str = Field(min_length=1, max_length=256)
     conversation_id: str = Field(min_length=1, max_length=128)
     context_version: str = Field(min_length=1, max_length=20, pattern=r"^[1-9][0-9]*$")
     through_message_id: str = Field(min_length=1, max_length=128)
     context: list[ContextMessage] = Field(max_length=500)
+    audio: AudioPart | None = None
 
 class AssistanceContextMessage(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
@@ -481,7 +486,8 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
         try:
             response_text, provider_used, _ = await generate_ai_response(
                 system_instruction=_system_instruction(request), message=request.message,
-                memory_history=_explicit_history(request.context), user_id=request.user_id)
+                memory_history=_explicit_history(request.context), user_id=request.user_id,
+                audio=request.audio.model_dump() if request.audio else None)
             try:
                 stored = save_generation(request.generation_id, fingerprint, request.context_version,
                                          response_text, provider_used, epoch=epoch)

@@ -17,5 +17,6 @@ def safe_log(msg: str):
         pass
 
 
-async def generate_ai_response(system_instruction: str, message: str, memory_history: list, user_id: str):
-    return await _generate_response(system_instruction, message, memory_history, user_id)
+async def generate_ai_response(system_instruction: str, message: str, memory_history: list, user_id: str,
+                               audio: dict | None = None):
+    return await _generate_response(system_instruction, message, memory_history, user_id, audio=audio)

@@ -12,6 +12,9 @@ class StandardMessage {
      *        Si viene de audio, `text` se rellena con esto para que el pipeline común
      *        (debounce/presencia/brain/humanSim) lo trate como texto normal.
      * @param {boolean} [params.isAudio] - true si el mensaje original fue audio/voice.
+     * @param {{data:string, mime:string}|null} [params.audio] - Audio nativo en base64
+     *        (data) y su mime. Solo se rellena cuando el modelo activo acepta audio
+     *        nativo verificado; en ese caso el brain recibe el audio sin pasar por STT.
      * @param {Object} [params.metadata] - Metadatos adicionales opcionales
      * @param {string|null} [params.metadata.pushName] - Nombre público
      * @param {string|null} [params.metadata.savedName] - Nombre en agenda
@@ -25,7 +28,7 @@ class StandardMessage {
      * @param {any} params.raw - Objeto crudo del canal (solo para casos de escape / media no estandarizada)
      * @param {string|null} [params.archiveMessageId] - ID durable para replay de ingreso
      */
-    constructor({ channel, remoteId, rawId, text, transcript, isAudio, metadata = {}, raw, archiveMessageId = null }) {
+    constructor({ channel, remoteId, rawId, text, transcript, isAudio, audio = null, metadata = {}, raw, archiveMessageId = null }) {
         this.channel = channel;
         this.remoteId = remoteId;
         this.rawId = rawId;
@@ -33,6 +36,8 @@ class StandardMessage {
         this.text = text || '';
         this.transcript = transcript || '';
         this.isAudio = Boolean(isAudio);
+        // Audio nativo (base64 + mime) cuando el modelo activo lo acepta verificado.
+        this.audio = audio || null;
         this.metadata = metadata;
         this.raw = raw;
         // Durable archive identity used only for replayable customer ingress.

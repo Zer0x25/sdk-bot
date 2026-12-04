@@ -386,3 +386,22 @@ def test_probe_marks_error_on_transient(fake_provider_server):
     result = asyncio.run(registry.probe_audio(provider, "fake-model"))
     assert result["status"] == "error"
     assert result["code"].startswith("HTTP_503")
+
+
+def test_generate_forwards_native_audio_to_the_provider(monkeypatch):
+    provider = _custom_provider("https://93.184.216.34/v1")
+    snapshot = ProviderSnapshot((provider,),
+                                ({"providerId": provider["id"], "modelId": "fake-model"},),
+                                5000, "runtime")
+    seen = {}
+
+    def fake_invoke(provider, model, messages, timeout, system, message, history, audio=None):
+        seen["audio"] = audio
+        return "ok"
+
+    monkeypatch.setattr(registry, "_invoke", fake_invoke)
+    audio = {"data": "AAAA", "mime": "audio/wav", "format": "wav"}
+    text, _label, _history = asyncio.run(
+        generate_with_snapshot(snapshot, "sys", "hola", [], audio))
+    assert text == "ok"
+    assert seen["audio"] == audio

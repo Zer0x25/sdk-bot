@@ -415,13 +415,14 @@ async def probe_audio(provider: dict, model: str) -> dict:
 
 
 async def generate_ai_response(system_instruction: str, message: str, memory_history: list,
-                               user_id: str, store: ProviderStore | None = None) -> tuple[str, str, list]:
+                               user_id: str, store: ProviderStore | None = None,
+                               audio: dict | None = None) -> tuple[str, str, list]:
     snapshot = build_snapshot(store)
-    return await generate_with_snapshot(snapshot, system_instruction, message, memory_history)
+    return await generate_with_snapshot(snapshot, system_instruction, message, memory_history, audio)
 
 
 async def generate_with_snapshot(snapshot: ProviderSnapshot, system_instruction: str, message: str,
-                                 memory_history: list) -> tuple[str, str, list]:
+                                 memory_history: list, audio: dict | None = None) -> tuple[str, str, list]:
     messages = [{"role": "system", "content": system_instruction}]
     messages.extend(memory_history)
     messages.append({"role": "user", "content": message})
@@ -434,7 +435,7 @@ async def generate_with_snapshot(snapshot: ProviderSnapshot, system_instruction:
             continue
         try:
             text = await call_provider(snapshot, provider, entry["modelId"], messages,
-                                       system_instruction, message, memory_history, started)
+                                       system_instruction, message, memory_history, started, audio)
             label = f"{provider['name']} ({entry['modelId']})"
             history = [*memory_history,
                        {"role": "user", "content": message},

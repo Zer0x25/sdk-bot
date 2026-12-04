@@ -33,7 +33,8 @@ const downloadWhatsappMedia = createAbortableMediaDownload(downloadMediaMessage)
 
 class WhatsappAdapter extends ChannelAdapter {
     constructor({ archive, attachmentStore, makeSocket = makeWASocket, loadAuth = useMultiFileAuthState,
-        download = downloadWhatsappMedia, transcribe = transcribeAudio, fetchWebVersion = fetchLatestWaWebVersion } = {}) {
+        download = downloadWhatsappMedia, transcribe = transcribeAudio, fetchWebVersion = fetchLatestWaWebVersion,
+        audioRouter = null } = {}) {
         super('whatsapp');
         this.sock = null;
         this.accountId = null;
@@ -42,6 +43,7 @@ class WhatsappAdapter extends ChannelAdapter {
         this.download = download;
         this.transcribe = transcribe;
         this.fetchWebVersion = fetchWebVersion;
+        this.audioRouter = audioRouter;
         this.webVersion = null;
         this.versionRefreshAttempted = false;
         this.attachmentStore = attachmentStore || null;
@@ -630,7 +632,7 @@ class WhatsappAdapter extends ChannelAdapter {
         const content = observation?.result.message.content;
         const text = content ? (content.type === 'text' ? content.text : content.caption || '') : extractTextMessage(msg);
         const metadata = extractUserMetadata(msg);
-        if (!text) return this._maybeHandleAudio(msg, metadata, sock, observation);
+        if (!text) return this._routeAudio(msg, metadata, sock, observation);
         this.emit('message', new StandardMessage({
             channel: 'whatsapp', remoteId: `whatsapp:${metadata.remoteJid}`,
             rawId: metadata.remoteJid, text,
@@ -671,6 +673,65 @@ class WhatsappAdapter extends ChannelAdapter {
             await Promise.allSettled([...this.attachmentTasks]);
             this.setStatus('disconnected');
         }
+    }
+
+    /** Decide native audio (verified model) vs the STT path. */
+    async _routeAudio(msg, metadata, sock, observation) {
+        if (this.audioRouter && await this.audioRouter.shouldUseNativeAudio()) {
+            return this._handleNativeAudio(msg, metadata, sock, observation);
+        }
+        return this._maybeHandleAudio(msg, metadata, sock, observation);
+    }
+
+    /** Send the audio natively to the Brain (no STT) when the model is verified. */
+    async _handleNativeAudio(msg, metadata, sock, observation) {
+        const audio = unwrap(msg?.message).audioMessage;
+        const messageId = observation?.result.message.id;
+        if (!audio || this.sock !== sock) return;
+        const seconds = Number(audio.seconds) || 0;
+        const maxSeconds = num('STT_MAX_SECONDS', 120);
+        if (seconds > maxSeconds) {
+            await this.transcriptions?.skip(messageId);
+            if (this.sock === sock) await this.sendMessage(`whatsapp:${metadata.remoteJid}`,
+                `🎤 Audio muy largo (${seconds}s). Máximo ${maxSeconds}s por ahora.`).catch(() => {});
+            return;
+        }
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(new Error('native audio deadline')), 30000);
+        timeout.unref?.();
+        try {
+            const media = await this.download(msg, 'stream', { options: { signal: controller.signal } }, {
+                logger: log, reuploadRequest: async m => m
+            });
+            let buffer;
+            try {
+                controller.signal.throwIfAborted();
+                if (Buffer.isBuffer(media)) buffer = media;
+                else {
+                    const chunks = []; let bytes = 0;
+                    for await (const chunk of media) {
+                        controller.signal.throwIfAborted();
+                        bytes += chunk.length;
+                        if (bytes > MAX_AUDIO_BYTES) throw new Error('Audio exceeds limit');
+                        chunks.push(chunk);
+                    }
+                    buffer = Buffer.concat(chunks);
+                }
+                if (!buffer?.length || buffer.length > MAX_AUDIO_BYTES) throw new Error('Invalid audio size');
+            } finally { if (!Buffer.isBuffer(media)) media?.destroy?.(); }
+            if (this.sock !== sock) return;
+            const mime = (audio.mimetype || 'audio/ogg').split(';')[0].trim() || 'audio/ogg';
+            log.info('🎤 [AUDIO NATIVO] Enviando audio al modelo sin STT.');
+            this.emit('message', new StandardMessage({
+                channel: 'whatsapp', remoteId: `whatsapp:${metadata.remoteJid}`, rawId: metadata.remoteJid,
+                text: '', transcript: '', isAudio: true,
+                audio: { data: buffer.toString('base64'), mime },
+                metadata: { ...metadata, isFromMe: msg.key.fromMe }, raw: msg,
+                archiveMessageId: messageId
+            }));
+        } catch (error) {
+            this.captureFailure(error?.code || 'WA_NATIVE_AUDIO_FAILED');
+        } finally { clearTimeout(timeout); }
     }
 
     /** Audio is enriched only after its original ID has committed. */

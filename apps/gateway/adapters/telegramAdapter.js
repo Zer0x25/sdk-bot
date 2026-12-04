@@ -35,16 +35,18 @@ function telegramMediaDescriptor(message) {
 }
 
 class TelegramAdapter extends ChannelAdapter {
-    /** @param {{archive?:any, attachmentStore?:any, getMe?:(input:any)=>Promise<any>, getUpdates?:(input:any)=>Promise<any>, updateMenu?:(token:string)=>Promise<any>, transcribe?:(buffer:Buffer,name:string,options:any)=>Promise<any>, sendHttpRequest?:(options:any,callback:(response:any)=>void)=>any, pollTimeoutMs?:number, retryMs?:number, discoveryTimeoutMs?:number, sendTimeoutMs?:number, presenceTimeoutMs?:number}} [options] */
+    /** @param {{archive?:any, attachmentStore?:any, getMe?:(input:any)=>Promise<any>, getUpdates?:(input:any)=>Promise<any>, updateMenu?:(token:string)=>Promise<any>, transcribe?:(buffer:Buffer,name:string,options:any)=>Promise<any>, sendHttpRequest?:(options:any,callback:(response:any)=>void)=>any, pollTimeoutMs?:number, retryMs?:number, discoveryTimeoutMs?:number, sendTimeoutMs?:number, presenceTimeoutMs?:number, audioRouter?:any}} [options] */
     constructor({ archive, attachmentStore, getMe = requestBotIdentity, getUpdates = requestUpdates, updateMenu = updateTelegramMenu, transcribe = transcribeAudio,
         sendHttpRequest = (...args) => https.request(...args), pollTimeoutMs = 35000, retryMs = 5000, discoveryTimeoutMs = 1500,
-        sendTimeoutMs = num('TELEGRAM_SEND_TIMEOUT_MS', 10000), presenceTimeoutMs = num('TELEGRAM_PRESENCE_TIMEOUT_MS', 3000) } = {}) {
+        sendTimeoutMs = num('TELEGRAM_SEND_TIMEOUT_MS', 10000), presenceTimeoutMs = num('TELEGRAM_PRESENCE_TIMEOUT_MS', 3000),
+        audioRouter = null } = {}) {
         super('telegram');
         this.pollerActive = false;
         this.lastUpdateId = null;
         this.token = null;
         this.accountId = null;
         this.adminChatId = null;
+        this.audioRouter = audioRouter;
         // Generación del loop de polling: al reconectar (ej: token nuevo
         // guardado desde el panel) la generación cambia y el loop viejo
         // termina solo, sin dejar dos loops compitiendo por getUpdates.
@@ -338,13 +340,17 @@ class TelegramAdapter extends ChannelAdapter {
                         if (observation.adminInbox) continue;
                         if (legacy.isAdminChannel ? captured.status === 'stale' : captured.status !== 'created') continue;
                         if (!legacy.isAdminChannel && (!stored || stored.content.type === 'oversized')) continue;
-                        if (legacy.audio && num('AUDIO_STT_ENABLED', 0) === 1) {
+                        if (legacy.audio) {
                             if (transcriptionFailure) continue;
+                            const session = { token, gen, signal, accountId,
+                                messageId: legacy.isAdminChannel ? null : stored.id };
                             try {
-                                await this._maybeHandleAudio(updates.result[i], legacy.message, {
-                                    token, gen, signal, accountId,
-                                    messageId: legacy.isAdminChannel ? null : stored.id
-                                });
+                                const useNative = this.audioRouter && await this.audioRouter.shouldUseNativeAudio();
+                                if (useNative) {
+                                    await this._handleNativeAudio(updates.result[i], legacy.message, session);
+                                } else if (num('AUDIO_STT_ENABLED', 0) === 1) {
+                                    await this._maybeHandleAudio(updates.result[i], legacy.message, session);
+                                }
                             } catch (error) {
                                 transcriptionFailure = true;
                                 const code = /** @type {any} */ (error)?.code || 'TG_TRANSCRIPTION_FAILED';
@@ -453,6 +459,63 @@ class TelegramAdapter extends ChannelAdapter {
 
     async requestPairingCode() {
         throw new Error('Telegram no soporta requestPairingCode');
+    }
+
+    /**
+     * 🎤 Audio nativo (Telegram): descarga el voice/audio y lo emite en base64
+     * para que el Brain lo envíe al modelo sin pasar por STT.
+     * @param {any} update
+     * @param {any} msg
+     * @param {{token:string, gen:number, signal:AbortSignal, accountId:string, messageId:string|null}} session
+     */
+    async _handleNativeAudio(update, msg, session) {
+        const current = () => this.isCurrent(session.gen, session.token) && !session.signal.aborted;
+        if (!current()) return;
+        const voiceOrAudio = msg.voice || msg.audio;
+        if (!voiceOrAudio || typeof voiceOrAudio.file_id !== 'string') return;
+        const tgChatId = String(msg.chat.id);
+        const isAdmin = (tgChatId === this.adminChatId);
+        const pushName = msg.from?.first_name || 'Desconocido';
+        const username = msg.from?.username;
+        const fullName = username ? `${pushName} (@${username})` : pushName;
+        const seconds = Number(voiceOrAudio.duration) || 0;
+        const maxSeconds = num('STT_MAX_SECONDS', 120);
+        if (seconds > maxSeconds) {
+            if (!current()) return;
+            await abortable(Promise.resolve().then(() => this.sendMessage(`telegram:${tgChatId}`,
+                `🎤 Audio muy largo (${seconds}s). Máximo ${maxSeconds}s por ahora.`)), session.signal).catch(() => {});
+            return;
+        }
+        let buffer;
+        try {
+            const info = /** @type {any} */ (await fetchJson(
+                `https://api.telegram.org/bot${session.token}/getFile?file_id=${encodeURIComponent(voiceOrAudio.file_id)}`,
+                session.signal));
+            if (!current()) return;
+            if (!info || !info.ok || !info.result || !info.result.file_path) {
+                log.warn('🎤 TG getFile falló (audio nativo).');
+                return;
+            }
+            buffer = await downloadBytes(`https://api.telegram.org/file/bot${session.token}/${info.result.file_path}`,
+                session.signal);
+            if (!current()) return;
+            if (!buffer || !buffer.length) { log.warn('🎤 TG no se pudo descargar el audio nativo.'); return; }
+        } catch (err) {
+            if (current()) logError.error(`🎤 Error descargando audio nativo TG (${safeErrorLabel(err)}).`);
+            return;
+        }
+        if (!current()) return;
+        const mime = typeof voiceOrAudio.mime_type === 'string'
+            ? voiceOrAudio.mime_type.split(';')[0].trim() : 'audio/ogg';
+        log.info('🎤 [AUDIO NATIVO TG] Enviando audio al modelo sin STT.');
+        this.emit('message', new StandardMessage({
+            channel: 'telegram', remoteId: `telegram:${tgChatId}`, rawId: tgChatId,
+            text: '', transcript: '', isAudio: true,
+            audio: { data: buffer.toString('base64'), mime: mime || 'audio/ogg' },
+            metadata: { pushName: fullName, savedName: null, phoneNumber: null, lid: tgChatId,
+                isBusiness: false, country: 'Desconocido', isFromMe: false, isAdminChannel: isAdmin }, raw: msg,
+            archiveMessageId: session.messageId
+        }));
     }
 
     /**
