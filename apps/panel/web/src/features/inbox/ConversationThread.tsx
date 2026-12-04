@@ -798,6 +798,7 @@ function ConversationThreadComponent(props: Props) {
                 <h3>{conversation ? contactDisplayLabel(conversation) : 'Contacto sin nombre'}</h3>
               </div>
               <dl className="detail-list">
+                <div><dt>Teléfono</dt><dd>{conversation?.contactPhone ? `+${conversation.contactPhone}` : 'No disponible'}</dd></div>
                 <div><dt>Estado</dt><dd>{conversation?.control.lifecycle === 'open' ? 'Abierta' : 'Resuelta'}</dd></div>
                 <div><dt>Permiso</dt><dd>{conversation?.control.accessPolicy === 'allowed' ? 'Permitido' : conversation?.control.accessPolicy === 'ignored' ? 'Ignorado' : 'Neutro'}</dd></div>
                 <div><dt>Atención</dt><dd>{conversation?.control.automationMode === 'human' ? 'Humana' : conversation?.control.automationMode === 'off' ? 'Pausada' : 'IA'}</dd></div>

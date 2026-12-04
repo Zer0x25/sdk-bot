@@ -428,7 +428,9 @@ test('v1 conversation reads project safe contacts, filter/paginate stably, and k
         const unnamed = response.items.find(item => item.id === unnamedMessage.message.conversationId);
         assert.ok(ana && bea);
         assert.equal(ana.identityFallback, null);
+        assert.equal(ana.contactPhone, '111');
         assert.deepEqual(unnamed.identityFallback, { kind: 'phone', value: '56912345679' });
+        assert.equal(unnamed.contactPhone, '56912345679');
         assert.equal(ana.unreadCount, 2);
         assert.equal(bea.control.automationMode, 'human');
         assert.equal(response.items.find(item => item.id === empty.conversation_id).historyCoverage.capturingSince, null);
@@ -468,6 +470,7 @@ test('v1 conversation reads project safe contacts, filter/paginate stably, and k
         assert.equal(detail.channelCapabilities.attachments, true);
         const unnamedDetail = assertValid('ConversationResponse', await (await request(`/v1/conversations/${unnamedMessage.message.conversationId}`)).json());
         assert.deepEqual(unnamedDetail.conversation.identityFallback, { kind: 'phone', value: '56912345679' });
+        assert.equal(unnamedDetail.conversation.contactPhone, '56912345679');
         const messagePage = assertValid('MessagesResponse', await (await request(`/v1/conversations/${alice1.message.conversationId}/messages?limit=1`)).json());
         assert.equal(messagePage.items.length, 1);
         assert.ok(messagePage.nextCursor);

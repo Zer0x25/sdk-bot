@@ -71,6 +71,7 @@ export function ConversationDetails({ conversation, account, selected = false, l
         <p>{account ? channelNames[account.channel] : 'Canal no disponible'}</p>
       </div>
       <dl className="detail-list">
+        <div><dt>Teléfono</dt><dd>{conversation.contactPhone ? `+${conversation.contactPhone}` : 'No disponible'}</dd></div>
         <div><dt>Canal</dt><dd>{account ? channelNames[account.channel] : 'No disponible'}</dd></div>
         <div><dt>Estado del canal</dt><dd>{account ? accountStatusNames[account.status] : 'No disponible'}</dd></div>
         <div><dt>Permiso</dt><dd>{accessLabel(conversation.control.accessPolicy)}</dd></div>

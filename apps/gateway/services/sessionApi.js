@@ -457,6 +457,13 @@ function exactWhatsappLid(identity) {
     return /^([1-9][0-9]{0,31})@lid$/.exec(identity.exactValue)?.[1] ?? null;
 }
 
+function exactWhatsappPhoneValue(row) {
+    if (row.channel !== 'whatsapp') return null;
+    const identities = Array.isArray(row.identity_keys) ? row.identity_keys : [];
+    const phones = new Set(identities.map(exactWhatsappPhone).filter(Boolean));
+    return phones.size === 1 ? [...phones][0] : null;
+}
+
 function identityFallback(row) {
     // Telegram stores its numeric chat ID in the legacy `lid` field. It is not
     // a WhatsApp LID and must never be displayed as one.
@@ -570,11 +577,12 @@ function projectConversation(row, projection, globalPolicy, nowMs, authority = '
             ? { kind: 'provider_sync_observed', capturingSince: row.first_ingested_at || null }
             : { kind: 'partial_import', capturingSince: row.first_ingested_at || null };
     const displayName = match.contact?.displayName || null;
+    const safeIdentity = !control.requiresReview && !match.conflict;
     return assertValid('Conversation', {
         id: row.id, accountId: row.account_id, contactId: row.contact_id,
         displayName,
-        identityFallback: !displayName && !control.requiresReview && !match.conflict
-            ? identityFallback(row) : null,
+        identityFallback: !displayName && safeIdentity ? identityFallback(row) : null,
+        contactPhone: safeIdentity ? exactWhatsappPhoneValue(row) : null,
         canonicalIdentityId: row.canonical_id, control: control.control,
         aggregateVersion: row.aggregate_version, lastActivityAt: row.last_activity_at,
         historyCoverage, unreadCount: row.unread_count,

@@ -703,6 +703,8 @@ export interface components {
             aggregateVersion: components["schemas"]["Version"];
             canonicalIdentityId: components["schemas"]["Id"];
             contactId: components["schemas"]["Id"];
+            /** @description Teléfono WhatsApp exacto en dígitos aunque exista displayName; null si no es único, hay revisión/conflicto o no es WhatsApp. */
+            contactPhone?: string | null;
             control: components["schemas"]["ConversationControl"];
             displayName?: string | null;
             historyCoverage: components["schemas"]["HistoryCoverage"];

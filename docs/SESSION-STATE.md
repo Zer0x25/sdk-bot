@@ -2391,3 +2391,24 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   generación cayó de OpenRouter (timeout de 25 s) a Gemini. No se envió ni guardó
   ningún mensaje. Evidencia y límites: [F10.1](F10.1-ASISTENCIA-OPERADOR.md),
   [BUG-095](BACKLOG.md).
+
+## BUG-096 — teléfono exacto en la ficha de bandeja — 2026-12-03
+
+- La ficha derecha no mostraba número cuando la conversación tenía nombre porque
+  `identityFallback` solo aplica a conversaciones sin nombre. Se añadió
+  `Conversation.contactPhone` opcional, independiente de `displayName`, derivado
+  de un JID `@s.whatsapp.net` o identidad `phone` E.164 archivados y únicos.
+  Conflicto, revisión, múltiples teléfonos, formatos inválidos, LID-only y
+  Telegram devuelven `null`; no se usa la agenda legacy como alias.
+- La ficha y el drawer muestran `+<dígitos>` o «No disponible».
+  `ConversationDetails.test.tsx` cubre el render con nombre y teléfono.
+- Validación: raíz **19/19** contratos; `cd apps/gateway && npm run check` pasa
+  con lint/typecheck, Panel **88/88**, build servido **1/1** y Gateway **629/629**;
+  API/proyección **23/23**. `git diff --check` limpio.
+- Despliegue Docker: se reconstruyeron y recrearon solo Gateway y Panel. Gateway
+  healthy, WhatsApp reconectó con la sesión guardada (un `405` y reintento con
+  revisión alternativa), Panel healthy y HTTP 200. La API real devolvió
+  `contactPhone: "56926426947"` para Jaime aunque `displayName` estuviera
+  presente; la ficha renderizada mostró `Teléfono +56926426947`. La conversación
+  LID-only devolvió `null`. No se envió ni guardó ningún mensaje y no se hizo
+  reset. Evidencia: [INBOX-CONTACT-PHONE](INBOX-CONTACT-PHONE.md).

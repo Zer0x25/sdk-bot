@@ -40,25 +40,31 @@ test('conversation fallback prefers names and shows only an exact phone or LID f
     });
     assert.equal(named.displayName, 'Ana Pérez');
     assert.equal(named.identityFallback, null);
+    assert.equal(named.contactPhone, '56912345678');
 
     const unnamedPhone = project(row([phoneIdentity]));
     assert.equal(unnamedPhone.displayName, null);
     assert.deepEqual(unnamedPhone.identityFallback, { kind: 'phone', value: '56912345678' });
+    assert.equal(unnamedPhone.contactPhone, '56912345678');
 
     const typedPhone = project(row([{ kind: 'phone', exactValue: '+56912345678' }]));
     assert.deepEqual(typedPhone.identityFallback, { kind: 'phone', value: '56912345678' });
+    assert.equal(typedPhone.contactPhone, '56912345678');
 
     const linked = project(row([phoneIdentity, lidIdentity]));
     assert.deepEqual(linked.identityFallback, { kind: 'phone', value: '56912345678' });
+    assert.equal(linked.contactPhone, '56912345678');
 
     const lidWithoutAgenda = project(row([lidIdentity]));
     assert.deepEqual(lidWithoutAgenda.identityFallback, { kind: 'lid', value: '272048244940855' });
+    assert.equal(lidWithoutAgenda.contactPhone, null);
 
     const namedLid = project(row([lidIdentity]), {
         oldLidKey: { phone: null, lid: '272048244940855', savedName: 'Bea Soto', estado: 'neutro' }
     });
     assert.equal(namedLid.displayName, 'Bea Soto');
     assert.equal(namedLid.identityFallback, null);
+    assert.equal(namedLid.contactPhone, null);
 
     // Legacy phone/lid fields are plain digits, but a phone is not an archived
     // alias just because the conversation matched that row by its LID.
@@ -66,6 +72,7 @@ test('conversation fallback prefers names and shows only an exact phone or LID f
         oldLidKey: { phone: '56912345678', lid: '272048244940855', estado: 'neutro' }
     });
     assert.deepEqual(legacyPhone.identityFallback, { kind: 'lid', value: '272048244940855' });
+    assert.equal(legacyPhone.contactPhone, null);
 });
 
 test('conversation fallback hides ambiguous, invalid, unreviewed, Telegram and internal IDs', () => {
@@ -76,16 +83,24 @@ test('conversation fallback hides ambiguous, invalid, unreviewed, Telegram and i
     });
     assert.equal(ambiguousContact.displayName, null);
     assert.equal(ambiguousContact.identityFallback, null);
+    assert.equal(ambiguousContact.contactPhone, null);
     assert.equal(ambiguousContact.requiresReview, true);
 
     assert.equal(project(row([phone], { requiresReview: true })).identityFallback, null);
+    assert.equal(project(row([phone], { requiresReview: true })).contactPhone, null);
     assert.equal(project(row([{ kind: 'whatsapp_jid', exactValue: '56912345678@c.us' }])).identityFallback, null);
+    assert.equal(project(row([{ kind: 'whatsapp_jid', exactValue: '56912345678@c.us' }])).contactPhone, null);
     assert.equal(project(row([{ kind: 'whatsapp_jid', exactValue: '1234567890123456@s.whatsapp.net' }])).identityFallback, null);
-    assert.equal(project(row([
+    assert.equal(project(row([{ kind: 'whatsapp_jid', exactValue: '1234567890123456@s.whatsapp.net' }])).contactPhone, null);
+    const multiplePhones = project(row([
         phone,
         { kind: 'whatsapp_jid', exactValue: '56812345678@s.whatsapp.net' },
         { kind: 'whatsapp_lid', exactValue: '272048244940855@lid' }
-    ])).identityFallback, null);
+    ]));
+    assert.equal(multiplePhones.identityFallback, null);
+    assert.equal(multiplePhones.contactPhone, null);
     assert.equal(project(row([{ kind: 'telegram_chat_id', exactValue: '-9007199254740993' }], { channel: 'telegram' })).identityFallback, null);
+    assert.equal(project(row([{ kind: 'telegram_chat_id', exactValue: '-9007199254740993' }], { channel: 'telegram' })).contactPhone, null);
     assert.equal(project(row([])).identityFallback, null); // canonical_id is an internal UUID, never a label
+    assert.equal(project(row([])).contactPhone, null);
 });
