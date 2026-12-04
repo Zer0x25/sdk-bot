@@ -38,6 +38,7 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
     models_error_body: ClassVar[str] = ""
     chat_status: ClassVar[int] = 200
     chat_error_body: ClassVar[str] = ""
+    chat_content: ClassVar[str] = "OK"
 
     def log_message(self, *_args):
         pass
@@ -67,7 +68,7 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
             return self._json(self.chat_status, {"error": self.chat_error_body})
         self._json(200, {
             "id": "chatcmpl-test", "object": "chat.completion", "created": 0, "model": "fake-model",
-            "choices": [{"index": 0, "message": {"role": "assistant", "content": "OK"}, "finish_reason": "stop"}],
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": self.chat_content}, "finish_reason": "stop"}],
         })
 
 
@@ -79,6 +80,7 @@ def fake_provider_server():
     FakeProviderHandler.models_error_body = ""
     FakeProviderHandler.chat_status = 200
     FakeProviderHandler.chat_error_body = ""
+    FakeProviderHandler.chat_content = "OK"
     server = ThreadingHTTPServer(("127.0.0.1", 0), FakeProviderHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -376,6 +378,17 @@ def test_probe_marks_unsupported_on_4xx(fake_provider_server):
     assert result["code"].startswith("HTTP_400")
     assert "super-secret-key" not in json.dumps(result)
     assert "audio not supported" not in json.dumps(result)
+
+
+def test_probe_marks_error_on_empty_text(fake_provider_server):
+    # 200 OK pero sin texto: el modelo aceptó audio pero no devolvió nada.
+    # No debe marcarse verified (inconcluyente -> error).
+    FakeProviderHandler.chat_content = ""
+    base = f"http://127.0.0.1:{fake_provider_server.server_port}/v1"
+    provider = _custom_provider(base)
+    result = asyncio.run(registry.probe_audio(provider, "fake-model"))
+    assert result["status"] == "error"
+    assert result["code"] == "EMPTY_PROVIDER_RESPONSE"
 
 
 def test_probe_marks_error_on_transient(fake_provider_server):

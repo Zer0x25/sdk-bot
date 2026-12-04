@@ -100,3 +100,23 @@ test('transcribeAudio: cancellation reaches fetch and never retries a replaced s
     assert.strictEqual(await transcribeAudio(Buffer.from('audio'), 'wa.ogg', { signal: controller.signal }), null);
     assert.strictEqual(calls.length, 1);
 });
+
+test('transcribeAudio: STT_ENABLED=0 -> fail-fast sin tocar fetch', async () => {
+    const configPath = require.resolve('../config');
+    const sttPath = require.resolve('../services/stt');
+    const saved = process.env.STT_ENABLED;
+    process.env.STT_ENABLED = '0';
+    delete require.cache[configPath];
+    delete require.cache[sttPath];
+    try {
+        const { transcribeAudio: disabled } = require('../services/stt');
+        calls = [];
+        const out = await disabled(Buffer.from('audio'), 'wa.ogg');
+        assert.strictEqual(out, null);
+        assert.strictEqual(calls.length, 0, 'no debe llamar al servicio STT');
+    } finally {
+        if (saved === undefined) delete process.env.STT_ENABLED; else process.env.STT_ENABLED = saved;
+        delete require.cache[configPath];
+        delete require.cache[sttPath];
+    }
+});

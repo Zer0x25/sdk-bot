@@ -6,6 +6,9 @@ export BRAIN_PORT="${BRAIN_PORT:-5100}" BRAIN_HOST="${BRAIN_HOST:-127.0.0.1}"
 export STATUS_HOST=127.0.0.1 INTERNAL_BUS_HOST=127.0.0.1 ADMIN_WEB_HOST=127.0.0.1
 export STATUS_PORT="${STATUS_PORT:-5300}" INTERNAL_BUS_PORT="${INTERNAL_BUS_PORT:-5400}" ADMIN_WEB_PORT="${ADMIN_WEB_PORT:-5201}"
 export BRAIN_API_BASE="http://127.0.0.1:$BRAIN_PORT" GATEWAY_INTERNAL_URL="http://127.0.0.1:$INTERNAL_BUS_PORT"
+# Termux no ejecuta STT (solo Docker): se desactiva explícitamente para que el
+# gateway no intente transcribir ni reintente contra un servicio inexistente.
+export STT_ENABLED="${STT_ENABLED:-0}" AUDIO_STT_ENABLED="${AUDIO_STT_ENABLED:-0}"
 # Prioriza una clave existente del panel y usa la generada para este deploy si no hay una.
 SDK_PANEL_GATEWAY_SECRET="$(node - "$REPO/gateway/panel/.env" "$REPO/gateway/panel/termux-secret" <<'JS'
 const fs = require('fs');

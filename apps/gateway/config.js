@@ -19,6 +19,10 @@ const STT_API_URL = process.env.STT_API_URL || (process.env.NODE_ENV === 'produc
 // Tope de espera por audio (ADR-004: todo fetch lleva timeout explícito).
 // La transcripción en CPU puede tardar; 60s cubre audios cortos en base int8.
 const STT_TIMEOUT_MS = num('STT_TIMEOUT_MS', 60000);
+// Interruptor explícito del cliente STT. En despliegues sin servicio STT
+// (p. ej. Termux) se fija STT_ENABLED=0 y transcribeAudio() hace fail-fast:
+// devuelve null sin reintentos ni ruido. Por defecto habilitado (Docker).
+const STT_ENABLED = num('STT_ENABLED', 1) === 1;
 
 // 🔐 S1 — API key del brain. El gateway la toma de process.env o, por defecto,
 // de brain/.env (misma fuente que el brain; se pega UNA sola vez, gitignored).
@@ -96,6 +100,7 @@ module.exports = {
     BRAIN_API_KEY: getBrainApiKey(),
     STT_API_URL,
     STT_TIMEOUT_MS,
+    STT_ENABLED,
     CONTACTS_FILE_PATH,
     SETTINGS_FILE_PATH,
     state,

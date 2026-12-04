@@ -1138,9 +1138,14 @@ function startInternalBus(opts = {}) {
         getContactsDB, opts.getChannelStatus, opts.controlService, opts.getAdapter,
         async () => (await getAvailableProfiles()) || [], opts.attachmentStore,
         opts.assistConversation || requestConversationAssistance,
-        { getAiConfig, createAiProvider, updateAiProvider, deleteAiProvider, setAiRouting,
+        { getAiConfig,
+            createAiProvider: async provider => { const result = await createAiProvider(provider); opts.onAiMutation?.(); return result; },
+            updateAiProvider: async (id, updates) => { const result = await updateAiProvider(id, updates); opts.onAiMutation?.(); return result; },
+            deleteAiProvider: async (id, version) => { const result = await deleteAiProvider(id, version); opts.onAiMutation?.(); return result; },
+            setAiRouting: async (version, cascade) => { const result = await setAiRouting(version, cascade); opts.onAiMutation?.(); return result; },
             getAiModels, refreshAiModels, testAiProvider, getAiAudit,
-            getAiAudioCapabilities, probeAiAudio });
+            getAiAudioCapabilities,
+            probeAiAudio: async (providerId, modelId) => { const result = await probeAiAudio(providerId, modelId); opts.onAiMutation?.(); return result; } });
     const lifecycle = opts.lifecycle ?? createResetLifecycle();
     const effects = {
         ...createLegacyProcessEffects(lifecycle, opts.processEffectDeps),

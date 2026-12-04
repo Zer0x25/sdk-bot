@@ -18,7 +18,7 @@
  * El gateway es quien "normaliza audio -> texto" (filosofía de StandardMessage
  * y ADR-003: dueño único del transporte por canal). El brain nunca ve audio.
  */
-const { STT_API_URL, STT_TIMEOUT_MS } = require('../config');
+const { STT_API_URL, STT_TIMEOUT_MS, STT_ENABLED } = require('../config');
 const { num } = require('../tuning');
 const { cat, safeErrorLabel } = require('./logger');
 
@@ -43,6 +43,10 @@ const RETRY_BACKOFF_MS = 1500;
  * @returns {Promise<string|null>} texto transcrito, o null si no se pudo
  */
 async function transcribeAudio(audioBuffer, filename, opts = {}) {
+    if (!STT_ENABLED) {
+        // Despliegue sin STT (p. ej. Termux): fail-fast, sin reintentos ni ruido.
+        return null;
+    }
     if (!Buffer.isBuffer(audioBuffer) || audioBuffer.length === 0) {
         log.warn('⚠️ STT: audio vacío, se ignora.');
         return null;

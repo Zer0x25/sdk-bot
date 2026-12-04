@@ -15,6 +15,8 @@ const { setTimeout: delay, setImmediate: yieldLoop } = require('node:timers/prom
 const log = cat('TELEGRAM');
 const logError = cat('ERROR');
 const MAX_ATTACHMENT_DOWNLOAD_BYTES = 16 * 1024 * 1024;
+// Tope del base64 que el brain acepta (AudioPart.data max_length = 8 MB).
+const MAX_NATIVE_AUDIO_BASE64 = 8_000_000;
 
 function telegramMediaDescriptor(message) {
     let media, type;
@@ -487,6 +489,13 @@ class TelegramAdapter extends ChannelAdapter {
             return;
         }
         let buffer;
+        const fallback = () => {
+            if (num('AUDIO_STT_ENABLED', 0) === 1) {
+                log.warn('↻ Audio nativo TG falló; se intenta STT.');
+                return this._maybeHandleAudio(update, msg, session);
+            }
+            return undefined;
+        };
         try {
             const info = /** @type {any} */ (await fetchJson(
                 `https://api.telegram.org/bot${session.token}/getFile?file_id=${encodeURIComponent(voiceOrAudio.file_id)}`,
@@ -494,24 +503,29 @@ class TelegramAdapter extends ChannelAdapter {
             if (!current()) return;
             if (!info || !info.ok || !info.result || !info.result.file_path) {
                 log.warn('🎤 TG getFile falló (audio nativo).');
-                return;
+                return fallback();
             }
             buffer = await downloadBytes(`https://api.telegram.org/file/bot${session.token}/${info.result.file_path}`,
                 session.signal);
             if (!current()) return;
-            if (!buffer || !buffer.length) { log.warn('🎤 TG no se pudo descargar el audio nativo.'); return; }
+            if (!buffer || !buffer.length) { log.warn('🎤 TG no se pudo descargar el audio nativo.'); return fallback(); }
         } catch (err) {
             if (current()) logError.error(`🎤 Error descargando audio nativo TG (${safeErrorLabel(err)}).`);
-            return;
+            return fallback();
         }
         if (!current()) return;
         const mime = typeof voiceOrAudio.mime_type === 'string'
             ? voiceOrAudio.mime_type.split(';')[0].trim() : 'audio/ogg';
+        const data = buffer.toString('base64');
+        if (data.length > MAX_NATIVE_AUDIO_BASE64) {
+            log.warn('🎤 Audio nativo TG demasiado grande para el brain; se descarta.');
+            return fallback();
+        }
         log.info('🎤 [AUDIO NATIVO TG] Enviando audio al modelo sin STT.');
         this.emit('message', new StandardMessage({
             channel: 'telegram', remoteId: `telegram:${tgChatId}`, rawId: tgChatId,
             text: '', transcript: '', isAudio: true,
-            audio: { data: buffer.toString('base64'), mime: mime || 'audio/ogg' },
+            audio: { data, mime: mime || 'audio/ogg' },
             metadata: { pushName: fullName, savedName: null, phoneNumber: null, lid: tgChatId,
                 isBusiness: false, country: 'Desconocido', isFromMe: false, isAdminChannel: isAdmin }, raw: msg,
             archiveMessageId: session.messageId

@@ -141,7 +141,10 @@ async function startGateway(lifecycle) {
     archiveRetention = await require('./services/conversations/retention').startRetention(conversationArchive,
         () => log.error('Archivo: falló la purga diaria; revisar retención.'), attachmentStore);
     registerGatewayResetRetention(lifecycle, archiveRetention);
+    const { createAudioRouter } = require('./services/audioRouting');
+    const audioRouter = createAudioRouter();
     internalBus.startInternalBus({ lifecycle, archive: conversationArchive, attachmentStore, controlService: conversationControl,
+        onAiMutation: () => audioRouter.invalidate(),
         getAdapter: (channel, accountId) => {
             const adapter = adapters.get(channel);
             return adapter?.accountId === accountId ? adapter : null;
@@ -154,8 +157,6 @@ async function startGateway(lifecycle) {
     log.info('Iniciando Hub de Canales del Gateway...');
 
     // 1. Iniciar WhatsApp
-    const { createAudioRouter } = require('./services/audioRouting');
-    const audioRouter = createAudioRouter();
     const whatsapp = new WhatsappAdapter({ archive: conversationArchive, attachmentStore, audioRouter });
     if (enabledChannels.has('whatsapp')) adapters.set('whatsapp', whatsapp);
     lifecycle.registerQuiescer(() => whatsapp.stopForReset());

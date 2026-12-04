@@ -30,6 +30,8 @@ const SELF_ECHO_INITIAL_DELAY_MS = 500;
 const SELF_ECHO_RECHECK_MS = 100;
 const SELF_ECHO_MAX_SETTLE_MS = 5000;
 const downloadWhatsappMedia = createAbortableMediaDownload(downloadMediaMessage);
+// Tope del base64 que el brain acepta (AudioPart.data max_length = 8 MB).
+const MAX_NATIVE_AUDIO_BASE64 = 8_000_000;
 
 class WhatsappAdapter extends ChannelAdapter {
     constructor({ archive, attachmentStore, makeSocket = makeWASocket, loadAuth = useMultiFileAuthState,
@@ -721,15 +723,25 @@ class WhatsappAdapter extends ChannelAdapter {
             } finally { if (!Buffer.isBuffer(media)) media?.destroy?.(); }
             if (this.sock !== sock) return;
             const mime = (audio.mimetype || 'audio/ogg').split(';')[0].trim() || 'audio/ogg';
+            const data = buffer.toString('base64');
+            // El brain limita AudioPart.data a 8 MB; evita un 422 por base64 grande.
+            if (data.length > MAX_NATIVE_AUDIO_BASE64) {
+                throw Object.assign(new Error('Native audio too large'), { code: 'WA_NATIVE_AUDIO_TOO_LARGE' });
+            }
             log.info('🎤 [AUDIO NATIVO] Enviando audio al modelo sin STT.');
             this.emit('message', new StandardMessage({
                 channel: 'whatsapp', remoteId: `whatsapp:${metadata.remoteJid}`, rawId: metadata.remoteJid,
                 text: '', transcript: '', isAudio: true,
-                audio: { data: buffer.toString('base64'), mime },
+                audio: { data, mime },
                 metadata: { ...metadata, isFromMe: msg.key.fromMe }, raw: msg,
                 archiveMessageId: messageId
             }));
         } catch (error) {
+            // Fallback a STT cuando está habilitado (Docker); en Termux se descarta.
+            if (num('AUDIO_STT_ENABLED', 0) === 1 && this.transcriptions) {
+                log.warn(`↻ Audio nativo falló (${safeErrorLabel(error)}); se intenta STT.`);
+                return this._maybeHandleAudio(msg, metadata, sock, observation);
+            }
             this.captureFailure(error?.code || 'WA_NATIVE_AUDIO_FAILED');
         } finally { clearTimeout(timeout); }
     }
