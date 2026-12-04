@@ -1,7 +1,7 @@
 # BUG-094 — Referencia de conversaciones WhatsApp sin nombre
 
-Fecha: 2026-12-03. Implementación local en el árbol de trabajo; sin commit ni
-despliegue por el alcance solicitado.
+Fecha: 2026-12-03. Implementación fusionada en `ea7354f`; sin despliegue ni
+reinicio de una instancia activa.
 
 ## Comportamiento
 
@@ -63,8 +63,10 @@ ver el nuevo DTO; no se reinició una instancia activa.
 - Prueba focal repetida tras cambiar el fixture HTTP a un teléfono de formato
   realista: `node --test tests/conversationArchive.test.js tests/sessionApiIdentityFallback.test.js`
   (**23/23**).
+- Verificación de cierre en `ea7354f`: API/proyección **23/23** y
+  `ConversationList.test.tsx` **2/2**.
 - `npm ci` en `apps/gateway` y `apps/panel`: sin vulnerabilidades reportadas.
 - `git diff --check`: limpio.
 
 No se reinició una instancia, no se conectó WhatsApp y no se comprobó la vista
-contra registros activos. No se creó commit ni despliegue.
+contra registros activos. Commit `ea7354f`; sin despliegue.

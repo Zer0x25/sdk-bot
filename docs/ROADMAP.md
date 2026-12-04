@@ -435,7 +435,8 @@ el fallback no los usa. Los registros legacy de `contacts_db.json` guardan
 `phone` y `lid` como dígitos y sus nombres se resuelven solo por match exacto y único. La
 vista permite editar acceso y perfil por conversación mediante PATCH v1 con `controlVersion` y
 `conversations:write`; actores de solo lectura ven valores sin controles de
-edición. La ficha de Bandeja muestra los mismos valores. `GET /profiles` entrega
+edición. La ficha de Bandeja muestra los mismos valores. BUG-094 quedó cerrado en
+`ea7354f`. `GET /profiles` entrega
 solo claves/nombres, y la actualización valida el inventario de perfiles en
 ControlService. No se añadieron operadores con grants limitados ni se usaron rutas
 legacy para estas acciones; BUG-024 conserva su alcance explícito.

@@ -2348,5 +2348,7 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   Repetición focal de API/proyección tras ajustar el teléfono sintético a formato
   realista: **23/23**. `git diff --check` limpio. Sin datos runtime como fixtures ni
   revisión en cuenta WhatsApp real.
-- Sin commit/despliegue por el alcance de esta tarea; no marcar BUG-094 cerrado
-  en backlog hasta cerrar la unidad con commit.
+- Cierre 2026-12-03: commit `ea7354f`, ya fusionado en `origin/main`. BUG-094
+  queda cerrado en backlog. Verificación de cierre: API/proyección 23/23,
+  `ConversationList.test.tsx` 2/2 y `git diff --check` limpio. No se reinició una
+  instancia ni se desplegó.
