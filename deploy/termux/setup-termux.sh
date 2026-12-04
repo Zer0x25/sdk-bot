@@ -14,8 +14,8 @@ node -e 'if (+process.versions.node.split(".")[0] < 22 || (+process.versions.nod
 
 # Detener procesos supervisados antes de sustituir dependencias compartidas.
 for service in brain gateway panel; do
-    if [ -d "$SVDIR/sdk-$service/supervise" ]; then
-        SVDIR="$SVDIR" sv down "sdk-$service"
+    if [ -d "$SVDIR/sdk-$service" ]; then
+        SVDIR="$SVDIR" sv down "sdk-$service" >/dev/null 2>&1 || true
     fi
 done
 
