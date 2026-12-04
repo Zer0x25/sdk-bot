@@ -189,7 +189,9 @@ async function startGateway(lifecycle) {
 
     whatsapp.on('message', stdMsg => {
         if (lifecycle.phase !== 'ready') return;
-        if (stdMsg.archiveMessageId) { void legacyDispatchPump.trigger(); return; }
+        // El audio nativo ya quedó archivado antes de emitirse; se procesa directo.
+        // Texto/transcripción STT siguen el replay durable del pump.
+        if (stdMsg.archiveMessageId && !stdMsg.audio) { void legacyDispatchPump.trigger(); return; }
         runChannelWork('WhatsApp', markResetInitiator => handleIncomingMessage(stdMsg, { onResetInitiator: markResetInitiator }));
     });
 
@@ -265,7 +267,8 @@ async function startGateway(lifecycle) {
         if (lifecycle.phase !== 'ready') return;
         // ÚNICO dueño de getUpdates. Los mensajes de clientes usan el replay
         // durable; el texto administrativo se procesa desde su inbox SQLite.
-        if (stdMsg.archiveMessageId) { void legacyDispatchPump.trigger(); return; }
+        // El audio nativo ya está archivado: se procesa directo (el pump no lo reenvía).
+        if (stdMsg.archiveMessageId && !stdMsg.audio) { void legacyDispatchPump.trigger(); return; }
         runChannelWork('Telegram', markResetInitiator => handleIncomingMessage(stdMsg, { onResetInitiator: markResetInitiator }));
     });
     telegram.on('admin_inbox_pending', () => {
