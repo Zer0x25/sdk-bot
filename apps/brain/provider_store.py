@@ -415,7 +415,22 @@ class ProviderStore:
             try:
                 # A hard link atomically installs only if the destination is
                 # still absent; this path never overwrites a concurrent edit.
-                os.link(temporary, self.path)
+                # Android/Termux can omit os.link, so fall back to an exclusive
+                # create that also fails instead of replacing a concurrent file.
+                link = getattr(os, "link", None)
+                if link is not None:
+                    link(temporary, self.path)
+                else:
+                    try:
+                        fdst = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    except FileExistsError:
+                        self._cache = None
+                        return False
+                    with os.fdopen(fdst, "wb") as destination, open(temporary, "rb") as source:
+                        while chunk := source.read(1024 * 1024):
+                            destination.write(chunk)
+                        destination.flush()
+                        os.fsync(destination.fileno())
             except FileExistsError:
                 self._cache = None
                 return False

@@ -176,12 +176,55 @@ def test_initial_import_never_overwrites_a_concurrent_runtime_file(monkeypatch, 
         path.chmod(0o600)
         raise FileExistsError(destination)
 
-    monkeypatch.setattr(store.os, "link", concurrent_link)
+    monkeypatch.setattr(store.os, "link", concurrent_link, raising=False)
     result = active.config()
 
     assert result["configVersion"] == 12
     assert result["providers"][0]["id"] == "user-provider"
     assert result["cascade"] == existing["cascade"]
+    assert json.loads(path.read_text(encoding="utf-8")) == existing
+
+
+def test_initial_import_works_without_os_link(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "termux-secret")
+    monkeypatch.setattr(store.os, "link", None, raising=False)
+    active = ProviderStore(tmp_path / "ai_providers.json")
+
+    result = active.config()
+
+    assert result["source"] == "runtime"
+    assert stat.S_IMODE(active.path.stat().st_mode) == 0o600
+
+
+def test_initial_import_without_os_link_never_overwrites_a_concurrent_file(monkeypatch, tmp_path):
+    path = tmp_path / "ai_providers.json"
+    active = ProviderStore(path)
+    existing = {
+        "schemaVersion": 1,
+        "configVersion": 12,
+        "providers": [{
+            "id": "user-provider", "kind": "openai", "name": "User provider",
+            "baseUrl": "https://api.openai.com/v1", "auth": "bearer",
+            "apiKeyRef": "runtime-key", "modelIds": ["user-model"],
+            "timeoutMs": 41000, "enabled": True, "allowPrivateNetwork": False,
+        }],
+        "cascade": [{"providerId": "user-provider", "modelId": "user-model"}],
+        "audit": [],
+    }
+    monkeypatch.setattr(store.os, "link", None, raising=False)
+    real_open = store.os.open
+
+    def concurrent_open(target, flags, mode=0o777):
+        if target == path and flags & store.os.O_CREAT:
+            path.write_text(json.dumps(existing), encoding="utf-8")
+            path.chmod(0o600)
+            raise FileExistsError(target)
+        return real_open(target, flags, mode)
+
+    monkeypatch.setattr(store.os, "open", concurrent_open)
+    result = active.config()
+
+    assert result["configVersion"] == 12
     assert json.loads(path.read_text(encoding="utf-8")) == existing
 
 
