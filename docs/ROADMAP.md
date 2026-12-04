@@ -567,6 +567,6 @@ intención ni se toman sus checkboxes como evidencia:
   [U4-CONFIGURACION-API](U4-CONFIGURACION-API.md).
 - [x] U4-IA: registry con fallback legacy, persistencia privada atómica, adapter
   OpenAI-compatible, API `admin:write`, cascada y UI; ver
-  [U4-IA-PROVEEDORES](U4-IA-PROVEEDORES.md).
-- [ ] Omnirouter live: pendiente de verificar URL, autenticación, `/models`,
-  payload de `/chat/completions`, errores y TLS. No bloquea el módulo general.
+  [U4-IA-PROVEEDORES](U4-IA-PROVEEDORES.md). Los proveedores compatibles
+  personalizados (p. ej. un Omnirouter local o en VPS) se configuran desde el
+  panel cuando se necesiten; no hay tarea pendiente de código.

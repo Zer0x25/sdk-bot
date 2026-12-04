@@ -1758,10 +1758,10 @@ Cierres históricos: commits F2C.1/F2C.2/F2D/F2E.1 están en el log local; F2B.3
   Panel 61; Playwright de ajustes/proveedores en servidor aislado, sin
   concurrencia. Persistencia comprobada entre dos procesos del Brain con datos
   temporales y archivo corrupto → 503.
-- **Pendiente live:** Omnirouter real. No se conocen su URL/protocolo/auth;
-  requiere comprobar `GET /models`, `POST /chat/completions`, payload, errores y
-  TLS según [U4-IA-PROVEEDORES](U4-IA-PROVEEDORES.md). No se llamaron
-  proveedores reales ni se verificó con un Gateway en producción.
+- **Proveedores personalizados:** un Omnirouter (local o en VPS) es un proveedor
+  OpenAI-compatible más y se configura desde el panel cuando se necesite; no queda
+  como tarea pendiente. No se llamaron proveedores reales ni se verificó con un
+  Gateway en producción.
 
 Correcciones posteriores a la revisión: `httpx2` declarado explícitamente y
 arranque verificado en un entorno limpio; bloqueo permanente de metadata,
@@ -2329,8 +2329,7 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - También se corrigió la nota obsoleta sobre `brain/ai_providers.json`: el archivo
   ya no existe en este checkout, por lo que no aplica el 503 descrito.
 - Siguiente punto: BUG-051 sigue como puerta operativa antes de migrar un archivo
-  preexistente real. Omnirouter live continúa bloqueado por datos del proveedor.
-  No se tocaron canales, proveedores ni estado runtime.
+  preexistente real. No se tocaron canales, proveedores ni estado runtime.
 
 ## BUG-094 — fallback visible para conversaciones WhatsApp sin nombre — 2026-12-03
 
