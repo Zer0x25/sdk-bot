@@ -31,9 +31,48 @@ dependencia local, sin instalar el workspace raíz en la imagen. Configuración 
 La nueva base React/Vite se construye en una etapa Docker separada y el mismo
 proceso del panel puede servirla en `/inbox`. Para verla durante esta transición,
 define `PANEL_CONVERSATIONS_UI_ENABLED=true` en el entorno de Compose; por defecto
-permanece apagada y la interfaz legacy sigue en `/`. Esta primera entrega es solo
-el sistema visual y la navegación: todavía no conecta el historial ni habilita
-filtros, envío o control humano.
+permanece apagada y la interfaz legacy sigue en `/`. La bandeja ya incluye
+historial, envío y control humano; para que el takeover funcione, el volumen debe
+tener autoridad SQLite (ver la sección siguiente).
+
+## Activar control de conversaciones
+
+Un volumen nuevo o recreado conserva `control_authority.mode=legacy`; la bandeja
+responde `CONTROL_AUTHORITY_NOT_ACTIVE` al intentar takeover. La activación es
+deliberada y exige revisar el dry-run. Con una sola instancia y el Gateway
+detenido:
+
+```bash
+docker stop docker-gateway-1
+
+# 1) Revisión de solo lectura: debe responder cutoverAllowed=true y sin blockers.
+docker run --rm --volumes-from docker-gateway-1 \
+  -e SDK_CONVERSATIONS_DB_PATH=/var/lib/sdk-bot/conversations.db \
+  -e SDK_CONTACTS_DB_PATH=/var/lib/sdk-bot/contacts_db.json \
+  -e SDK_SETTINGS_DB_PATH=/var/lib/sdk-bot/settings_db.json \
+  -e SDK_BRAIN_PROFILES_DIR=/app/brain/profiles \
+  -e SDK_GATEWAY_LOCK_PATH=/var/lib/sdk-bot/.gateway.lock \
+  -w /app/apps/gateway --entrypoint node docker-gateway \
+  scripts/control-import-dry-run.js --exclude-no-conversation
+
+# 2) Staging y corte (solo si el informe anterior está listo).
+docker run --rm --volumes-from docker-gateway-1 \
+  -e SDK_CONVERSATIONS_DB_PATH=/var/lib/sdk-bot/conversations.db \
+  -e SDK_CONTACTS_DB_PATH=/var/lib/sdk-bot/contacts_db.json \
+  -e SDK_SETTINGS_DB_PATH=/var/lib/sdk-bot/settings_db.json \
+  -e SDK_BRAIN_PROFILES_DIR=/app/brain/profiles \
+  -e SDK_GATEWAY_LOCK_PATH=/var/lib/sdk-bot/.gateway.lock \
+  -w /app/apps/gateway --entrypoint node docker-gateway \
+  scripts/control-import.js --apply --cutover --exclude-no-conversation
+
+docker start docker-gateway-1
+```
+
+No ejecutar el corte con el Gateway activo ni sin revisar `blockers`; guarda una
+copia de `conversations.db`, contactos y settings antes de aplicar. El nombre de
+imagen/contenedor puede variar según el proyecto de Compose; ajústalo si no es
+`docker-gateway-1`/`docker-gateway`. Detalle, recuperación y rollback:
+[F5.3](../../docs/F5.3-STAGING-CUTOVER.md).
 
 ## Estado Y Operación
 

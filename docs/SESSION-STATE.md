@@ -2352,3 +2352,26 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   queda cerrado en backlog. Verificación de cierre: API/proyección 23/23,
   `ConversationList.test.tsx` 2/2 y `git diff --check` limpio. No se reinició una
   instancia ni se desplegó.
+
+## Activación de control en Docker — 2026-12-03 (UTC 2026-12-04T00:28Z)
+
+- Diagnóstico: la app devolvía `CONTROL_AUTHORITY_NOT_ACTIVE` al pedir takeover.
+  El volumen `sdk-bot-production-state` tenía `control_authority.mode=legacy`
+  pese a que el servicio y el esquema estaban listos; el corte F5 nunca se había
+  aplicado a ese volumen.
+- Dry-run sobre el volumen real con `--exclude-no-conversation`: 722 registros de
+  origen, **6 importados**, **716 excluidos** sin conversación exacta (todos
+  neutrales), **0 en cuarentena** y `cutoverAllowed=true`.
+- Se detuvo el Gateway de forma ordenada, se guardó una copia en
+  `/var/lib/sdk-bot/backups/pre-control-cutover-20261204T002754Z` y se ejecutó
+  `--apply --cutover --exclude-no-conversation`. Migración
+  `3bcf6ae3e2546c5d7cc23db58cacd2a4`; autoridad `sqlite`, `serviceReady=true`,
+  `globalMode=ignored_all` y 5 conversaciones (una `allowed/ai`; cuatro
+  `neutral/off`).
+- Verificación: Gateway healthy en 6 s, WhatsApp reconectado, panel `:5201`
+  HTTP 200 y sesión v1 con `control:write`. Un takeover con versión obsoleta
+  devolvió `409 CONTROL_VERSION_CONFLICT`, ya no `CONTROL_AUTHORITY_NOT_ACTIVE`;
+  `controlService` + `f63ConversationFlow` pasaron **13/13**. No se ejecutó
+  takeover/release real, no se envió un mensaje y no se hizo reset. Receta y
+  límites: [F5.4](F5.4-CONTROL-SERVICE.md) y
+  [Docker](../deploy/docker/README.md#activar-control-de-conversaciones).
