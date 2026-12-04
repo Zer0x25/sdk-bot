@@ -27,9 +27,22 @@ function openDirectory(directory, fsApi = fs) {
         let fd = fsApi.openSync(anchor, flags);
         fdStack.push(fd);
         const relative = path.relative(anchor, directory);
-        for (const component of relative.split('/').filter(Boolean)) {
-            fd = fsApi.openSync(path.join(descriptorPath(fd), component), flags);
+        if (relative && !relative.startsWith('..')) {
+            for (const component of relative.split('/').filter(Boolean)) {
+                fd = fsApi.openSync(path.join(descriptorPath(fd), component), flags);
+                fdStack.push(fd);
+            }
+        }
+        if (relative.startsWith('..')) {
+            // The directory is outside the Termux anchor; fall back to the
+            // component walk from `/` used on normal Linux hosts.
+            for (const fd of fdStack.splice(0)) fsApi.closeSync(fd);
+            fd = fsApi.openSync('/', flags);
             fdStack.push(fd);
+            for (const component of directory.split('/').filter(Boolean)) {
+                fd = fsApi.openSync(path.join(descriptorPath(fd), component), flags);
+                fdStack.push(fd);
+            }
         }
         return fdStack.pop();
     } finally {
