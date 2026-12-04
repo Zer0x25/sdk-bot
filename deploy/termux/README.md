@@ -82,6 +82,13 @@ sv down sdk-brain sdk-gateway sdk-panel
 sv up sdk-brain sdk-gateway sdk-panel
 ```
 
+**STT no es aplicable en Termux.** El transcriptor (`apps/stt`, `:9000`,
+`faster-whisper` en CPU) forma parte únicamente del despliegue Docker. En Termux
+no se instala ni se arranca: solo se supervisan `sdk-brain`, `sdk-gateway` y
+`sdk-panel`. Si llega un audio, el gateway lo descarta con un aviso y no tumba el
+canal. Para tener STT local habría que instalar dependencias y descargar el modelo
+fuera del alcance de este despliegue de prueba; no se declara como servicio Termux.
+
 El instalador inicia `runsvdir` si aún no supervisa estos servicios. Su salida
 va a `~/.local/state/sdk-bot/runsvdir.log`. Para arrancar tras reiniciar Android,
 instala y abre Termux:Boot al menos una vez. Crea `~/.termux/boot/sdk-bot` con:
