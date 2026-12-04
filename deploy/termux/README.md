@@ -119,7 +119,24 @@ pueden usar `startBrain.sh` y `startGateway.sh` con los servicios detenidos.
 
 ## Comprobación realizada
 
-En este dispositivo se instalaron las dependencias con Python 3.14.10 y se
-compilaron `pydantic-core` y `jiter`; el brain respondió HTTP 200. Estas
-comprobaciones no sustituyen una prueba de proveedor de IA o de vinculación de
-WhatsApp, que requieren credenciales y una sesión del usuario.
+En este dispositivo (`poco-x7`, Node `v26.13.1`, Python `3.14.10`) se instalaron
+las dependencias con `requirements-termux.txt` (se compilaron `pydantic-core` y
+`jiter`) y se desplegó el stack real sobre `main` en `744328d`:
+
+- `brain` `:5100` `/health` = `ok`; `gateway` `:5300` `/ready` = `{"status":"ok","ready":true}`;
+  `panel` `:5201` HTTP 200. Un solo proceso por componente.
+- Se corrigieron cuatro problemas reales de Termux/Android: `setup-termux.sh` con
+  runit detenido, arranque del Brain sin `os.link` (Android no lo tiene), y el
+  journal del gateway que no abría por `O_DIRECTORY` sobre `/`, `birthtime`
+  inestable y `access(2)` sobre `/proc/self/fd`. Commits: `41dea75`, `7f17a42` y
+  `1ce20ce`…`744328d`.
+- **Reinicio físico (BUG-082):** tras reiniciar Android (`boot_id=c181eb37…`),
+  Termux:Boot volvió a levantar los tres servicios; los marcadores
+  `.termux-owner` registran el `bootId`/PID nuevos, sin `GATEWAY_ALREADY_RUNNING`,
+  con `ready=true` y panel 200. Ver [BACKLOG](../docs/BACKLOG.md) BUG-082.
+
+Estas comprobaciones no sustituyen una prueba de proveedor de IA o de vinculación
+de WhatsApp, que requieren credenciales y una sesión del usuario. En este host el
+archivo `brain/ai_providers.json` quedó sin proveedores (`providers: []`,
+`cascade: []`) tras la validación, por lo que el Brain no responde IA hasta
+reconfigurar la cascada desde el panel.

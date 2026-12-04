@@ -337,15 +337,20 @@ alcance.
   Fase 2 cerrada para el perfil medido; el trabajo queda en un commit local, sin push.
 
 
-- **BUG-082 — corregido, pendiente de validar reinicio físico (Termux):** tras
+- **BUG-082 — cerrado (validado en reinicio físico Termux, 2026-12-04):** tras
   un reinicio, un PID de lock reutilizado por otra aplicación puede producir
   `EPERM` y bloquear brain o gateway. El launcher registra ID de arranque y
   PID; retira únicamente un lock coincidente de otro arranque y con puertos
   libres. Locks sin identidad comprobable requieren revisión. El supervisor
   arranca con `flock` para evitar instancias duplicadas. Se verificaron casos
   con fixtures de otro arranque, mismo arranque, PID distinto y puerto ocupado;
-  además, reinicio de brain y respuestas HTTP locales. Pendiente: comprobar
-  Termux:Boot tras reiniciar Android y observar estabilidad bajo batería.
+  además, reinicio de brain y respuestas HTTP locales. Validación física: tras
+  reiniciar Android (`boot_id=c181eb37…`, `up 11 min`) Termux:Boot levantó los
+  tres servicios; los marcadores `gateway/.gateway.lock.termux-owner` y
+  `brain/.brain.lock.termux-owner` registran el `bootId` y PID nuevos, un solo
+  proceso por componente (gateway pid 404, brain 406, panel 412), sin bucle
+  `GATEWAY_ALREADY_RUNNING`, `ready=true` y panel HTTP 200. No se observó
+  inestabilidad bajo batería en la ventana validada.
 
 - **BUG-083 — corregido:** el gateway podía intentar reinicios interactivos de
   systemd cuando heredaba variables que no demostraban ser dueño de una unit.

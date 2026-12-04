@@ -2513,3 +2513,30 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Límite vigente: backup y kit son locales; la copia externa sigue sin destino
   aprobado y la alerta no tiene webhook. El ensayo cubre recuperación de datos y
   arranque aislado, no el envío real ni una promoción a producción.
+
+## Despliegue y validación real en Termux — 2026-12-04
+
+- Se sincronizó `main` del host Termux (`poco-x7`, Node `v26.13.1`,
+  Python `3.14.10`) en `744328d` y se levantó el stack real con runit: `brain`
+  `:5100` `/health` = `ok`, `gateway` `:5300` `/ready` = `{"status":"ok","ready":true}`,
+  `panel` `:5201` HTTP 200, un solo proceso por componente.
+- Se corrigieron cuatro defectos reales de Termux/Android, cada uno con commit y
+  push: `setup-termux.sh` fallaba con runit detenido (`41dea75`); el Brain no
+  arrancaba porque Android no implementa `os.link` (`7f17a42`); y el journal del
+  gateway no abría por `O_DIRECTORY` sobre `/`, `birthtime` inestable entre
+  aperturas y `access(2)` denegado sobre `/proc/self/fd`
+  (`1ce20ce`…`744328d`, este último ignora el `birthtime` en Android y conserva
+  los diagnósticos tras `SDK_DEBUG_JOURNAL`). Pruebas del journal 30/30.
+- **BUG-082 cerrado con reinicio físico:** tras reiniciar Android
+  (`boot_id=c181eb37…`, `up 11 min`), Termux:Boot relanzó los tres servicios; los
+  marcadores `gateway/.gateway.lock.termux-owner` y `brain/.brain.lock.termux-owner`
+  registran el `bootId` y PID nuevos (gateway 404, brain 406, panel 412), sin
+  bucle `GATEWAY_ALREADY_RUNNING`, con `ready=true` y panel 200. BUG-082 pasa de
+  «pendiente de validar reinicio físico» a cerrado en [BACKLOG](BACKLOG.md).
+- Observación de estado (no modificada): `brain/ai_providers.json` quedó con
+  `providers: []` y `cascade: []` (mtime 12:16, previo al reinicio), por lo que el
+  Brain de Termux no ejecuta IA hasta reconfigurar la cascada desde el panel. No se
+  editó ese archivo de usuario.
+- Límites: no se vinculó una sesión de WhatsApp ni se enviaron mensajes desde
+  Termux; la validación cubre arranque, salud y recuperación tras reinicio, no la
+  operación de canales. Ver [deploy/termux/README](../deploy/termux/README.md).
