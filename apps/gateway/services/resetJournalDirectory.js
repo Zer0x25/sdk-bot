@@ -57,7 +57,10 @@ function directoryIdentity(fd, fsApi) {
     const { dev, ino, birthtimeNs } = fsApi.fstatSync(fd, { bigint: true });
     const info = fsApi.readFileSync(`/proc/self/fdinfo/${fd}`, 'utf8');
     const mountId = /^mnt_id:\s*(\d+)$/m.exec(info)?.[1];
-    if (!mountId) throw unavailable();
+    if (!mountId) {
+        if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_NO_MNT_ID', fsApi.readFileSync(`/proc/self/fdinfo/${fd}`, 'utf8'));
+        throw unavailable();
+    }
     // Android/Termux kernels can omit iino/birthtime from fdinfo. Device and
     // inode still identify the directory; mountId guards replacement.
     return { dev, ino, birthtimeNs: birthtimeNs ?? 0n, mountId };
@@ -75,16 +78,17 @@ function withJournalDirectory(directory, fsApi, action) {
         fd = openDirectory(directory, fsApi);
         if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_FD', fd);
         const anchor = descriptorPath(fd);
+        const identity = directoryIdentity(fd, fsApi);
+        if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_IDENTITY', identity);
         try {
             fsApi.accessSync(`${anchor}/.`, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
+            if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_ACCESS_OK');
         } catch (error) {
             if (process.platform !== 'android') throw error;
             // Android can deny access(2) on /proc/self/fd; the directory fd was
             // opened read-only and fdinfo remains readable.
             fsApi.readFileSync(`/proc/self/fdinfo/${fd}`, 'utf8');
         }
-        const identity = directoryIdentity(fd, fsApi);
-        if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_IDENTITY', identity);
         store = {
             fd,
             identity,
