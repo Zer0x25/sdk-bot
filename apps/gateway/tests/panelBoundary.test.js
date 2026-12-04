@@ -465,13 +465,20 @@ test('proxy valida cada respuesta v1 con su contrato y no deja pasar rutas sin e
     assert.equal(responseContract('GET', '/v1/unknown', 200), null);
 });
 
-test('proxy asigna 20 s solo al POST autenticado de envío humano', () => {
+test('proxy asigna deadlines especiales a envío humano y asistencia', () => {
     const path = '/v1/conversations/00000000-0000-4000-8000-000000000001/messages';
     assert.equal(upstreamTimeoutFor('POST', path, true), 20000);
     assert.equal(upstreamTimeoutFor('POST', path, false), 5000);
     assert.equal(upstreamTimeoutFor('GET', path, true), 5000);
     assert.equal(upstreamTimeoutFor('POST', `${path}/extra`, true), 5000);
     assert.equal(upstreamTimeoutFor('POST', path, true, { timeoutMs: 80, humanSendTimeoutMs: 160 }), 160);
+
+    const assistance = '/v1/conversations/00000000-0000-4000-8000-000000000001/assistance';
+    assert.equal(upstreamTimeoutFor('POST', assistance, true), 95000);
+    assert.equal(upstreamTimeoutFor('POST', assistance, false), 5000);
+    assert.equal(upstreamTimeoutFor('GET', assistance, true), 5000);
+    assert.equal(upstreamTimeoutFor('POST', `${assistance}/extra`, true), 5000);
+    assert.equal(upstreamTimeoutFor('POST', assistance, true, { timeoutMs: 80, assistanceTimeoutMs: 160 }), 160);
 });
 
 test('proxy espera hasta el deadline especial del envío humano y conserva el general en otras rutas', async () => {
@@ -513,6 +520,44 @@ test('proxy espera hasta el deadline especial del envío humano y conserva el ge
         const timeout = await errorResponse(pageResponse, 503);
         assert.equal(timeout.error.code, 'TIMEOUT');
         assert.equal(attempts, 2);
+    } finally { await close(front); await close(upstream); }
+});
+
+test('proxy espera el deadline especial de asistencia en lugar del timeout general', async () => {
+    const conversationId = crypto.randomUUID();
+    const messageId = crypto.randomUUID();
+    const at = '2026-10-21T00:00:00.000Z';
+    const reference = { messageId, occurredAt: at, authorKind: 'customer' };
+    const assistance = {
+        conversationId, contextVersion: '1', throughMessageId: messageId,
+        snapshot: { dataEpoch: crypto.randomUUID(), seq: '1' },
+        summaryPoints: [{ text: 'Resumen del hilo', references: [reference] }],
+        draft: 'Borrador de respuesta', draftReferences: [reference]
+    };
+    const upstream = http.createServer((req, res) => {
+        req.resume();
+        req.on('end', () => setTimeout(() => {
+            if (res.destroyed) return;
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(assistance));
+        }, 120));
+    });
+    const upstreamUrl = await listen(upstream);
+    const front = http.createServer((req, res) => proxy(req, res, req.url, {
+        internal: upstreamUrl, secret, actor, requestId: crypto.randomUUID(), v1: true,
+        timeoutMs: 50, assistanceTimeoutMs: 250
+    }));
+    const frontUrl = await listen(front);
+    try {
+        const response = await fetch(`${frontUrl}/v1/conversations/${conversationId}/assistance`, {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ expectedSnapshot: assistance.snapshot, expectedContextVersion: '1' })
+        });
+        assert.equal(response.status, 200);
+        const body = await response.json();
+        assertValid('ConversationAssistanceResponse', body);
+        assert.equal(body.conversationId, conversationId);
+        assert.equal(body.draft, assistance.draft);
     } finally { await close(front); await close(upstream); }
 });
 

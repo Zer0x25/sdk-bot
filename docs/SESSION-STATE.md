@@ -2375,3 +2375,19 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   takeover/release real, no se envió un mensaje y no se hizo reset. Receta y
   límites: [F5.4](F5.4-CONTROL-SERVICE.md) y
   [Docker](../deploy/docker/README.md#activar-control-de-conversaciones).
+
+## BUG-095 — deadline de asistencia en el panel — 2026-12-03
+
+- «Preparar resumen y borrador» devolvía «Tiempo de respuesta agotado» a los
+  5 s. El proxy del panel aplicaba su timeout general a
+  `POST /v1/conversations/{id}/assistance`; Gateway (90 s) y Brain seguían
+  generando. No era un fallo de proveedor ni de la ruta de asistencia.
+- El proxy asigna ahora 95 s solo a esa ruta; las demás conservan 5 s. Prueba de
+  regresión en `panelBoundary.test.js` espera una respuesta de asistencia más
+  allá del timeout general. `cd apps/gateway && npm run check`: Panel **87/87**,
+  Gateway **629/629**, lint, typecheck y builds limpios.
+- Verificación real en Docker tras reconstruir solo el panel y reiniciarlo:
+  HTTP 200 en **32,15 s**, 2 puntos de resumen y borrador de 87 caracteres. La
+  generación cayó de OpenRouter (timeout de 25 s) a Gemini. No se envió ni guardó
+  ningún mensaje. Evidencia y límites: [F10.1](F10.1-ASISTENCIA-OPERADOR.md),
+  [BUG-095](BACKLOG.md).
