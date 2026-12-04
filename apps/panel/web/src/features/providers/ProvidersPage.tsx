@@ -54,6 +54,7 @@ interface PendingActivation {
 interface RoutingUpdate {
   expectedVersion: number;
   cascade: AiConfig['cascade'];
+  providerId: string;
   providerName: string;
   modelId: string;
   removedUnavailable: number;
@@ -206,6 +207,10 @@ export function ProvidersPage() {
       showFeedback(alreadyPrimary
         ? 'Proveedor guardado; su modelo principal sigue activo.'
         : 'Proveedor guardado. Aún no está activo: elige un modelo y pulsa «Usar como principal».', false);
+      // Si el proveedor guardado es el principal, auto-verificar su audio.
+      if (alreadyPrimary && providerId && selectedModelId) {
+        probeAudio.mutate({ providerId, modelId: selectedModelId });
+      }
     },
     onError: value => {
       showFeedback(value instanceof Error ? value.message : 'No se pudo guardar.', true);
@@ -289,6 +294,8 @@ export function ProvidersPage() {
         ? ` Se retiraron ${update.removedUnavailable} paso(s) deshabilitado(s) o con un ID que ya no está guardado.`
         : '';
       showFeedback(`Modelo principal activado: ${update.providerName} · ${update.modelId}.${fallbackMessage}${unavailableMessage}`, false);
+      // Auto-verificar la capacidad de audio del nuevo modelo principal.
+      probeAudio.mutate({ providerId: update.providerId, modelId: update.modelId });
     },
     onError: value => {
       showFeedback(value instanceof Error ? value.message : 'No se pudo activar el modelo principal.', true);
@@ -481,7 +488,8 @@ export function ProvidersPage() {
     const rest = available.filter(entry => !(entry.providerId === target.providerId && entry.modelId === target.modelId));
     const next = [target, ...rest];
     if (next.length <= 10) {
-      activate.mutate({ expectedVersion: config.configVersion, cascade: next, providerName: provider.name, modelId,
+      activate.mutate({ expectedVersion: config.configVersion, cascade: next, providerId: provider.id,
+        providerName: provider.name, modelId,
         removedUnavailable, replacedFallback: false });
       return;
     }
@@ -512,7 +520,8 @@ export function ProvidersPage() {
     const cascade = [target, ...available.filter(entry =>
       `${entry.providerId}:${entry.modelId}` !== fallbackToReplace
       && !(entry.providerId === target.providerId && entry.modelId === target.modelId))];
-    activate.mutate({ expectedVersion: pendingActivation.expectedVersion, cascade, providerName: provider.name,
+    activate.mutate({ expectedVersion: pendingActivation.expectedVersion, cascade, providerId: target.providerId,
+      providerName: provider.name,
       modelId: target.modelId, removedUnavailable: pendingActivation.removedUnavailable, replacedFallback: true });
   }
 

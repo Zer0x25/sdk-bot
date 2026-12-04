@@ -821,9 +821,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .provider-audio-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
 .provider-audio-item > code { color: var(--ink); }
 .provider-audio-badge { padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); font-size: 10px; }
-.provider-audio-item.is-verified .provider-audio-badge { color: #1b7f4b; border-color: #1b7f4b; }
-.provider-audio-item.is-unsupported .provider-audio-badge { color: #b23b3b; border-color: #b23b3b; }
-.provider-audio-item.is-error .provider-audio-badge { color: #b07d1b; border-color: #b07d1b; }
+.provider-audio-item.is-verified .provider-audio-badge, .provider-audio-badge.is-verified { color: #1b7f4b; border-color: #1b7f4b; }
+.provider-audio-item.is-unsupported .provider-audio-badge, .provider-audio-badge.is-unsupported { color: #b23b3b; border-color: #b23b3b; }
+.provider-audio-item.is-error .provider-audio-badge, .provider-audio-badge.is-error { color: #b07d1b; border-color: #b07d1b; }
 .provider-audio-item > button { min-height: 28px; padding: 2px 9px; }
 .provider-preset-help { grid-column: 1 / -1; margin: 0; }
 .provider-catalog-search, .provider-catalog-picker { align-items: end; margin-bottom: 10px; }

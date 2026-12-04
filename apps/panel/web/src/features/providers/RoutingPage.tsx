@@ -14,6 +14,7 @@ export function RoutingPage() {
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const configQuery = useQuery({ queryKey: ['ai', 'config'], queryFn: ({ signal }) => api.getAiConfig(signal), enabled: canManage });
   const auditQuery = useQuery({ queryKey: ['ai', 'audit'], queryFn: ({ signal }) => api.getAiAudit(signal), enabled: canManage });
+  const audioCapsQuery = useQuery({ queryKey: ['ai', 'audio-capabilities'], queryFn: ({ signal }) => api.getAiAudioCapabilities(signal), enabled: canManage });
   const [cascade, setCascade] = useState<AiConfig['cascade']>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState(false);
@@ -78,6 +79,17 @@ export function RoutingPage() {
 
   function guardLink(event: ReactMouseEvent<HTMLAnchorElement>) {
     if (!discardGuard()) event.preventDefault();
+  }
+
+  function audioStatus(providerId: string, modelId: string): 'unproven' | 'verified' | 'unsupported' | 'error' {
+    return audioCapsQuery.data?.items.find(item => item.providerId === providerId && item.modelId === modelId)?.status ?? 'unproven';
+  }
+
+  function audioLabel(status: 'unproven' | 'verified' | 'unsupported' | 'error') {
+    return status === 'verified' ? 'Audio nativo: verificado'
+      : status === 'unsupported' ? 'Audio nativo: no soporta'
+        : status === 'error' ? 'Audio nativo: error en probe'
+          : 'Audio nativo: sin probar';
   }
 
   return (
@@ -148,6 +160,10 @@ export function RoutingPage() {
                     ))}
                   </select>
                 </label>
+                {entry.modelId && <span className={`provider-audio-badge is-${audioStatus(entry.providerId, entry.modelId)}`}
+                  title="Capacidad de audio nativo confirmada por un probe real">
+                  {audioLabel(audioStatus(entry.providerId, entry.modelId))}
+                </span>}
                 <button className="system-icon-button" type="button" aria-label={`Subir ${entry.providerId}`}
                   onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" size={15} /></button>
                 <button className="system-icon-button" type="button" aria-label={`Bajar ${entry.providerId}`}
