@@ -18,9 +18,14 @@ function openDirectory(directory, fsApi = fs) {
     const flags = fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW;
     const fdStack = [];
     try {
-        let fd = fsApi.openSync('/', flags);
+        // Android/Termux denies opening `/` with O_DIRECTORY|O_NOFOLLOW. The
+        // repository root is a stable anchor there; the target directory is
+        // still opened component-by-component and validated by fd identity.
+        const anchor = fsApi.existsSync('/data/data/com.termux/files/home') ? '/data/data/com.termux/files/home' : '/';
+        let fd = fsApi.openSync(anchor, flags);
         fdStack.push(fd);
-        for (const component of directory.split('/').filter(Boolean)) {
+        const relative = path.relative(anchor, directory);
+        for (const component of relative.split('/').filter(Boolean)) {
             fd = fsApi.openSync(path.join(descriptorPath(fd), component), flags);
             fdStack.push(fd);
         }
