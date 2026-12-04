@@ -1,0 +1,495 @@
+{
+  "reportVersion": 1,
+  "reportType": "legacy_dispatch_reconciliation",
+  "generatedAt": "2026-12-04T15:46:26.451Z",
+  "status": "reconciled",
+  "source": {
+    "fileName": "conversations-copy.db",
+    "sizeBytes": 487424,
+    "sha256": "abd757a7517b00d3ff3535be1cfa792f31eb6c62769869bdcb02b33f5fda86f7",
+    "schemaVersion": 17
+  },
+  "readOnly": true,
+  "replayPerformed": false,
+  "writesPerformed": false,
+  "counts": {
+    "candidates": 29,
+    "confirmedNotDispatched": 0,
+    "confirmedProcessed": 0,
+    "uncertain": 29
+  },
+  "candidates": [
+    {
+      "messageId": "9b878738-e8ae-453b-b35d-0449d93aeed3",
+      "conversationId": "650fa013-2a0d-4c27-8f11-31b5800b5bde",
+      "occurredAt": "2026-10-30T07:50:38.000Z",
+      "source": "history",
+      "direction": "outbound",
+      "authorKind": "unknown",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:32.992Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "08e446ab-0243-454c-9445-6eb2dfd8acd5",
+      "conversationId": "ab45601e-b67a-4bbd-bf2d-0e4f4518b35f",
+      "occurredAt": "2026-11-07T21:48:03.000Z",
+      "source": "history",
+      "direction": "inbound",
+      "authorKind": "customer",
+      "contentType": "unsupported",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:33.026Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "30956950-a32b-4483-907d-2af2f889f148",
+      "conversationId": "51783d6c-961f-499b-ab9b-2229f4d885f8",
+      "occurredAt": "2026-11-07T21:48:19.000Z",
+      "source": "history",
+      "direction": "outbound",
+      "authorKind": "unknown",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:33.029Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "8656b7b3-3735-425d-bc1d-7ed2ee4c2cec",
+      "conversationId": "51783d6c-961f-499b-ab9b-2229f4d885f8",
+      "occurredAt": "2026-11-07T21:49:26.000Z",
+      "source": "history",
+      "direction": "outbound",
+      "authorKind": "unknown",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:32.401Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "8742bda5-5c54-440b-b4fd-966058feea59",
+      "conversationId": "f5112542-aaab-49a2-8e2a-b1f3a54ac65b",
+      "occurredAt": "2026-11-14T02:24:46.000Z",
+      "source": "history",
+      "direction": "inbound",
+      "authorKind": "customer",
+      "contentType": "unsupported",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:32.398Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "1e670358-b258-4f32-b3cb-ab095250ada3",
+      "conversationId": "ab45601e-b67a-4bbd-bf2d-0e4f4518b35f",
+      "occurredAt": "2026-11-26T16:59:51.000Z",
+      "source": "history",
+      "direction": "inbound",
+      "authorKind": "customer",
+      "contentType": "unsupported",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:32.395Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "eceb55cf-ea06-4f43-a640-da99bf1bb4b2",
+      "conversationId": "650fa013-2a0d-4c27-8f11-31b5800b5bde",
+      "occurredAt": "2026-11-26T17:00:27.000Z",
+      "source": "history",
+      "direction": "outbound",
+      "authorKind": "unknown",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:32.973Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "76293449-0c29-457e-99c1-a101992f4aaa",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-11-26T17:07:13.000Z",
+      "source": "history",
+      "direction": "inbound",
+      "authorKind": "customer",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:33.023Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "7d612c31-3d37-4ebe-ad52-984b6fc15873",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-11-26T17:07:14.000Z",
+      "source": "history",
+      "direction": "outbound",
+      "authorKind": "unknown",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:33.020Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "60b8dd29-8384-4464-8d4c-b1069fcc78a6",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-11-26T17:13:53.000Z",
+      "source": "history",
+      "direction": "outbound",
+      "authorKind": "unknown",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:33.017Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "08caaafb-3dfb-44d6-a20a-1e1030f1775d",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-11-26T17:14:18.000Z",
+      "source": "history",
+      "direction": "outbound",
+      "authorKind": "unknown",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:33.014Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "d9b3f2df-fa9c-40e4-8d68-bf4c830ea133",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-11-26T17:14:44.000Z",
+      "source": "history",
+      "direction": "inbound",
+      "authorKind": "customer",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:33.011Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "6f572cf5-bfdd-43b2-b243-0f20c0a9677d",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-11-26T17:14:48.000Z",
+      "source": "history",
+      "direction": "outbound",
+      "authorKind": "unknown",
+      "contentType": "unsupported",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:33.008Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "bfd59dd8-5a6d-42d3-adf5-3685ceab5c8a",
+      "conversationId": "650fa013-2a0d-4c27-8f11-31b5800b5bde",
+      "occurredAt": "2026-11-26T17:16:30.000Z",
+      "source": "history",
+      "direction": "inbound",
+      "authorKind": "customer",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:32.964Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "d1e63b1d-d756-4fc5-baea-07765bf189ae",
+      "conversationId": "650fa013-2a0d-4c27-8f11-31b5800b5bde",
+      "occurredAt": "2026-11-26T17:16:31.000Z",
+      "source": "history",
+      "direction": "outbound",
+      "authorKind": "unknown",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:32.383Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "9f292972-92e5-4417-8b19-d271a4344747",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-11-26T17:42:45.000Z",
+      "source": "history",
+      "direction": "inbound",
+      "authorKind": "customer",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:33.005Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "8a0b305f-4fc1-411b-8fa1-171ed2f72072",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-11-26T17:42:51.000Z",
+      "source": "history",
+      "direction": "outbound",
+      "authorKind": "unknown",
+      "contentType": "unsupported",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:33.001Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "ac4c47b4-69fb-46bd-8ee0-bce140c0e141",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-11-26T17:44:19.000Z",
+      "source": "history",
+      "direction": "inbound",
+      "authorKind": "customer",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:32.997Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "d51dd961-3e57-49bb-afe1-fe7fb8aaf328",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-11-26T17:44:22.000Z",
+      "source": "history",
+      "direction": "outbound",
+      "authorKind": "unknown",
+      "contentType": "unsupported",
+      "inboundSeq": null,
+      "ingestedAt": "2026-11-29T22:01:32.334Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "a9feffbf-3e43-44d4-b0ef-2172cbf8f94e",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-12-03T08:49:46.000Z",
+      "source": "live",
+      "direction": "outbound",
+      "authorKind": "external_self",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-12-03T08:49:46.857Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "319cc310-21e3-4bff-9b57-c19db690a87f",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-12-03T09:02:12.000Z",
+      "source": "live",
+      "direction": "outbound",
+      "authorKind": "external_self",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-12-03T09:02:12.775Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "11c7789e-0722-4c08-a723-499d1962d430",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-12-03T09:02:26.000Z",
+      "source": "live",
+      "direction": "outbound",
+      "authorKind": "external_self",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-12-03T09:02:26.595Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "dfabb91c-5680-4def-a166-344381947c00",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-12-03T09:21:28.000Z",
+      "source": "live",
+      "direction": "outbound",
+      "authorKind": "external_self",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-12-03T09:21:28.574Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "934793cf-5ffc-4173-b4e3-43fdd164b8dd",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-12-03T09:21:38.000Z",
+      "source": "live",
+      "direction": "outbound",
+      "authorKind": "external_self",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-12-03T09:21:38.970Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "80a470b2-bfeb-463b-94cd-cd47e5675d08",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-12-03T09:25:34.000Z",
+      "source": "live",
+      "direction": "outbound",
+      "authorKind": "external_self",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-12-03T09:25:34.504Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "24b7ca6f-380d-4120-8e0c-d9f29e2535a9",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-12-03T09:25:51.000Z",
+      "source": "live",
+      "direction": "outbound",
+      "authorKind": "external_self",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-12-03T09:25:51.331Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "bce7b64a-5ea6-4e99-bd7f-5a3d3afd8d1b",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-12-03T15:02:45.000Z",
+      "source": "live",
+      "direction": "outbound",
+      "authorKind": "external_self",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-12-03T15:02:45.696Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "72df3f81-c0c7-412b-a882-79abd032932c",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-12-03T15:03:03.000Z",
+      "source": "live",
+      "direction": "outbound",
+      "authorKind": "external_self",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-12-03T15:03:03.305Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    },
+    {
+      "messageId": "f3e154a0-2fb4-44f6-866b-17d3026dc2fa",
+      "conversationId": "25f00f85-4478-48ee-bb80-921a46dd1a5f",
+      "occurredAt": "2026-12-03T15:03:09.000Z",
+      "source": "live",
+      "direction": "outbound",
+      "authorKind": "external_self",
+      "contentType": "text",
+      "inboundSeq": null,
+      "ingestedAt": "2026-12-03T15:03:09.076Z",
+      "deliveryState": "unknown",
+      "review": {
+        "disposition": "uncertain",
+        "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+      }
+    }
+  ],
+  "reconciliation": {
+    "fileName": "reconciliation.json",
+    "sizeBytes": 7777,
+    "sha256": "c5a01d4b8b3b5565b6dfb57f755ce67a7f6dea99776f83b8c12c11b0023f269f",
+    "reviewedBy": "sdk-bot-agent",
+    "reviewedAt": "2026-12-04T15:46:26.393Z"
+  },
+  "note": "Missing legacy_dispatch receipt means delivery is unknown. Review decisions are operator attestations; this report never queues or replays messages."
+}

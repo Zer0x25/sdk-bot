@@ -48,3 +48,32 @@ informe, rechazo de sidecars, hash y referencias de evidencia, y que la versión
 permanece en v2 después de informar. Luego el worker migra el fixture y conserva
 cero despachos históricos pendientes. No se abrió ni modificó un archivo runtime
 real.
+
+## Cierre operativo — 2026-12-04
+
+No existe archivo pre-v3 pendiente: la base de producción Docker
+(`sdk-bot-production-state`), la de Termux y el backup
+`pre-control-cutover-20261204T002754Z` están todas en `user_version=17` (con tabla
+`legacy_dispatch`). La puerta de migración no tiene disparador sobre datos reales.
+
+Para dejar evidencia sobre un archivo real se corrió el reconciliador **offline y de
+solo lectura** sobre una copia cerrada del backup de producción (sin WAL/SHM, sin
+tocar la base viva ni el gateway; `SDK_GATEWAY_LOCK_PATH` apuntando a una ruta
+temporal inexistente porque se opera sobre la copia):
+
+- Copia: `integrity=ok`, `user_version=17`, 35 mensajes, 6 recibos `legacy_dispatch`.
+- Informe inicial: `status=review_required`, **29 candidatos** sin recibo
+  (19 `history`, 10 `live`; 21 `outbound`, 8 `inbound`; `authorKind`
+  unknown 11 / external_self 10 / customer 8; texto 23 / unsupported 6; rango
+  `2026-10-30`…`2026-12-03`). Sin texto, nombres, teléfonos ni identidades remotas.
+- Revisión: los 29 se marcaron `uncertain` (entrega desconocida; la base ya está
+  migrada a v17 y no hay recibo durable que pruebe el paso por el handler legacy).
+  **No se autoriza replay.**
+- Informe revisado: `status=reconciled`, `uncertain=29`,
+  `replayPerformed=false`, `writesPerformed=false`, `readOnly=true`.
+
+Evidencia: [reporte revisado](../apps/gateway/docs/evidence/BUG-051-reconcile-20261204.json)
+y [reconciliación](../apps/gateway/docs/evidence/BUG-051-reconciliation-20261204.json).
+La herramienta permanece disponible para cualquier archivo pre-v3 que aparezca en el
+futuro; un `confirmed_not_dispatched` o `confirmed_processed` requiere una acción
+operativa posterior, explícita y separada.

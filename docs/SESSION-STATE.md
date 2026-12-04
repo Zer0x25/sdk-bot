@@ -2539,3 +2539,22 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Límites: no se vinculó una sesión de WhatsApp ni se enviaron mensajes desde
   Termux; la validación cubre arranque, salud y recuperación tras reinicio, no la
   operación de canales. Ver [deploy/termux/README](../deploy/termux/README.md).
+
+## Cierre BUG-051 — reconciliación legacy real — 2026-12-04
+
+- No existe archivo pre-v3 pendiente: producción Docker
+  (`sdk-bot-production-state`), Termux y el backup
+  `pre-control-cutover-20261204T002754Z` están en `user_version=17` con tabla
+  `legacy_dispatch`. La puerta de migración no tiene disparador sobre datos reales.
+- Reconciliación real **offline y de solo lectura** sobre una copia cerrada del
+  backup de producción (sin WAL/SHM, sin tocar la base viva ni el gateway):
+  `integrity=ok`, 35 mensajes, 6 recibos; informe inicial `review_required` con
+  **29 candidatos** sin recibo (19 `history`/10 `live`; 21 `outbound`/8 `inbound`).
+- Los 29 se revisaron como `uncertain` (entrega desconocida; base ya en v17, sin
+  recibo durable del handler legacy). Informe revisado `status=reconciled`,
+  `uncertain=29`, `replayPerformed=false`, `writesPerformed=false`, `readOnly=true`.
+  No se autorizó replay.
+- Evidencia: [BUG-051](BUG-051-RECONCILIACION-LEGACY.md),
+  [reporte](../apps/gateway/docs/evidence/BUG-051-reconcile-20261204.json) y
+  [reconciliación](../apps/gateway/docs/evidence/BUG-051-reconciliation-20261204.json).
+  La herramienta sigue disponible para futuros archivos pre-v3.

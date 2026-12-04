@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "sourceSha256": "abd757a7517b00d3ff3535be1cfa792f31eb6c62769869bdcb02b33f5fda86f7",
+  "reviewedBy": "sdk-bot-agent",
+  "reviewedAt": "2026-12-04T15:46:26.393Z",
+  "decisions": [
+    {
+      "messageId": "9b878738-e8ae-453b-b35d-0449d93aeed3",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "08e446ab-0243-454c-9445-6eb2dfd8acd5",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "30956950-a32b-4483-907d-2af2f889f148",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "8656b7b3-3735-425d-bc1d-7ed2ee4c2cec",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "8742bda5-5c54-440b-b4fd-966058feea59",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "1e670358-b258-4f32-b3cb-ab095250ada3",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "eceb55cf-ea06-4f43-a640-da99bf1bb4b2",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "76293449-0c29-457e-99c1-a101992f4aaa",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "7d612c31-3d37-4ebe-ad52-984b6fc15873",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "60b8dd29-8384-4464-8d4c-b1069fcc78a6",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "08caaafb-3dfb-44d6-a20a-1e1030f1775d",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "d9b3f2df-fa9c-40e4-8d68-bf4c830ea133",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "6f572cf5-bfdd-43b2-b243-0f20c0a9677d",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "bfd59dd8-5a6d-42d3-adf5-3685ceab5c8a",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "d1e63b1d-d756-4fc5-baea-07765bf189ae",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "9f292972-92e5-4417-8b19-d271a4344747",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "8a0b305f-4fc1-411b-8fa1-171ed2f72072",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "ac4c47b4-69fb-46bd-8ee0-bce140c0e141",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "d51dd961-3e57-49bb-afe1-fe7fb8aaf328",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "a9feffbf-3e43-44d4-b0ef-2172cbf8f94e",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "319cc310-21e3-4bff-9b57-c19db690a87f",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "11c7789e-0722-4c08-a723-499d1962d430",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "dfabb91c-5680-4def-a166-344381947c00",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "934793cf-5ffc-4173-b4e3-43fdd164b8dd",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "80a470b2-bfeb-463b-94cd-cd47e5675d08",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "24b7ca6f-380d-4120-8e0c-d9f29e2535a9",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "bce7b64a-5ea6-4e99-bd7f-5a3d3afd8d1b",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "72df3f81-c0c7-412b-a882-79abd032932c",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    },
+    {
+      "messageId": "f3e154a0-2fb4-44f6-866b-17d3026dc2fa",
+      "disposition": "uncertain",
+      "evidenceRef": "BUG-051 review 2026-12-04: v17 archive already migrated; no durable legacy_dispatch receipt; delivery unknown; no replay authorized"
+    }
+  ]
+}
