@@ -34,6 +34,21 @@ const chatCleanup = chatStore.startCleanup(Number(process.env.GATEWAY_PRELOAD_CL
 const log = cat('CORE');
 const logError = cat('ERROR');
 
+// Canales a conectar. `SDK_GATEWAY_CHANNELS` permite una lista separada por
+// comas (por ejemplo `telegram`). Vacío = no conectar ningún canal: el gateway
+// arranca el archivo/control y el bus, pero no abre transportes externos. Se
+// usa en el ensayo de restauración real para no crear un segundo dueño de
+// WhatsApp. Sin la variable se conserva el comportamiento histórico.
+const configuredChannels = (process.env.SDK_GATEWAY_CHANNELS ?? 'whatsapp,telegram')
+    .split(',').map(value => value.trim()).filter(Boolean);
+const enabledChannels = new Set(configuredChannels);
+for (const channel of configuredChannels) {
+    if (channel !== 'whatsapp' && channel !== 'telegram') {
+        logError.error(`SDK_GATEWAY_CHANNELS contiene un canal desconocido: ${channel}.`);
+        process.exit(1);
+    }
+}
+
 // 🛡️ GUARDAS DE PROCESO (ADR-004): un rechazo no manejado en un poller,
 // cola o handler NO debe tumbar todos los canales de golpe. Se registra y
 // se sigue vivo. Solo si el proceso queda visiblemente corrupto (≥4 fallos
@@ -140,7 +155,7 @@ async function startGateway(lifecycle) {
 
     // 1. Iniciar WhatsApp
     const whatsapp = new WhatsappAdapter({ archive: conversationArchive, attachmentStore });
-    adapters.set('whatsapp', whatsapp);
+    if (enabledChannels.has('whatsapp')) adapters.set('whatsapp', whatsapp);
     lifecycle.registerQuiescer(() => whatsapp.stopForReset());
 
     // Conectar eventos del adaptador de WhatsApp
@@ -200,7 +215,7 @@ async function startGateway(lifecycle) {
 
     // 2. Iniciar Telegram
     const telegram = new TelegramAdapter({ archive: conversationArchive, attachmentStore });
-    adapters.set('telegram', telegram);
+    if (enabledChannels.has('telegram')) adapters.set('telegram', telegram);
     lifecycle.registerQuiescer(() => telegram.stopForReset());
     internalBus.setTelegramChatIdResolver((token, options) => telegram.discoverChatId(token, options));
     internalBus.setTelegramTestSender(async ({ token, chatId, idempotencyKey, message }) => {
@@ -268,39 +283,46 @@ async function startGateway(lifecycle) {
     });
 
     // Arrancar conectores
-    await whatsapp.connect();
-    await telegram.connect();
+    if (enabledChannels.has('whatsapp')) await whatsapp.connect();
+    if (enabledChannels.has('telegram')) await telegram.connect();
 
     // Inyectar adaptadores y resolutores multi-canal
-    messageQueue.setSock(whatsapp);
+    if (enabledChannels.has('whatsapp')) {
+        messageQueue.setSock(whatsapp);
+        broadcastService.setSock(whatsapp);
+        internalBus.setSock(whatsapp);
+    }
     messageQueue.setAdapterResolver(getAdapter);
-    broadcastService.setSock(whatsapp);
-    internalBus.setSock(whatsapp);
 
-    const whatsappPairing = createWhatsappPairingCallbacks({
-        whatsapp,
-        isQrWindowOpen: internalBus.isQrWindowOpen,
-        log: message => log.info(`🔌 [BUS] ${message}`)
-    });
-    internalBus.setQrRefresh(whatsappPairing.refreshQr);
+    if (enabledChannels.has('whatsapp')) {
+        const whatsappPairing = createWhatsappPairingCallbacks({
+            whatsapp,
+            isQrWindowOpen: internalBus.isQrWindowOpen,
+            log: message => log.info(`🔌 [BUS] ${message}`)
+        });
+        internalBus.setQrRefresh(whatsappPairing.refreshQr);
+        internalBus.setPairingCodeRequester(whatsappPairing.requestCode);
+    }
 
     // Reset de pairing desde el panel: reconectar WhatsApp en caliente (nuevo
     // QR) sin matar el gateway. En dev no hay systemd que lo reviva, y el panel
     // es el producto final -> debe quedar usable sin consola.
-    internalBus.setResetReconnect(() => {
-        log.info('🔌 [BUS] Reset de pairing desde el panel: rehaciendo sesión de WhatsApp (QR nuevo)...');
-        return whatsapp.connect({ freshQr: true });
-    });
-
-    internalBus.setPairingCodeRequester(whatsappPairing.requestCode);
+    if (enabledChannels.has('whatsapp')) {
+        internalBus.setResetReconnect(() => {
+            log.info('🔌 [BUS] Reset de pairing desde el panel: rehaciendo sesión de WhatsApp (QR nuevo)...');
+            return whatsapp.connect({ freshQr: true });
+        });
+    }
 
     // Guardar/cambiar el token de Telegram desde el panel reconecta el
     // adaptador en caliente, sin reiniciar el gateway.
-    internalBus.setTelegramReloader(async () => {
-        log.info('🔌 [BUS] Config de Telegram cambiada: reconectando adaptador…');
-        await telegram.disconnect();
-        await telegram.connect();
-    });
+    if (enabledChannels.has('telegram')) {
+        internalBus.setTelegramReloader(async () => {
+            log.info('🔌 [BUS] Config de Telegram cambiada: reconectando adaptador…');
+            await telegram.disconnect();
+            await telegram.connect();
+        });
+    }
 
     // Colas WA Sync
     let agendaProcessed = 0;
@@ -390,7 +412,9 @@ function start(journal, instance) {
     lifecycle.registerQuiescer(stopBrainHealthWatch);
     // Compatibilidad: estas colas asumen WhatsApp por ahora.
     const replayInterval = setInterval(() => messageQueue.scheduleFlush(), 30 * 1000).unref();
-    broadcastService.setIsConnected(() => channels.whatsapp.connection === 'open' || channels.telegram.connection === 'open');
+    broadcastService.setIsConnected(() =>
+        (enabledChannels.has('whatsapp') && channels.whatsapp.connection === 'open') ||
+        (enabledChannels.has('telegram') && channels.telegram.connection === 'open'));
     const broadcastInterval = setInterval(() => { void broadcastService.tick(); }, 10 * 1000).unref();
     for (const timer of [chatCleanup, replayInterval, broadcastInterval]) {
         lifecycle.registerTimer(() => clearInterval(timer));

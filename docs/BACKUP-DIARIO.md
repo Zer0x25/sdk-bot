@@ -31,7 +31,10 @@ override `compose.local.yml`. La sesión de WhatsApp se conservó.
   límites. `deploy/backup/backup.env.example` documenta la configuración.
 - `apps/gateway/runtime.js`: el cierre normal tiene un límite de 20 s para no
   quedar colgado esperando un recurso del proveedor; un borrado de fábrica
-  conserva su espera sin límite.
+  conserva su espera sin límite. `SDK_GATEWAY_CHANNELS` permite arrancar el
+  archivo/control sin conectar canales (vacío = ninguno).
+- `docs/RECOVERY-REAL-WHATSAPP.md`: runbook manual de recuperación real con
+  producción detenida, una sola instancia y criterios de parada.
 
 ## Verificación real
 
@@ -82,6 +85,22 @@ cat ~/.local/state/sdk-bot-backup/last-failure.json 2>/dev/null || true
 deploy/backup/health-check.sh
 ```
 
+## Recuperación real — 2026-12-04
+
+- Se añadió `SDK_GATEWAY_CHANNELS` en `apps/gateway/runtime.js`: lista de
+  canales separada por comas; vacío = arrancar archivo/control/bus sin abrir
+  transportes. El default sigue conectando WhatsApp y Telegram.
+- `apps/gateway/tests/gatewayChannels.test.js` cubre el arranque con canales
+  vacíos: el entrypoint real abre el lock, sirve `/health`, cierra en SIGTERM y
+  no llama a `connect()` de WhatsApp/Telegram.
+- `docs/RECOVERY-REAL-WHATSAPP.md` documenta la recuperación real: parada
+  ordenada, restauración aislada, promoción explícita, arranque sin canales,
+  reconexión de una sola instancia, verificación y criterios de parada.
+- Validación: `node --test tests/gatewayChannels.test.js` 1/1 y
+  `node --test tests/gatewayArchiveLifecycle.test.js tests/statusServer.test.js`
+  8/8. No se ejecutó la promoción sobre producción; WhatsApp siguió
+  `connected` y el stack quedó intacto.
+
 ## Límites
 
 - La copia local vive en el mismo disco que el volumen. La réplica externa
@@ -96,7 +115,7 @@ deploy/backup/health-check.sh
 - El ensayo completo valida datos, arranque y lectura, pero no la conexión real
   de WhatsApp ni el envío: la sesión y la cola se desactivan en la copia para no
   duplicar el canal. La recuperación real exige producción detenida y una
-  promoción controlada.
+  promoción controlada; ver [RECOVERY-REAL-WHATSAPP](RECOVERY-REAL-WHATSAPP.md).
 - El ensayo valida checksum, descifrado, extracción, arranque y SQLite. No es
   la puerta F8.4/F9.4 de paridad contra una fuente detenida ni promueve el
   snapshot a producción.
