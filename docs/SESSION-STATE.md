@@ -2438,7 +2438,7 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Se añadió `deploy/backup/` con captura completa del volumen
   `sdk-bot-production-state`, cifrado GPG AES256, checksum, listado del tar,
   retención de siete snapshots y servicio/temporizador de systemd a las 04:15
-  local. El panel no monta el volumen de estado y permanece arriba; solo se
+  local (hasta 10 min de dispersión). El panel no monta el volumen de estado y permanece arriba; solo se
   detienen `gateway` y `brain`. La instalación y operación están en
   [BACKUP-DIARIO](BACKUP-DIARIO.md) y `deploy/backup/README.md`.
 - El cierre de `runtime.js` quedó acotado a 20 s para que un recurso atascado no
@@ -2475,3 +2475,37 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Límites: una sola conversación/cuenta, panel de desarrollo sin OAuth, actor con
   grants completos y selección explícita de una entrada. Evidencia y detalle:
   [CONTROL-HUMANO-E2E](CONTROL-HUMANO-E2E.md).
+
+## Recuperación, alertas y ensayo completo — 2026-12-04
+
+- Se añadió `deploy/backup/recovery-kit.sh`: reúne en un `.tar.gz.gpg` AES256
+  los secretos que no están dentro del volumen (`compose.env`, `backup.env`, la
+  frase del backup, `brain/.env`, `gateway/panel/.env` y las unidades systemd).
+  Usa una frase distinta, que no se incluye en el kit. El artefacto contiene
+  `MANIFEST.json`, `SHA256SUMS`, `SOURCES.txt` y `RESTORE.md`. Kit real creado y
+  verificado: `sdk-bot-recovery-20261204T042341Z.tar.gz.gpg`, 10 archivos
+  (incluida la unidad de alerta), hash `4de82f4f...`; descifrado, checksums y
+  manifiesto correctos. La frase del kit no viaja dentro del artefacto.
+- Se añadió `deploy/backup/backup-alert.sh` y la unidad
+  `sdk-bot-backup-alert.service` conectada con `OnFailure=` al servicio
+  principal. Siempre deja `~/.local/state/sdk-bot-backup/last-failure.json`; si
+  `BACKUP_ALERT_WEBHOOK` está definido, envía JSON o texto con timeout. Probado
+  con un receptor HTTP local y con la consulta de `Result`, código y estado de
+  systemd. Sin webhook configurado no hay aviso fuera del host.
+- Se añadió `deploy/backup/restore-drill.sh`: verifica el checksum, restaura en
+  un volumen nuevo, desactiva `auth_info_baileys` y `queue` en la copia, y
+  levanta Brain, Gateway y Panel en una red `--internal` sin salida. Lee
+  conversaciones reales desde la API del Panel y valida SQLite. Ensayo completo
+  dos veces: snapshot `20261204T030306Z` → schema 17, `seq=69`, 40 mensajes,
+  `controlVersion=19`; snapshot `20261204T041016Z` → schema 17, `seq=80`,
+  44 mensajes, `controlVersion=22`, `integrity=ok`, `foreignKeys=0`. No quedaron
+  contenedores, redes ni volúmenes temporales; producción intacta y WhatsApp
+  `connected`. El ensayo no prueba la conexión real de WhatsApp: la sesión se
+  desactiva para no duplicar el dueño del canal.
+- Verificación: `bash -n` de los scripts, `systemd-analyze verify --user` limpio,
+  respaldo real vía systemd (24 s, WhatsApp reconectado) y
+  `cd apps/gateway && npm run check` con Panel 88/88, Gateway 629/629, lint,
+  typecheck y build. `git diff --check` limpio. No se hizo push.
+- Límite vigente: backup y kit son locales; la copia externa sigue sin destino
+  aprobado y la alerta no tiene webhook. El ensayo cubre recuperación de datos y
+  arranque aislado, no el envío real ni una promoción a producción.

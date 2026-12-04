@@ -53,11 +53,37 @@ BACKUP_STOP_TIMEOUT=120
 BACKUP_HEALTH_TIMEOUT=240
 BACKUP_WAIT_WHATSAPP=true
 BACKUP_STATE_DIR="\$HOME/.local/state/sdk-bot-backup"
+BACKUP_ALERT_WEBHOOK=""
+BACKUP_ALERT_WEBHOOK_FORMAT="json"
+BACKUP_ALERT_TIMEOUT=10
+RECOVERY_KIT_DIR="\$HOME/recovery-kit"
+RECOVERY_KIT_PASSPHRASE_FILE="\$HOME/.config/sdk-bot/recovery-kit-passphrase"
+RECOVERY_KIT_RETAIN=0
 EOF
     chmod 600 "$CONFIG_FILE"
     log "Configuración creada: $CONFIG_FILE"
 else
     log "Configuración existente conservada: $CONFIG_FILE"
+fi
+
+# Añade solo claves nuevas que aún no existan; nunca sobrescribe valores.
+ADDED_KEYS=()
+ensure_config_key() {
+    local key="$1"
+    local value="$2"
+    if ! grep -q "^${key}=" "$CONFIG_FILE"; then
+        printf '%s=%s\n' "$key" "$value" >> "$CONFIG_FILE"
+        ADDED_KEYS+=("$key")
+    fi
+}
+ensure_config_key BACKUP_ALERT_WEBHOOK '""'
+ensure_config_key BACKUP_ALERT_WEBHOOK_FORMAT '"json"'
+ensure_config_key BACKUP_ALERT_TIMEOUT '10'
+ensure_config_key RECOVERY_KIT_DIR '"$HOME/recovery-kit"'
+ensure_config_key RECOVERY_KIT_PASSPHRASE_FILE '"$HOME/.config/sdk-bot/recovery-kit-passphrase"'
+ensure_config_key RECOVERY_KIT_RETAIN '0'
+if (( ${#ADDED_KEYS[@]} > 0 )); then
+    log "Claves nuevas añadidas a $CONFIG_FILE: ${ADDED_KEYS[*]}"
 fi
 
 if [[ ! -f "$KEY_FILE" ]]; then
@@ -73,8 +99,11 @@ fi
 sed "s|@REPO_ROOT@|$REPO_ROOT|g" \
     "$SCRIPT_DIR/systemd/sdk-bot-backup.service.in" \
     > "$UNIT_DIR/sdk-bot-backup.service"
+sed "s|@REPO_ROOT@|$REPO_ROOT|g" \
+    "$SCRIPT_DIR/systemd/sdk-bot-backup-alert.service.in" \
+    > "$UNIT_DIR/sdk-bot-backup-alert.service"
 cp "$SCRIPT_DIR/systemd/sdk-bot-backup.timer" "$UNIT_DIR/sdk-bot-backup.timer"
-chmod 644 "$UNIT_DIR/sdk-bot-backup.service" "$UNIT_DIR/sdk-bot-backup.timer"
+chmod 644 "$UNIT_DIR/sdk-bot-backup.service" "$UNIT_DIR/sdk-bot-backup-alert.service" "$UNIT_DIR/sdk-bot-backup.timer"
 
 systemctl --user daemon-reload
 systemctl --user enable --now sdk-bot-backup.timer
@@ -82,3 +111,5 @@ systemctl --user enable --now sdk-bot-backup.timer
 log "Temporizador instalado."
 systemctl --user --no-pager list-timers sdk-bot-backup.timer
 log "Prueba en seco: SDK_BOT_BACKUP_CONFIG=$CONFIG_FILE $REPO_ROOT/deploy/backup/sdk-bot-backup.sh --dry-run"
+log "Kit de recuperación: $REPO_ROOT/deploy/backup/recovery-kit.sh"
+log "Alerta de fallo: configura BACKUP_ALERT_WEBHOOK en $CONFIG_FILE (sin webhook queda registro local)."

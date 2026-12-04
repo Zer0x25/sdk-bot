@@ -1,0 +1,11 @@
+[Unit]
+Description=Alerta por fallo del respaldo de sdk-bot
+Documentation=file://@REPO_ROOT@/deploy/backup/README.md
+
+[Service]
+Type=oneshot
+Environment=HOME=%h
+Environment=SDK_BOT_BACKUP_CONFIG=%h/.config/sdk-bot/backup.env
+Environment=FAILED_UNIT=sdk-bot-backup.service
+ExecStart=@REPO_ROOT@/deploy/backup/backup-alert.sh
+Nice=10

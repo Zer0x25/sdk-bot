@@ -3,8 +3,9 @@
 #
 # El volumen contiene la sesión de WhatsApp, contactos, settings, cola,
 # memoria del Brain, conversations.db con sus sidecars y adjuntos. Por eso el
-# respaldo se captura con panel, gateway y brain detenidos: no se copia un
-# volumen mientras sus escritores están activos.
+# respaldo se captura con gateway y brain detenidos: no se copia un volumen
+# mientras sus escritores están activos. El panel no monta el volumen de estado
+# y puede seguir sirviendo la interfaz.
 #
 # El artefacto final se cifra con GPG (AES256) usando una frase secreta que
 # vive fuera del directorio de backups. La verificación incluye checksum,

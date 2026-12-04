@@ -485,10 +485,15 @@ son necesarios para una fase previa y pasan sus mismas comprobaciones.
   - [x] F8.3c — [Rollback de código sin rollback de datos y recuperación del
     corte de control antes del cambio de autoridad](F8.3-OPERACION-RECUPERACION.md).
   - [x] F8.3d — [Minimizar datos de cliente en métricas y logs, con pruebas](F8.3-OPERACION-RECUPERACION.md#f83d--minimizacion-de-datos-en-metricas-y-logs).
+  - [x] F8.3e — [Kit cifrado de secretos fuera del volumen, alerta por fallo y
+    ensayo de restauración completo aislado](F8.3-OPERACION-RECUPERACION.md#f83e--kit-de-recuperacion-alerta-y-ensayo-completo).
+    El backup, el kit y la alerta siguen siendo locales; no hay réplica externa
+    ni webhook configurado.
   Cierre F8.3: actualizado tras F9.4 y BUG-076/079/080. El job diario está
-  implementado y probado; la réplica externa y la exportación/borrado selectivo
-  siguen pendientes de configuración. Las retenciones administrativas y su
-  comparación en restore están fijadas.
+  implementado y probado; el kit de secretos, la alerta local/opcional y el
+  ensayo aislado están verificados. La réplica externa, el webhook y la
+  exportación/borrado selectivo siguen pendientes de configuración. Las
+  retenciones administrativas y su comparación en restore están fijadas.
 - [x] F8.4 — Ensayar migración/restauración con fixture representativo y delta
   posterior al corte; bloquear snapshots obsoletos por cursor, autoridad o ledger
   de envíos y metadatos de adjuntos. F9.4 amplía luego la puerta para validar

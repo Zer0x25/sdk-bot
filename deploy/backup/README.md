@@ -71,9 +71,55 @@ backups cifrados no se pueden restaurar. No la copies al directorio de backups.
 | `BACKUP_RCLONE_REMOTE` | Destino externo, por ejemplo `gdrive:Backups/sdk-bot`. Vacío = solo local. |
 | `BACKUP_REQUIRE_REMOTE` | Si es `true`, un destino configurado pero inaccesible falla el trabajo. |
 | `BACKUP_WAIT_WHATSAPP` | Espera la reconexión de WhatsApp después del reinicio. |
+| `BACKUP_ALERT_WEBHOOK` | URL que recibe el aviso si falla el respaldo. Vacío = solo registro local. |
+| `BACKUP_ALERT_WEBHOOK_FORMAT` | `json` (payload estructurado) o `text` (mensaje plano). |
+| `BACKUP_ALERT_TIMEOUT` | Segundos máximos para entregar el aviso; por defecto 10. |
+| `RECOVERY_KIT_DIR` | Directorio del kit de secretos; por defecto `~/recovery-kit`. |
+| `RECOVERY_KIT_PASSPHRASE_FILE` | Frase que cifra el kit; debe ser distinta de la del backup. |
+| `RECOVERY_KIT_RETAIN` | Kits conservados; `0` conserva todos y no borra automáticamente. |
 
 El trabajo usa un lock en `~/.local/state/sdk-bot-backup/backup.lock`: dos
 ejecuciones simultáneas no pueden solaparse.
+
+## Kit de recuperación
+
+El backup de datos no incluye los secretos que viven fuera del volumen:
+`compose.env`, la frase del backup, `brain/.env` y `gateway/panel/.env`. El kit
+los reúne en un `.tar.gz.gpg` cifrado con una frase **distinta**:
+
+```bash
+# Validar rutas y archivos sin escribir nada:
+deploy/backup/recovery-kit.sh --dry-run
+
+# Crear y verificar el kit:
+deploy/backup/recovery-kit.sh
+```
+
+La primera ejecución genera `~/.config/sdk-bot/recovery-kit-passphrase` con
+permisos `0600`. El kit queda en `~/recovery-kit/` con `.sha256` y `.meta`.
+**Guarda el `.gpg` y la frase del kit en un gestor de contraseñas o en un medio
+externo separado.** La frase no se incluye dentro del kit. Si el kit y su frase
+quedan solo en este host, no protegen ante la pérdida del disco.
+
+El kit incluye un `RESTORE.md` con el orden de restauración y un `MANIFEST.json`
+con hashes para detectar alteraciones. No contiene la frase que lo cifra.
+
+## Alerta de fallo
+
+El servicio principal tiene `OnFailure=sdk-bot-backup-alert.service`.
+`backup-alert.sh` siempre escribe
+`~/.local/state/sdk-bot-backup/last-failure.json` con host, unidad, resultado y
+fecha. Si defines `BACKUP_ALERT_WEBHOOK`, también envía un POST:
+
+```bash
+# Ejemplo para un receptor JSON propio:
+BACKUP_ALERT_WEBHOOK="https://alertas.example/sdk-bot"
+BACKUP_ALERT_WEBHOOK_FORMAT="json"
+```
+
+Para ntfy u otro receptor de texto plano, usa `BACKUP_ALERT_WEBHOOK_FORMAT=text`.
+Sin webhook no hay aviso push: la alerta queda en el estado local y en el
+journal. No se envía nada a WhatsApp ni Telegram.
 
 ## Prueba y operación
 
@@ -88,13 +134,40 @@ systemctl --user start sdk-bot-backup.service
 systemctl --user status sdk-bot-backup.service
 journalctl --user -u sdk-bot-backup.service -n 80 --no-pager
 ls -l ~/backups/sdk-bot
+
+# Ver la última alerta local (si falló alguna ejecución):
+cat ~/.local/state/sdk-bot-backup/last-failure.json 2>/dev/null || true
 ```
 
 No ejecutar el script mientras otro proceso esté haciendo un backup o un reset.
 El script falla cerrado si un servicio no se detuvo, si falta la frase secreta,
 si no hay espacio o si el volumen no contiene los archivos obligatorios.
 
-## Restauración de ensayo
+## Ensayo de restauración completo
+
+`restore-drill.sh` automatiza el ensayo seguro: verifica checksum, restaura en
+un volumen nuevo, desactiva la sesión de WhatsApp y la cola en la copia, y
+levanta Brain, Gateway y Panel en una red Docker **interna sin salida**. Después
+lee conversaciones reales desde el Panel y valida SQLite. No toca producción.
+
+```bash
+# Validar snapshot e imágenes sin crear nada:
+deploy/backup/restore-drill.sh --dry-run
+
+# Ensayo completo; elige el snapshot más reciente:
+deploy/backup/restore-drill.sh
+
+# Un snapshot concreto:
+deploy/backup/restore-drill.sh --backup sdk-bot-state-20261204T030306Z
+```
+
+El resultado queda en `~/.local/state/sdk-bot-backup/last-restore-drill.meta`.
+Si falla, los logs se guardan en `~/.local/state/sdk-bot-backup/drill-<run>/`.
+`--keep` conserva el volumen de ensayo para inspección manual. El ensayo no
+prueba la conexión real de WhatsApp: la sesión se desactiva a propósito para no
+crear un segundo dueño del canal.
+
+## Restauración manual de ensayo
 
 Nunca extraer un snapshot sobre el volumen de producción. El procedimiento
 completo está en
@@ -160,7 +233,13 @@ una decisión operativa explícita.
   de ese destino.
 - El backup conserva credenciales de WhatsApp y mensajes. Tratar el destino
   local y remoto como secreto. La frase secreta no se guarda dentro del
-  backup.
+  backup; la frase del kit tampoco se guarda dentro del kit.
+- El ensayo completo valida datos, arranque y lectura, pero no la conexión real
+  de WhatsApp ni el envío: la sesión y la cola se desactivan en la copia para no
+  duplicar el canal. La conexión real sigue siendo una operación de recuperación
+  controlada, con producción detenida.
+- La alerta sin `BACKUP_ALERT_WEBHOOK` es local. Para que un fallo llegue fuera
+  del host hay que configurar un webhook; no se asume ningún servicio externo.
 - La ventana de indisponibilidad es la parada y el arranque de gateway/brain;
   el panel sigue sirviendo su interfaz. El volumen actual mide ~12 MiB, pero el
   tiempo depende del tamaño de adjuntos y de la reconexión de WhatsApp. El RPO

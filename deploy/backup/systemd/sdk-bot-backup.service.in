@@ -1,6 +1,7 @@
 [Unit]
 Description=Respaldo cifrado del estado de sdk-bot
 Documentation=file://@REPO_ROOT@/deploy/backup/README.md
+OnFailure=sdk-bot-backup-alert.service
 
 [Service]
 Type=oneshot
