@@ -340,11 +340,21 @@ async function handleExit(exitCode = 0) {
     if (exiting) return;
     exiting = true;
     log.info('\n🛑 Señal de apagado recibida. Cerrando de forma segura...');
+    // Un cierre de recurso puede quedar esperando una operación del proveedor.
+    // Salvo durante un borrado de fábrica, no dejamos el contenedor colgado
+    // hasta que Docker lo mate: el flush síncrono ya ocurrió y SQLite es
+    // crash-safe, pero un apagado normal debe terminar en una ventana acotada.
+    const shutdownDeadline = isWiping() ? null : setTimeout(() => {
+        log.warn('⏱️ Cierre excedió 20 s; saliendo para no bloquear el reinicio.');
+        process.exit(exitCode);
+    }, 20000);
+    shutdownDeadline?.unref();
     for (const [, adapter] of adapters.entries()) {
         await adapter.disconnect().catch(() => {});
     }
     if (!isWiping()) flushToDisk();
     try { await legacyDispatchPump?.close(); await telegramAdminInboxPump?.close(); await archiveRetention?.close(); await attachmentStore?.close(); await conversationArchive?.close(); } catch { /* exit after worker terminates */ }
+    if (shutdownDeadline) clearTimeout(shutdownDeadline);
     process.exit(exitCode);
 }
 

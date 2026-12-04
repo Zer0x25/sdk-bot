@@ -376,6 +376,10 @@ El envío del compositor se incorporó después en F6.
   regresión integrada F6.3; no se conservó el JSON literal de la petición live.
   Las dos parejas teléfono/LID ambiguas permanecen en cuarentena, sin bloquear esta
   aceptación. Estado y evidencia: [F6.4](F6.4-SMOKE-CANAL.md).
+  El 2026-12-04 se repitió el recorrido completo sobre el despliegue Docker real
+  con la sesión existente: takeover 19→21, envío humano, «Ok» del cliente sin
+  respuesta IA, release con `process_pending` de una única entrada y respuesta IA
+  única (22). Evidencia: [CONTROL-HUMANO-E2E](CONTROL-HUMANO-E2E.md).
 
 **Estado: completada. Aceptación:** flujo operativo completo, reinicios/reconexión,
 móvil y teclado.
@@ -474,14 +478,17 @@ son necesarios para una fase previa y pasan sus mismas comprobaciones.
   retención/exportación/purga, rollback de código/datos y minimización de métricas/logs.
   - [x] F8.3a — [Inventario y captura offline del volumen de estado; documentar
     el límite de recuperación y validar copias solo en un volumen aislado](F8.3-OPERACION-RECUPERACION.md).
+    Job diario cifrado con retención de siete días, checksum y ensayo de
+    restauración: [BACKUP-DIARIO](BACKUP-DIARIO.md).
   - [x] F8.3b — [Documentar retención efectiva, purga global disponible y límites
     de exportación/borrado por solicitud](F8.3-OPERACION-RECUPERACION.md).
   - [x] F8.3c — [Rollback de código sin rollback de datos y recuperación del
     corte de control antes del cambio de autoridad](F8.3-OPERACION-RECUPERACION.md).
   - [x] F8.3d — [Minimizar datos de cliente en métricas y logs, con pruebas](F8.3-OPERACION-RECUPERACION.md#f83d--minimizacion-de-datos-en-metricas-y-logs).
-  Cierre F8.3: actualizado tras F9.4 y BUG-076/079/080. Documenta que no hay job
-  diario ni réplica externa de backups o exportación/borrado selectivo; las
-  retenciones administrativas y su comparación en restore están fijadas.
+  Cierre F8.3: actualizado tras F9.4 y BUG-076/079/080. El job diario está
+  implementado y probado; la réplica externa y la exportación/borrado selectivo
+  siguen pendientes de configuración. Las retenciones administrativas y su
+  comparación en restore están fijadas.
 - [x] F8.4 — Ensayar migración/restauración con fixture representativo y delta
   posterior al corte; bloquear snapshots obsoletos por cursor, autoridad o ledger
   de envíos y metadatos de adjuntos. F9.4 amplía luego la puerta para validar

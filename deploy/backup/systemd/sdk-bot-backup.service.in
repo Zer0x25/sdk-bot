@@ -1,0 +1,13 @@
+[Unit]
+Description=Respaldo cifrado del estado de sdk-bot
+Documentation=file://@REPO_ROOT@/deploy/backup/README.md
+
+[Service]
+Type=oneshot
+Environment=HOME=%h
+Environment=SDK_BOT_BACKUP_CONFIG=%h/.config/sdk-bot/backup.env
+ExecStart=@REPO_ROOT@/deploy/backup/sdk-bot-backup.sh
+TimeoutStartSec=45min
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

@@ -2432,3 +2432,46 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `contactPhone: "56572545539"` para «Reloj Control Espacio OX» y la ficha mostró
   `Teléfono +56572545539`. Sin mensajes enviados, sin reset y sin tocar Brain/STT.
   Evidencia: [INBOX-CONTACT-PHONE](INBOX-CONTACT-PHONE.md#bug-097--teléfono-desde-la-agenda-para-lid-only).
+
+## Respaldo diario automatizado — 2026-12-04
+
+- Se añadió `deploy/backup/` con captura completa del volumen
+  `sdk-bot-production-state`, cifrado GPG AES256, checksum, listado del tar,
+  retención de siete snapshots y servicio/temporizador de systemd a las 04:15
+  local. El panel no monta el volumen de estado y permanece arriba; solo se
+  detienen `gateway` y `brain`. La instalación y operación están en
+  [BACKUP-DIARIO](BACKUP-DIARIO.md) y `deploy/backup/README.md`.
+- El cierre de `runtime.js` quedó acotado a 20 s para que un recurso atascado no
+  obligue a Docker a matar el contenedor; un borrado de fábrica conserva su
+  espera sin límite. El artefacto capturado se transfiere al UID/GID del host y
+  el script valida el tar antes de cifrar.
+- Verificación real: `--dry-run` correcto; ejecución manual en **19 s** y
+  ejecución vía `systemctl --user start` en **24 s**, ambas con gateway/brain
+  healthy y WhatsApp reconectado. Se generaron y verificaron tres snapshots
+  cifrados; la restauración del snapshot vía systemd en un volumen aislado
+  devolvió schema **17**, `seq=69`, **40 mensajes**, `integrity=ok` y
+  `foreignKeys=0`. El volumen de ensayo se eliminó.
+- El temporizador quedó instalado y habilitado con `Linger=yes`. La copia externa
+  `gdrive:` se dejó **sin configurar** por decisión del operador; el respaldo
+  actual es solo local y no cubre la pérdida del disco/host. La frase secreta está
+  en `~/.config/sdk-bot/backup-passphrase` y debe guardarse en un gestor de
+  contraseñas.
+
+## Control humano real de extremo a extremo — 2026-12-04
+
+- Sobre el despliegue Docker real y la sesión de WhatsApp existente se tomó el
+  control de la conversación `25f00f85-4478-48ee-bb80-921a46dd1a5f` (Jaime O.
+  Mella V.) con `controlVersion` 19→21. El panel mostró «Atención humana · a tu
+  cargo». Se envió un mensaje de prueba y un segundo «ok» como operador; ambos
+  quedaron `deliveryStatus=sent` con `authorKind=operator`.
+- El contacto respondió «Ok» el 2026-12-04T03:52:31Z mientras el control seguía
+  humano (`inboundSeq=8`). El gateway registró «HANDOFF ACTIVO — IA pausada» y no
+  hubo salida IA. La cola de reanudación mostró exactamente una entrada elegible,
+  sin pendientes inciertos ni truncamiento.
+- Desde el panel se devolvió el control con `process_pending` seleccionando esa
+  entrada: `automationMode=ai`, `ownerId=null`, `controlVersion=22`. La IA procesó
+  el «Ok» y respondió «ok» una sola vez a las 03:53:52Z (`external_self`,
+  `deliveryStatus=sent`). No se ejecutó reset ni se inició un segundo gateway.
+- Límites: una sola conversación/cuenta, panel de desarrollo sin OAuth, actor con
+  grants completos y selección explícita de una entrada. Evidencia y detalle:
+  [CONTROL-HUMANO-E2E](CONTROL-HUMANO-E2E.md).

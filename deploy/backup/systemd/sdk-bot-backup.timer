@@ -1,0 +1,12 @@
+[Unit]
+Description=Respaldo diario del estado de sdk-bot
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+Persistent=true
+RandomizedDelaySec=10m
+AccuracySec=1m
+Unit=sdk-bot-backup.service
+
+[Install]
+WantedBy=timers.target
