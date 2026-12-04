@@ -35,7 +35,9 @@ function directoryIdentity(fd, fsApi) {
     const info = fsApi.readFileSync(`/proc/self/fdinfo/${fd}`, 'utf8');
     const mountId = /^mnt_id:\s*(\d+)$/m.exec(info)?.[1];
     if (!mountId) throw unavailable();
-    return { dev, ino, birthtimeNs, mountId };
+    // Android/Termux kernels can omit iino/birthtime from fdinfo. Device and
+    // inode still identify the directory; mountId guards replacement.
+    return { dev, ino, birthtimeNs: birthtimeNs ?? 0n, mountId };
 }
 
 function sameDirectory(a, b) {
