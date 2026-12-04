@@ -17,6 +17,7 @@ const { createWhatsappTranscription } = require('../services/conversations/whats
 const internalBus = require('../services/internalBus');
 const { getSettingsDB, saveSettingsDB } = require('../services/db');
 const { transcribeAudio, MAX_AUDIO_BYTES } = require('../services/stt');
+const { recordAudio } = require('../services/audioRouting');
 const { num } = require('../tuning');
 const { gatewayStatePath } = require('../lib/repoPaths');
 
@@ -680,8 +681,10 @@ class WhatsappAdapter extends ChannelAdapter {
     /** Decide native audio (verified model) vs the STT path. */
     async _routeAudio(msg, metadata, sock, observation) {
         if (this.audioRouter && await this.audioRouter.shouldUseNativeAudio()) {
+            recordAudio('native');
             return this._handleNativeAudio(msg, metadata, sock, observation);
         }
+        recordAudio('stt');
         return this._maybeHandleAudio(msg, metadata, sock, observation);
     }
 
@@ -740,6 +743,7 @@ class WhatsappAdapter extends ChannelAdapter {
             // Fallback a STT cuando está habilitado (Docker); en Termux se descarta.
             if (num('AUDIO_STT_ENABLED', 0) === 1 && this.transcriptions) {
                 log.warn(`↻ Audio nativo falló (${safeErrorLabel(error)}); se intenta STT.`);
+                recordAudio('fallback');
                 return this._maybeHandleAudio(msg, metadata, sock, observation);
             }
             this.captureFailure(error?.code || 'WA_NATIVE_AUDIO_FAILED');

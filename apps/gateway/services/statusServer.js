@@ -10,6 +10,7 @@ const http = require('http');
 const { state, counters } = require('../config');
 const { getContactsDB, getSettingsDB } = require('./db');
 const { getBrainStats, getBrainHealth } = require('./brainService');
+const { audioSnapshot } = require('./audioRouting');
 const { getRuntimeStats } = require('../handlers/messageHandler');
 const { getCommandStats } = require('../handlers/commandHandler');
 const { getQueueStats } = require('./messageQueue');
@@ -96,6 +97,7 @@ function buildStatus() {
         },
         commands: getCommandStats(),
         runtimeStats: getRuntimeStats(),
+        audio: audioSnapshot(),
         queue: getQueueStats(),
         broadcast: getBroadcastStats(),
         memory: {

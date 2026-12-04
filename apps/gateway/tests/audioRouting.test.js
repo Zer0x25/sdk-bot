@@ -1,7 +1,7 @@
 process.env.SDK_BOT_TEST = '1';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createAudioRouter } = require('../services/audioRouting');
+const { createAudioRouter, recordAudio, audioSnapshot } = require('../services/audioRouting');
 
 const caps = items => async () => ({ items });
 const active = (providerId, modelId) => async () => ({ cascade: [{ providerId, modelId }] });
@@ -55,4 +55,16 @@ test('capabilities are cached and invalidated on demand', async () => {
     router.invalidate();
     assert.equal(await router.shouldUseNativeAudio(), true);
     assert.equal(calls, 2);
+});
+test('audio stats count native/stt/fallback for /status', () => {
+    const before = audioSnapshot();
+    recordAudio('native');
+    recordAudio('native');
+    recordAudio('stt');
+    recordAudio('fallback');
+    recordAudio('bogus'); // ignored
+    const after = audioSnapshot();
+    assert.equal(after.native, before.native + 2);
+    assert.equal(after.stt, before.stt + 1);
+    assert.equal(after.fallback, before.fallback + 1);
 });

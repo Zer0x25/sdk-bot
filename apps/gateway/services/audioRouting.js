@@ -18,6 +18,19 @@ const log = cat('AUDIO');
 
 const DEFAULT_TTL_MS = 60_000;
 
+// Contadores de enrutado de audio (observabilidad). Se incrementan donde se
+// decide la ruta (adapters) y se exponen en GET /status.
+/** @type {{native:number, stt:number, fallback:number}} */
+const audioStats = { native: 0, stt: 0, fallback: 0 };
+
+function recordAudio(kind) {
+    if (kind === 'native' || kind === 'stt' || kind === 'fallback') audioStats[kind] += 1;
+}
+
+function audioSnapshot() {
+    return { native: audioStats.native, stt: audioStats.stt, fallback: audioStats.fallback };
+}
+
 function key(providerId, modelId) {
     return `${providerId}\u0000${modelId}`;
 }
@@ -82,4 +95,4 @@ function createAudioRouter({ ttlMs = DEFAULT_TTL_MS, getCapabilities, getActiveM
     return { shouldUseNativeAudio, invalidate };
 }
 
-module.exports = { createAudioRouter };
+module.exports = { createAudioRouter, recordAudio, audioSnapshot };

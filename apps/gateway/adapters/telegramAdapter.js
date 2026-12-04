@@ -6,6 +6,7 @@ const https = require('https');
 const { getSettingsDB } = require('../services/db');
 const { updateTelegramMenu, classifyPollResponse } = require('../services/telegramService');
 const { transcribeAudio } = require('../services/stt');
+const { recordAudio } = require('../services/audioRouting');
 const { num } = require('../tuning');
 const { cat, safeErrorLabel } = require('../services/logger');
 const { requestText, requestJson, failure, parseTelegramJson } = require('../services/telegramHttp');
@@ -349,8 +350,10 @@ class TelegramAdapter extends ChannelAdapter {
                             try {
                                 const useNative = this.audioRouter && await this.audioRouter.shouldUseNativeAudio();
                                 if (useNative) {
+                                    recordAudio('native');
                                     await this._handleNativeAudio(updates.result[i], legacy.message, session);
                                 } else if (num('AUDIO_STT_ENABLED', 0) === 1) {
+                                    recordAudio('stt');
                                     await this._maybeHandleAudio(updates.result[i], legacy.message, session);
                                 }
                             } catch (error) {
@@ -492,6 +495,7 @@ class TelegramAdapter extends ChannelAdapter {
         const fallback = () => {
             if (num('AUDIO_STT_ENABLED', 0) === 1) {
                 log.warn('↻ Audio nativo TG falló; se intenta STT.');
+                recordAudio('fallback');
                 return this._maybeHandleAudio(update, msg, session);
             }
             return undefined;

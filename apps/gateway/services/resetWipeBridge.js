@@ -49,7 +49,9 @@ function pin(filename) {
     let parent;
     try { parent = openDirectory(path.dirname(filename)); }
     catch (error) {
-        if (error.code === 'ENOENT') return;
+        // openDirectory wraps the real cause; a missing parent directory is a
+        // legitimately absent candidate, not an unavailable store.
+        if (error.code === 'ENOENT' || (error.cause && error.cause.code === 'ENOENT')) return;
         throw error;
     }
     try { return openEntry(parent, path.basename(filename)); }
