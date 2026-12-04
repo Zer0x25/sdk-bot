@@ -59,6 +59,7 @@ BACKUP_ALERT_TIMEOUT=10
 RECOVERY_KIT_DIR="\$HOME/recovery-kit"
 RECOVERY_KIT_PASSPHRASE_FILE="\$HOME/.config/sdk-bot/recovery-kit-passphrase"
 RECOVERY_KIT_RETAIN=0
+BACKUP_MAX_AGE_HOURS=26
 EOF
     chmod 600 "$CONFIG_FILE"
     log "Configuración creada: $CONFIG_FILE"
@@ -82,6 +83,7 @@ ensure_config_key BACKUP_ALERT_TIMEOUT '10'
 ensure_config_key RECOVERY_KIT_DIR '"$HOME/recovery-kit"'
 ensure_config_key RECOVERY_KIT_PASSPHRASE_FILE '"$HOME/.config/sdk-bot/recovery-kit-passphrase"'
 ensure_config_key RECOVERY_KIT_RETAIN '0'
+ensure_config_key BACKUP_MAX_AGE_HOURS '26'
 if (( ${#ADDED_KEYS[@]} > 0 )); then
     log "Claves nuevas añadidas a $CONFIG_FILE: ${ADDED_KEYS[*]}"
 fi

@@ -2483,8 +2483,8 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   frase del backup, `brain/.env`, `gateway/panel/.env` y las unidades systemd).
   Usa una frase distinta, que no se incluye en el kit. El artefacto contiene
   `MANIFEST.json`, `SHA256SUMS`, `SOURCES.txt` y `RESTORE.md`. Kit real creado y
-  verificado: `sdk-bot-recovery-20261204T042341Z.tar.gz.gpg`, 10 archivos
-  (incluida la unidad de alerta), hash `4de82f4f...`; descifrado, checksums y
+  verificado: `sdk-bot-recovery-20261204T043628Z.tar.gz.gpg`, 10 archivos
+  (incluida la unidad de alerta), hash `b073ee74...`; descifrado, checksums y
   manifiesto correctos. La frase del kit no viaja dentro del artefacto.
 - Se añadió `deploy/backup/backup-alert.sh` y la unidad
   `sdk-bot-backup-alert.service` conectada con `OnFailure=` al servicio
@@ -2506,6 +2506,10 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   respaldo real vía systemd (24 s, WhatsApp reconectado) y
   `cd apps/gateway && npm run check` con Panel 88/88, Gateway 629/629, lint,
   typecheck y build. `git diff --check` limpio. No se hizo push.
+- Chequeo operativo: `deploy/backup/health-check.sh --json` devuelve
+  `status=ok` con snapshot de las 04:10 (0 h), kit de las 04:36 (10 archivos),
+  sin fallos y con avisos de que backup/kit siguen solo locales y de que no hay
+  webhook.
 - Límite vigente: backup y kit son locales; la copia externa sigue sin destino
   aprobado y la alerta no tiene webhook. El ensayo cubre recuperación de datos y
   arranque aislado, no el envío real ni una promoción a producción.

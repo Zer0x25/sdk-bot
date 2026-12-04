@@ -77,6 +77,7 @@ backups cifrados no se pueden restaurar. No la copies al directorio de backups.
 | `RECOVERY_KIT_DIR` | Directorio del kit de secretos; por defecto `~/recovery-kit`. |
 | `RECOVERY_KIT_PASSPHRASE_FILE` | Frase que cifra el kit; debe ser distinta de la del backup. |
 | `RECOVERY_KIT_RETAIN` | Kits conservados; `0` conserva todos y no borra automáticamente. |
+| `BACKUP_MAX_AGE_HOURS` | Antigüedad máxima del snapshot más reciente para `health-check.sh`; por defecto 26. |
 
 El trabajo usa un lock en `~/.local/state/sdk-bot-backup/backup.lock`: dos
 ejecuciones simultáneas no pueden solaparse.
@@ -120,6 +121,22 @@ BACKUP_ALERT_WEBHOOK_FORMAT="json"
 Para ntfy u otro receptor de texto plano, usa `BACKUP_ALERT_WEBHOOK_FORMAT=text`.
 Sin webhook no hay aviso push: la alerta queda en el estado local y en el
 journal. No se envía nada a WhatsApp ni Telegram.
+
+## Chequeo operativo
+
+`health-check.sh` resume el estado del respaldo sin detener servicios:
+
+```bash
+deploy/backup/health-check.sh
+deploy/backup/health-check.sh --json
+```
+
+Falla si hay una alerta local pendiente en `last-failure.json`, si el snapshot
+más reciente supera `BACKUP_MAX_AGE_HOURS` o no valida su checksum, o si el kit
+no existe, no descifra, no valida sus hashes internos o está desactualizado
+respecto a sus archivos de origen. Deja como avisos que backup y kit sigan solo
+en este host y que no haya webhook. El resultado es un código de salida 0/1, útil
+para systemd, cron o un chequeo manual.
 
 ## Prueba y operación
 

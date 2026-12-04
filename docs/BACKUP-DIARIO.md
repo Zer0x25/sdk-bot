@@ -25,6 +25,8 @@ override `compose.local.yml`. La sesión de WhatsApp se conservó.
 - `deploy/backup/restore-drill.sh`: ensayo completo en un volumen nuevo y una
   red Docker interna, con la sesión de WhatsApp y la cola desactivadas en la
   copia.
+- `deploy/backup/health-check.sh`: chequeo operativo de snapshot, checksum, kit,
+  alerta local pendiente y cobertura solo local.
 - `deploy/backup/README.md`: instalación, operación, restauración de ensayo y
   límites. `deploy/backup/backup.env.example` documenta la configuración.
 - `apps/gateway/runtime.js`: el cierre normal tiene un límite de 20 s para no
@@ -41,10 +43,11 @@ override `compose.local.yml`. La sesión de WhatsApp se conservó.
 | Ejecución vía systemd | `sdk-bot-state-20261204T030306Z`; 24 s; `status=0/SUCCESS`; checksum y cifrado OK. |
 | Rotación | Retención 7; los cuatro snapshots y sus `.sha256` verifican. |
 | Restauración aislada | Se descifró y extrajo `20261204T030306Z` en `sdk-bot-restore-test-20261204T030339Z`; `createArchive({restore:true})` devolvió schema **17**, `seq=69`, **40 mensajes**, `integrity=ok`; el volumen de ensayo se eliminó después. |
-| Kit de recuperación | `sdk-bot-recovery-20261204T042341Z.tar.gz.gpg`; 10 archivos, incluida la unidad de alerta; hash `4de82f4f...`; descifrado, `SHA256SUMS` y manifiesto OK; la frase del kit no está dentro. |
+| Kit de recuperación | `sdk-bot-recovery-20261204T043628Z.tar.gz.gpg`; 10 archivos, incluida la unidad de alerta; hash `b073ee74...`; descifrado, `SHA256SUMS` y manifiesto OK; la frase del kit no está dentro. |
 | Alerta de fallo | Marcador local con `Result`, código y estado de systemd; webhook JSON entregado a un receptor HTTP local. Sin webhook queda solo el registro local. |
 | Ensayo completo con snapshot 03:03 | Volumen nuevo, red interna, Brain/Gateway/Panel arriba; Panel leyó 5 conversaciones; SQLite schema **17**, `seq=69`, **40 mensajes**, `integrity=ok`, `foreignKeys=0`. |
 | Ensayo completo con snapshot 04:10 | Panel leyó la misma conversación con `controlVersion=22`; SQLite schema **17**, `seq=80`, **44 mensajes**, `integrity=ok`, `foreignKeys=0`; sin recursos temporales al terminar. |
+| Chequeo operativo | `health-check.sh --json` → `status=ok`; snapshot 04:10 con 0 h; kit 04:36 con 10 archivos; sin fallos; avisos de solo local y sin webhook. |
 
 La API y el panel siguieron respondiendo después de cada reinicio. El gateway
 reconectó WhatsApp con la sesión guardada y no se ejecutó reset ni se inició un
@@ -74,6 +77,9 @@ deploy/backup/restore-drill.sh
 
 # Última alerta de fallo, si existe:
 cat ~/.local/state/sdk-bot-backup/last-failure.json 2>/dev/null || true
+
+# Chequeo operativo (snapshot, checksum, kit, alertas y cobertura local):
+deploy/backup/health-check.sh
 ```
 
 ## Límites
