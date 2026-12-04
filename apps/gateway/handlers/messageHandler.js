@@ -7,7 +7,8 @@ const { setNumberState, getControlService } = require('../services/stateService'
 const { processAIChat } = require('../services/brainService');
 const { enqueueAI, poolStats } = require('../services/aiQueue');
 const messageQueue = require('../services/messageQueue');
-const { getAdaptiveDebounceMs, getCandidateIdsForPresence, decideMessageFlow } = require('../services/pipeline');
+const { getAdaptiveDebounceMs, getCandidateIdsForPresence, decideMessageFlow, resolveAudioBatch } = require('../services/pipeline');
+const { recordAudio } = require('../services/audioRouting');
 const { handleAdminCommand } = require('./commandHandler');
 const { tryConfirm } = require('../services/broadcastService');
 const { tryCleanConfirm, completeCleanReset, isCleanResetExecuting } = require('../services/resetCleanFlow');
@@ -639,9 +640,15 @@ function createBufferTimeout(bufferKey, fallbackMetadata, fallbackAdapter) {
 
         const fullBufferedText = buf.messages.join('\n');
         const batchCount = buf.messages.length;
-        // A lo sumo un audio nativo por lote; el resto se transcribió o se descartó.
-        const audio = (buf.audios?.splice(0) || [])[0] || null;
+        // Política de lote mixto: un audio nativo (el primero) + el texto del lote.
+        // Los audios nativos extra se cuentan como `superseded` (no se envían).
+        const { audio, superseded } = resolveAudioBatch(buf);
+        if (superseded > 0) {
+            for (let i = 0; i < superseded; i++) recordAudio('superseded');
+            log.warn(`🎚️ [AUDIO] Lote con ${superseded + 1} audios nativos; se envía el primero (${superseded} extra no enviados).`);
+        }
         buf.messages = []; // Los mensajes procesados salen del buffer; no se borra el buffer aún
+        buf.audios = [];
         const sourceMessageIds = buf.archiveMessageIds?.splice(0) || [];
         const dispatchAcks = buf.dispatchAcks?.splice(0) || [];
 

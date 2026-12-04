@@ -7,7 +7,7 @@ before(() => {}); // (las rutas ya quedaron parcheadas al importar los módulos)
 
 after(() => tmp.restore());
 
-const { decideMessageFlow, getAdaptiveDebounceMs, checkHumanRequest, extractTextMessage, decideReconnect } = require('../services/pipeline');
+const { decideMessageFlow, getAdaptiveDebounceMs, checkHumanRequest, extractTextMessage, decideReconnect, resolveAudioBatch } = require('../services/pipeline');
 const { state } = require('../config');
 
 // Estado base de un mensaje de cliente normal
@@ -146,4 +146,27 @@ test('decideReconnect: loggedOut (sesión revocada) NO reconecta', () => {
         decideReconnect({ hasSession: false, loggedOut: true, hasPairedIdentity: true }),
         { reconnect: false, reason: 'logged_out' }
     );
+});
+
+test('resolveAudioBatch: política de lote mixto texto+audio', () => {
+    // Solo texto: sin audio, texto unido.
+    assert.deepStrictEqual(
+        resolveAudioBatch({ messages: ['hola', 'mundo'], audios: [] }),
+        { text: 'hola\nmundo', audio: null, superseded: 0 }
+    );
+    // Solo audio nativo: primer audio, sin texto.
+    const a1 = { data: 'AAAA', mime: 'audio/ogg' };
+    assert.deepStrictEqual(
+        resolveAudioBatch({ messages: [''], audios: [a1] }),
+        { text: '', audio: a1, superseded: 0 }
+    );
+    // Mixto: texto + primer audio; el texto se conserva.
+    const a2 = { data: 'BBBB', mime: 'audio/ogg' };
+    assert.deepStrictEqual(
+        resolveAudioBatch({ messages: ['mira esto'], audios: [a1, a2] }),
+        { text: 'mira esto', audio: a1, superseded: 1 }
+    );
+    // Buffer vacío / campos ausentes: defaults seguros.
+    assert.deepStrictEqual(resolveAudioBatch(), { text: '', audio: null, superseded: 0 });
+    assert.deepStrictEqual(resolveAudioBatch({}), { text: '', audio: null, superseded: 0 });
 });

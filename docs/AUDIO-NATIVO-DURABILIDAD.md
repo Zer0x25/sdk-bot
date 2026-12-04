@@ -42,6 +42,24 @@ salidas. Eso es trabajo de **F5** (BUG-050 / ledger de intenciones), no de esta
 unidad: sería un rediseño con riesgo de doble respuesta. Hasta entonces, el
 contrato es el de la tabla: nativo = live at-most-once, STT = durable.
 
+## Lote mixto texto+audio (política)
+
+Cuando en una misma ventana de de-bounce se acumulan texto y audio nativo:
+
+- **Un solo audio nativo por lote**: se usa el **primero**. El texto del lote
+  (textos y transcripciones STT) se conserva y se envía como el mensaje que
+  acompaña al audio.
+- **Audios nativos extra**: no se envían; se cuentan como `superseded` en
+  `GET /status → audio` y se registra un `warn`. No se descartan en silencio.
+- **Brain**: Gemini ya combinaba `inline_data` + `{text: message}` en un turno.
+  OpenAI-compatible ahora **pliega** el texto real y el `input_audio` en un
+  único turno de usuario (antes añadía un turno genérico "Transcribe o
+  describe…" que ignoraba el texto del lote mixto); audio-only mantiene el
+  prompt genérico sin dejar un turno vacío.
+
+La decisión pura vive en `pipeline.resolveAudioBatch({messages, audios})` y la
+consume `messageHandler` al cerrar el lote.
+
 ## Verificación
 
 `gateway/tests/nativeAudioDurability.test.js` fija el contrato:
@@ -50,4 +68,8 @@ contrato es el de la tabla: nativo = live at-most-once, STT = durable.
 - STT encendido → `waitForTranscription: true`, `isAudio: true`, `text: ''`.
 - Un `ingestBatch` de audio nativo archiva el mensaje pero deja
   `legacyDispatchPending = 0` y `legacyDispatchWaiting = 0`: el pump no lo reenvía.
-- `audioRouting` cuenta `dropped` y lo expone en `/status`.
+- `audioRouting` cuenta `dropped`/`superseded` y lo expone en `/status`.
+
+`gateway/tests/pipeline.test.js` fija `resolveAudioBatch` (texto+audio, un audio,
+extra→`superseded`, defaults). `brain/tests/test_provider_registry.py` fija el
+plegado del turno OpenAI para audio-only y mixto.

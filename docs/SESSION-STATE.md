@@ -2605,3 +2605,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   fila; STT on → `waiting`; `ingestBatch` nativo no encola replay). Evidencia:
   `node --test tests/nativeAudioDurability.test.js tests/audioRouting.test.js`
   (9/9).
+
+## Lote mixto texto+audio (unidad 7) — 2026-12-04
+
+- **Política** (`pipeline.resolveAudioBatch`, ver
+  `docs/AUDIO-NATIVO-DURABILIDAD.md`): un audio nativo por lote (el 1.º); el
+  texto del lote se conserva como mensaje que acompaña al audio; los audios
+  nativos extra se cuentan como `superseded` (no se descartan en silencio).
+- **Brain OpenAI**: el texto real y el `input_audio` se pliegan en un único
+  turno de usuario (antes se añadía un turno genérico "Transcribe…" que ignoraba
+  el texto del lote mixto); audio-only mantiene el prompt genérico sin turno vacío.
+- **Métrica**: `GET /status → audio` ahora es
+  `{native, stt, fallback, dropped, superseded}`.
+- **Evidencia**: brain 110 tests, gateway 644/644.

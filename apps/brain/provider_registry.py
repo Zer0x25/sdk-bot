@@ -230,16 +230,28 @@ def _openai_completion(provider: dict, model: str, messages: list[dict], timeout
         "stream": False,
     }
     if audio is not None:
-        # OpenAI-compatible audio input: a user turn with a text part plus an
-        # input_audio part carrying base64 data and its container format.
-        payload["messages"] = [
-            *messages,
-            {"role": "user", "content": [
-                {"type": "text", "text": "Transcribe o describe brevemente este audio."},
-                {"type": "input_audio",
-                 "input_audio": {"data": audio["data"], "format": audio["format"]}},
-            ]},
-        ]
+        # OpenAI-compatible audio input: fold the audio (input_audio) and the
+        # real user text into a single user turn. When the trailing turn is
+        # already the user's text (generate_with_snapshot appends it), reuse it
+        # instead of adding a generic "transcribe" prompt that would ignore the
+        # text of a mixed text+audio batch. An empty trailing user turn is
+        # folded away so audio-only messages do not carry a blank turn.
+        base = list(messages)
+        trailing = base[-1] if base and base[-1].get("role") == "user" else None
+        text = trailing.get("content") if isinstance(trailing, dict) else None
+        if isinstance(text, str) and text.strip():
+            fold = True
+        else:
+            text = "Transcribe o describe brevemente este audio."
+            fold = trailing is not None
+        if fold:
+            base = base[:-1]
+        base.append({"role": "user", "content": [
+            {"type": "text", "text": text},
+            {"type": "input_audio",
+             "input_audio": {"data": audio["data"], "format": audio["format"]}},
+        ]})
+        payload["messages"] = base
     if provider["kind"] == "openai":
         # OpenAI's Chat Completions API marks max_tokens deprecated and does not
         # accept sampling parameters for every model family.

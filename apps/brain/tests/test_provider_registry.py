@@ -401,6 +401,52 @@ def test_probe_marks_error_on_transient(fake_provider_server):
     assert result["code"].startswith("HTTP_503")
 
 
+def test_openai_audio_only_folds_empty_turn_and_keeps_generic_prompt(fake_provider_server):
+    base = f"http://127.0.0.1:{fake_provider_server.server_port}/v1"
+    provider = _custom_provider(base)
+    snapshot = ProviderSnapshot((provider,),
+                                ({"providerId": provider["id"], "modelId": "fake-model"},),
+                                5000, "runtime")
+    audio = {"data": "AAAA", "mime": "audio/wav", "format": "wav"}
+    text, _label, _history = asyncio.run(
+        generate_with_snapshot(snapshot, "sys", "", [], audio))
+    assert text == "OK"
+    _path, _headers, body = FakeProviderHandler.calls[-1]
+    payload = json.loads(body)
+    # No blank user turn left behind by the folded message.
+    assert all(msg.get("content") != "" for msg in payload["messages"])
+    parts = payload["messages"][-1]["content"]
+    text_parts = [part for part in parts if part.get("type") == "text"]
+    audio_parts = [part for part in parts if part.get("type") == "input_audio"]
+    assert len(audio_parts) == 1
+    assert text_parts and "Transcribe" in text_parts[0]["text"]
+
+
+def test_openai_mixed_text_and_audio_keeps_user_text(fake_provider_server):
+    base = f"http://127.0.0.1:{fake_provider_server.server_port}/v1"
+    provider = _custom_provider(base)
+    snapshot = ProviderSnapshot((provider,),
+                                ({"providerId": provider["id"], "modelId": "fake-model"},),
+                                5000, "runtime")
+    audio = {"data": "AAAA", "mime": "audio/wav", "format": "wav"}
+    text, _label, _history = asyncio.run(
+        generate_with_snapshot(snapshot, "sys", "mira esto", [], audio))
+    assert text == "OK"
+    _path, _headers, body = FakeProviderHandler.calls[-1]
+    payload = json.loads(body)
+    last = payload["messages"][-1]
+    assert last["role"] == "user"
+    parts = last["content"]
+    text_parts = [part for part in parts if part.get("type") == "text"]
+    audio_parts = [part for part in parts if part.get("type") == "input_audio"]
+    assert len(audio_parts) == 1
+    assert text_parts and text_parts[0]["text"] == "mira esto"
+    # The real text replaces the generic transcribe prompt ...
+    assert all("Transcribe" not in part.get("text", "") for part in text_parts)
+    # ... and is not duplicated as a separate plain user turn.
+    assert all(msg.get("content") != "mira esto" for msg in payload["messages"])
+
+
 def test_generate_forwards_native_audio_to_the_provider(monkeypatch):
     provider = _custom_provider("https://93.184.216.34/v1")
     snapshot = ProviderSnapshot((provider,),

@@ -257,6 +257,26 @@ function decideReconnect({ hasSession, loggedOut, hasPairedIdentity }) {
     return { reconnect: true, reason: 'normal' };
 }
 
+/**
+ * 🎚️ RESOLVER EL LOTE DE AUDIO DE UN BUFFER DE DE-BOUNCE (puro)
+ * Política de lote mixto texto+audio:
+ *   - A lo sumo UN audio nativo por lote: se usa el primero.
+ *   - El texto acumulado del lote (textos y transcripciones STT) se conserva y
+ *     se envía como el mensaje que acompaña al audio.
+ *   - Los audios nativos extra del mismo lote NO se envían; se cuentan como
+ *     `superseded` (observabilidad) en vez de descartarse en silencio.
+ * @param {{messages?: string[], audios?: any[]}} [buffer]
+ * @returns {{text: string, audio: any, superseded: number}}
+ */
+function resolveAudioBatch({ messages = [], audios = [] } = {}) {
+    const list = Array.isArray(audios) ? audios : [];
+    return {
+        text: Array.isArray(messages) ? messages.join('\n') : '',
+        audio: list[0] || null,
+        superseded: Math.max(0, list.length - 1)
+    };
+}
+
 module.exports = {
     getAdaptiveDebounceMs,
     checkHumanRequest,
@@ -264,5 +284,6 @@ module.exports = {
     extractTextMessage,
     decideMessageFlow,
     decideReconnect,
-    isHandoffActive
+    isHandoffActive,
+    resolveAudioBatch
 };
