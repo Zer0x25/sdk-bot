@@ -45,6 +45,10 @@ apps/brain/logs/
 brain/ai_providers.json
 apps/brain/ai_providers.json
 .ai_providers-*
+# Capacidad de audio nativo por modelo (estado runtime, no versionado)
+brain/ai_audio_capabilities.json
+apps/brain/ai_audio_capabilities.json
+.ai_audio_capabilities-*
 
 # Environment variables
 .env
