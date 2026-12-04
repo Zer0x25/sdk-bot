@@ -67,7 +67,10 @@ function directoryIdentity(fd, fsApi) {
 }
 
 function sameDirectory(a, b) {
-    return a.dev === b.dev && a.ino === b.ino && a.birthtimeNs === b.birthtimeNs && a.mountId === b.mountId;
+    // Android/Termux birthtime is not stable across opens; device, inode and
+    // mount id identify the directory there.
+    const birth = process.platform === 'android' ? true : a.birthtimeNs === b.birthtimeNs;
+    return a.dev === b.dev && a.ino === b.ino && birth && a.mountId === b.mountId;
 }
 
 function withJournalDirectory(directory, fsApi, action) {

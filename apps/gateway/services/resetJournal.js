@@ -83,9 +83,15 @@ function createResetJournal(dir, { identity, validateMount = () => {}, fsApi = f
     }
 
     function useStore(action) {
-        if (!expected) throw unavailable();
+        if (!expected) {
+            if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_EXPECTED_MISSING');
+            throw unavailable();
+        }
         return withJournalDirectory(dir, fsApi, store => {
-            if (!sameDirectory(expected, store.identity)) throw unavailable();
+            if (!sameDirectory(expected, store.identity)) {
+                if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_IDENTITY_MISMATCH', expected, store.identity);
+                throw unavailable();
+            }
             assertStoreCurrent(store);
             return action(store);
         });
