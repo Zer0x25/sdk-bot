@@ -2577,3 +2577,17 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   sintético local. La capacidad se asume solo-texto hasta que un probe la marque
   `verified`. Evidencia de tests: brain 107, gateway 635/638 (3 fallos
   ambientales preexistentes de reset/wipe, ajenos a este cambio).
+
+## Blindaje de flujos (audio + reset) — 2026-12-04
+
+- **STT explícito**: `STT_ENABLED` (fail-fast sin reintentos) y Termux fija
+  `STT_ENABLED=0`/`AUDIO_STT_ENABLED=0` (STT solo Docker). Verificado en el
+  proceso Termux.
+- **Fallback nativo→STT** y **tope base64 8 MB** (coherente con `AudioPart.data`)
+  en adapters WA/TG. **Probe estricto**: 200 con texto vacío → `error`.
+- **Router**: `invalidate()` tras mutaciones de proveedores/cascada/probe.
+- **Observabilidad**: `GET /status` expone `audio: {native, stt, fallback}`.
+- **CI verde (BUG real)**: `resetWipeBridge.pin` trataba un directorio padre
+  ausente (`gateway/data`) como `RESET_JOURNAL_STORE_UNAVAILABLE` porque
+  `openDirectory` envuelve ENOENT; ahora es "faltante". Suite gateway **640/640**
+  (0 fallos). Evidencia: `apps/gateway` `npm test`.
