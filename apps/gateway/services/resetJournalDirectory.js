@@ -17,27 +17,23 @@ function openDirectory(directory, fsApi = fs) {
         || path.normalize(directory) !== directory) throw unavailable();
     const flags = fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW;
     const fdStack = [];
+    const close = fd => { try { fsApi.closeSync(fd); } catch { /* best effort */ } };
     try {
-        // Android/Termux denies opening `/` with O_DIRECTORY|O_NOFOLLOW. The
-        // repository root is a stable anchor there; the target directory is
-        // still opened component-by-component and validated by fd identity.
+        // Android/Termux denies opening `/` with O_DIRECTORY|O_NOFOLLOW. Prefer
+        // the repository root as anchor there; other directories fall back to
+        // the normal component walk from `/`.
         const termuxRepo = '/data/data/com.termux/files/home/sdk-bot';
-        const anchor = fsApi.existsSync(termuxRepo) ? termuxRepo
-            : fsApi.existsSync('/data/data/com.termux/files/home') ? '/data/data/com.termux/files/home' : '/';
-        let fd = fsApi.openSync(anchor, flags);
-        fdStack.push(fd);
+        const anchor = fsApi.existsSync(termuxRepo) ? termuxRepo : '/';
         const relative = path.relative(anchor, directory);
-        if (relative && !relative.startsWith('..')) {
+        if (!relative.startsWith('..')) {
+            let fd = fsApi.openSync(anchor, flags);
+            fdStack.push(fd);
             for (const component of relative.split('/').filter(Boolean)) {
                 fd = fsApi.openSync(path.join(descriptorPath(fd), component), flags);
                 fdStack.push(fd);
             }
-        }
-        if (relative.startsWith('..')) {
-            // The directory is outside the Termux anchor; fall back to the
-            // component walk from `/` used on normal Linux hosts.
-            for (const fd of fdStack.splice(0)) fsApi.closeSync(fd);
-            fd = fsApi.openSync('/', flags);
+        } else {
+            let fd = fsApi.openSync('/', flags);
             fdStack.push(fd);
             for (const component of directory.split('/').filter(Boolean)) {
                 fd = fsApi.openSync(path.join(descriptorPath(fd), component), flags);
@@ -45,12 +41,10 @@ function openDirectory(directory, fsApi = fs) {
             }
         }
         const result = fdStack.pop();
-        for (const fd of fdStack) fsApi.closeSync(fd);
+        for (const fd of fdStack) close(fd);
         return result;
     } catch (error) {
-        for (const fd of fdStack) {
-            try { fsApi.closeSync(fd); } catch { /* keep original failure */ }
-        }
+        for (const fd of fdStack) close(fd);
         throw unavailable(error);
     }
 }
