@@ -13,11 +13,12 @@ function descriptorPath(fd) {
 // Walk each component relative to an open directory. O_NOFOLLOW applies to
 // the component being opened, including components above the state directory.
 function openDirectory(directory, fsApi = fs) {
-    if (process.platform !== 'linux' || !path.isAbsolute(directory)
+    if (!['linux', 'android'].includes(process.platform) || !path.isAbsolute(directory)
         || path.normalize(directory) !== directory) throw unavailable();
     const flags = fs.constants.O_RDONLY | fs.constants.O_DIRECTORY | fs.constants.O_NOFOLLOW;
     const fdStack = [];
     const close = fd => { try { fsApi.closeSync(fd); } catch { /* best effort */ } };
+    if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_FLAGS', flags, 'anchor_exists', fsApi.existsSync('/data/data/com.termux/files/home/sdk-bot'));
     try {
         // Android/Termux denies opening `/` with O_DIRECTORY|O_NOFOLLOW. Prefer
         // the repository root as anchor there; other directories fall back to
@@ -26,6 +27,7 @@ function openDirectory(directory, fsApi = fs) {
         const anchor = fsApi.existsSync(termuxRepo) ? termuxRepo : '/';
         const relative = path.relative(anchor, directory);
         if (!relative.startsWith('..')) {
+            if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_WALK', anchor, relative);
             let fd = fsApi.openSync(anchor, flags);
             fdStack.push(fd);
             for (const component of relative.split('/').filter(Boolean)) {
@@ -42,8 +44,10 @@ function openDirectory(directory, fsApi = fs) {
         }
         const result = fdStack.pop();
         for (const fd of fdStack) close(fd);
+        if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_OPEN_DIR_OK', directory, result);
         return result;
     } catch (error) {
+        if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_OPEN_DIR_FAIL', directory, error?.stack || error);
         for (const fd of fdStack) close(fd);
         throw unavailable(error);
     }
@@ -69,9 +73,12 @@ function withJournalDirectory(directory, fsApi, action) {
     let committed = false;
     try {
         fd = openDirectory(directory, fsApi);
+        if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_FD', fd);
         const anchor = descriptorPath(fd);
         fsApi.accessSync(`${anchor}/.`, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
+        if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_ACCESS_OK');
         const identity = directoryIdentity(fd, fsApi);
+        if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_IDENTITY', identity);
         store = {
             fd,
             identity,
@@ -93,6 +100,7 @@ function withJournalDirectory(directory, fsApi, action) {
             }
         };
     } catch (error) {
+        if (process.env.SDK_DEBUG_JOURNAL) console.error('JOURNAL_WITH_DIR_FAIL', directory, error?.stack || error, 'cause=', error?.cause?.stack || error?.cause);
         if (fd !== undefined) fsApi.closeSync(fd);
         throw unavailable(error);
     }
