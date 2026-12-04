@@ -746,6 +746,8 @@ class WhatsappAdapter extends ChannelAdapter {
                 recordAudio('fallback');
                 return this._maybeHandleAudio(msg, metadata, sock, observation);
             }
+            // Sin STT no hay redelivery: el nativo es a-lo-más-una-vez y se descarta.
+            recordAudio('dropped');
             this.captureFailure(error?.code || 'WA_NATIVE_AUDIO_FAILED');
         } finally { clearTimeout(timeout); }
     }

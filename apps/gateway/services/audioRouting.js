@@ -20,15 +20,19 @@ const DEFAULT_TTL_MS = 60_000;
 
 // Contadores de enrutado de audio (observabilidad). Se incrementan donde se
 // decide la ruta (adapters) y se exponen en GET /status.
-/** @type {{native:number, stt:number, fallback:number}} */
-const audioStats = { native: 0, stt: 0, fallback: 0 };
+//   native   → audio enviado al modelo sin STT
+//   stt      → audio normalizado por STT
+//   fallback → el nativo falló y se reintentó por STT (solo Docker)
+//   dropped  → el nativo falló y no hay STT: el audio se descarta (p. ej. Termux)
+/** @type {{native:number, stt:number, fallback:number, dropped:number}} */
+const audioStats = { native: 0, stt: 0, fallback: 0, dropped: 0 };
 
 function recordAudio(kind) {
-    if (kind === 'native' || kind === 'stt' || kind === 'fallback') audioStats[kind] += 1;
+    if (kind === 'native' || kind === 'stt' || kind === 'fallback' || kind === 'dropped') audioStats[kind] += 1;
 }
 
 function audioSnapshot() {
-    return { native: audioStats.native, stt: audioStats.stt, fallback: audioStats.fallback };
+    return { native: audioStats.native, stt: audioStats.stt, fallback: audioStats.fallback, dropped: audioStats.dropped };
 }
 
 function key(providerId, modelId) {

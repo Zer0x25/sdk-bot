@@ -2591,3 +2591,17 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   ausente (`gateway/data`) como `RESET_JOURNAL_STORE_UNAVAILABLE` porque
   `openDirectory` envuelve ENOENT; ahora es "faltante". Suite gateway **640/640**
   (0 fallos). Evidencia: `apps/gateway` `npm test`.
+
+## Durabilidad del audio nativo (unidad 5) — 2026-12-04
+
+- **Contrato explícito** (ver `docs/AUDIO-NATIVO-DURABILIDAD.md`): texto y audio
+  con STT van por el pump durable F2D (at-least-once); el **audio nativo es
+  live at-most-once** y **no** crea fila `legacy_dispatch`, así que no se reenvía
+  tras una caída (el mensaje sí queda archivado). Durabilidad crash-safe = F5.
+- **Observabilidad**: `GET /status → audio` ahora es
+  `{native, stt, fallback, dropped}`; `dropped` cuenta el nativo descartado sin
+  STT (caso Termux), dejando de ser silencioso.
+- **Tests**: `nativeAudioDurability.test.js` fija el contrato (STT off → sin
+  fila; STT on → `waiting`; `ingestBatch` nativo no encola replay). Evidencia:
+  `node --test tests/nativeAudioDurability.test.js tests/audioRouting.test.js`
+  (9/9).

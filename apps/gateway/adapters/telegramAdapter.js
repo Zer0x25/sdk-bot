@@ -498,6 +498,8 @@ class TelegramAdapter extends ChannelAdapter {
                 recordAudio('fallback');
                 return this._maybeHandleAudio(update, msg, session);
             }
+            // Sin STT no hay redelivery: el nativo es a-lo-más-una-vez y se descarta.
+            recordAudio('dropped');
             return undefined;
         };
         try {

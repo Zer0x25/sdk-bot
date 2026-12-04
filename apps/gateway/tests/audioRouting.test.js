@@ -56,15 +56,17 @@ test('capabilities are cached and invalidated on demand', async () => {
     assert.equal(await router.shouldUseNativeAudio(), true);
     assert.equal(calls, 2);
 });
-test('audio stats count native/stt/fallback for /status', () => {
+test('audio stats count native/stt/fallback/dropped for /status', () => {
     const before = audioSnapshot();
     recordAudio('native');
     recordAudio('native');
     recordAudio('stt');
     recordAudio('fallback');
+    recordAudio('dropped');
     recordAudio('bogus'); // ignored
     const after = audioSnapshot();
     assert.equal(after.native, before.native + 2);
     assert.equal(after.stt, before.stt + 1);
     assert.equal(after.fallback, before.fallback + 1);
+    assert.equal(after.dropped, before.dropped + 1);
 });
