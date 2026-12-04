@@ -44,9 +44,14 @@ function openDirectory(directory, fsApi = fs) {
                 fdStack.push(fd);
             }
         }
-        return fdStack.pop();
-    } finally {
-        for (const fd of fdStack.reverse()) fsApi.closeSync(fd);
+        const result = fdStack.pop();
+        for (const fd of fdStack) fsApi.closeSync(fd);
+        return result;
+    } catch (error) {
+        for (const fd of fdStack) {
+            try { fsApi.closeSync(fd); } catch { /* keep original failure */ }
+        }
+        throw unavailable(error);
     }
 }
 
