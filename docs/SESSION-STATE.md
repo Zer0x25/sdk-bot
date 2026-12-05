@@ -2751,3 +2751,15 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   configuración real ni reinicio de servicios.
 - U4 sigue pendiente: validación previa basada en metadatos, metadatos humanos
   y pruebas extremo a extremo del proxy.
+
+### U4 parcial — validación previa de restricciones individuales
+
+- Antes de guardar, reaplicar, confirmar un preset o deshacer, el panel valida
+  las restricciones individuales `min`, `max`, `integer` y `enum` disponibles
+  en la API, en unidades canónicas. Si faltan, delega en el gateway. Muestra los
+  errores junto al campo, revela filtros y conserva el borrador.
+- Evidencia: check integrado `apps/gateway` con 120 pruebas de panel y 650 de
+  gateway, lint, tipos y build. Pruebas simuladas; sin despliegue ni mutaciones
+  de configuración real.
+- U4 no está cerrada: faltan relaciones mínimo/máximo publicadas y validadas
+  localmente, metadatos humanos y pruebas extremo a extremo del proxy.

@@ -45,12 +45,13 @@ function installApi(options: {
   envShadow?: boolean;
   conflictOnce?: boolean;
   refreshVersion?: number;
+  extraItems?: Array<{ key: string; min?: number; max?: number; integer?: boolean }>;
 } = {}) {
     const calls: Array<{ path: string; method: string; body: unknown }> = [];
     let getConfigCalls = 0;
     let patchCalls = 0;
     let currentVersion = config.configVersion;
-    let currentItems = config.items;
+    let currentItems = config.items.map(entry => ({ ...entry, ...options.extraItems?.find(extra => extra.key === entry.key) }));
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input), 'http://panel.local');
       const method = init?.method ?? 'GET';
@@ -112,6 +113,20 @@ afterEach(() => {
 });
 
 describe('configuración en vivo (U2)', () => {
+  it('validates registry constraints before sending and retains the draft', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi({ extraItems: [{ key: 'GATEWAY_BUBBLE_MAX_CHARS', min: 200 }] });
+    renderSettings();
+    const input = await screen.findByLabelText('Tamaño máximo de cada globo');
+    await user.clear(input);
+    await user.type(input, '150');
+    await user.click(screen.getByRole('button', { name: /Guardar 1 cambio/ }));
+    expect(screen.getByText('Valor por debajo del mínimo.')).toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveValue(150);
+    expect(calls.some(call => call.method === 'PATCH')).toBe(false);
+  });
+
   it('shows 422 field details accessibly and preserves the draft', async () => {
     const user = userEvent.setup();
     installApi({ patchStatus: 422, patchDetails: [

@@ -24,6 +24,7 @@ import {
   sourceLabel
 } from './configCatalog';
 import { ConfigField, ReadonlyConfigValue } from './ConfigField';
+import { validateConfigUpdates } from './configValidation';
 import { PresetPreviewDialog } from './PresetPreviewDialog';
 import {
   PRESETS,
@@ -270,6 +271,7 @@ export function SettingsPage() {
 
   function reapplyDraft() {
     if (patchMutation.isPending || configQuery.isFetching || changes.length === 0) return;
+    if (!validateBeforePatch(changes)) return;
     setVersionNotice(null);
     setFeedback(null);
     patchMutation.mutate({ kind: 'manual', expectedVersion: version, updates: changes });
@@ -290,8 +292,20 @@ export function SettingsPage() {
   function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (changes.length === 0 || patchMutation.isPending || versionNotice !== null) return;
+    if (!validateBeforePatch(changes)) return;
     setFeedback(null);
     patchMutation.mutate({ kind: 'manual', expectedVersion: version, updates: changes });
+  }
+
+  function validateBeforePatch(updates: Array<{ key: string; value: ConfigValue }>) {
+    const errors = validateConfigUpdates(items, updates);
+    if (Object.keys(errors).length === 0) return true;
+    setFieldErrors(errors);
+    setQuery('');
+    setFilter('all');
+    setFeedback('Revisa los valores indicados antes de guardar.');
+    setFeedbackError(true);
+    return false;
   }
 
   function selectPreset(preset: Preset) {
@@ -317,6 +331,10 @@ export function SettingsPage() {
     if (!previewPresetId) return;
     const preset = PRESETS.find(candidate => candidate.id === previewPresetId);
     if (!preset || updates.length === 0) return;
+    if (!validateBeforePatch(updates)) {
+      setPreviewPresetId(null);
+      return;
+    }
     const restore = updates.map(update => {
       const item = items.find(candidate => candidate.key === update.key);
       return { key: update.key, value: (item?.value ?? 0) as ConfigValue };
@@ -337,6 +355,7 @@ export function SettingsPage() {
 
   function undoPreset() {
     if (!presetUndo || presetUndo.restore.length === 0 || patchMutation.isPending) return;
+    if (!validateBeforePatch(presetUndo.restore)) return;
     if (dirty && !window.confirm('Tienes cambios sin guardar. Deshacer el preset los descartará. ¿Continuar?')) {
       return;
     }

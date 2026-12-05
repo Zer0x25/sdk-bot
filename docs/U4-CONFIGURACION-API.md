@@ -26,8 +26,11 @@ Cada elemento incluye además `defaultValue` y, cuando corresponde, `min`,
 Estos campos son opcionales en el contrato nuevo, por lo que acepta respuestas
 de gateways anteriores. Los consumidores con validadores antiguos estrictos
 (`additionalProperties: false`) deben actualizarse antes que el gateway: no
-aceptarán campos adicionales. El catálogo de presentación y la validación del
-panel aún no consumen estos metadatos.
+aceptarán campos adicionales. El panel usa `min`, `max`, `integer` y `enum`
+para una validación previa orientativa antes de guardar, aplicar un preset o
+deshacer. Si faltan los metadatos, deja la comprobación al gateway. La validación
+local de pares mínimo/máximo y los metadatos de presentación siguen pendientes;
+el gateway continúa validando siempre.
 
 ```bash
 curl -s -b 'sdkbot_session=<cookie>' http://127.0.0.1:5201/api/v1/config

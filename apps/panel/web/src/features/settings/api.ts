@@ -6,6 +6,11 @@ export interface ConfigItem {
   value: ConfigValue;
   source: ConfigSource;
   restartRequired: boolean;
+  defaultValue?: ConfigValue;
+  min?: number;
+  max?: number;
+  integer?: boolean;
+  enum?: string[];
 }
 
 export interface ConfigResponse {
