@@ -2807,3 +2807,15 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   check integrado gateway/panel y contratos verdes. Falta el despliegue del
   gateway y panel para activar en producción los metadatos U4/U5, que requiere
   autorización explícita por el reinicio del Gateway.
+
+## Despliegue local U1–U6 — 2026-12-05
+
+- Push de `3fbf613` (U5/U6, ADR-007) y `97a9fbb` (fix Dockerfile: copiar
+  `packages/contracts` al runtime del gateway; sin él el gateway fallaba con
+  `GATEWAY_BOOTSTRAP_FAILED`).
+- Recreados solo `docker-gateway-1` y `docker-panel-1`; ambos healthy y
+  `docker-brain-1` intacto. `/inbox/settings` 200.
+- Verificación en vivo sin `PATCH`: 48 filas con etiquetas; API real con
+  `atMostKey`, `label`, `kind`, `defaultValue`, `min`, `max`; botón de
+  descarga presente. Restaurar/auditoría agrupada se activan al primer
+  override (gateway arrancó limpio).
