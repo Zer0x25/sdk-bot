@@ -2949,3 +2949,29 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   No se habilita CRM, calendarios, mensajes externos ni cambios de SDK/proveedores.
 - También se corrigieron referencias obsoletas que daban BUG-050 como abierto; está
   cerrado en F5.6. Solo se editó documentación; no se desplegó ni mutó runtime.
+
+## Cierre de sesión — 2026-12-05
+
+- Unidad trabajada: cierre de U-A (preguntas §8), BUG-098 y ADR-009.
+- Resultado comprobado: contratos **20/20**; `cd apps/gateway && npm run check`
+  con **137 panel** y **664 gateway**; lint/typecheck/build verdes; E2E proveedores
+  **21/21**; live del asistente con herencia `200` (4 overrides abiertos), enlace
+  a Contactos, **0 mutaciones** y **0 errores**.
+- Archivos: `docs/SPEC-ASISTENTE-PROVEEDORES-V1.md`, `docs/ROADMAP.md`,
+  `docs/BACKLOG.md`, `docs/SESSION-STATE.md`,
+  `docs/adr/009-efectos-externos-equipos.md`,
+  `apps/gateway/services/{internalBus,sessionApi}.js`,
+  `apps/gateway/services/conversations/{worker,index}.js`,
+  `apps/panel/web/src/features/assistant/{api.ts,AssistantPage.tsx}` y sus tests.
+- Comandos/resultados: `npm run check` raíz; `cd apps/gateway && npm run check`;
+  `node --test tests/profileInheritance.test.js tests/adminProfiles.test.js
+  tests/adminProfilesInUse.test.js`; `npx vitest run ... AssistantPage.test.tsx`.
+- Despliegue: imágenes `panel` y `gateway` reconstruidas y recreadas una sola vez;
+  WhatsApp `statusCode=405 loggedOut=false` y reconectado; contenedores healthy.
+- Decisiones nuevas: §8 cerrada (herencia solo abiertas, borrado bloqueado con
+  contador, `lastTest` sin expiración, perfil por conversación en Contactos);
+  ADR-009 default deny para efectos externos/equipos.
+- Pendientes: ninguno en el roadmap. Efectos externos/equipos quedan a la espera
+  de solicitud explícita y addendum.
+- Próxima tarea exacta: no hay tarea de código pendiente; esperar nueva
+  especificación o solicitud concreta.
