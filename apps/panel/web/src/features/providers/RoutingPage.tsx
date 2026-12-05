@@ -249,8 +249,11 @@ export function RoutingPage() {
                 {index === 0 && <span className="provider-model-badge is-tested">Principal</span>}
                 <label>
                   Proveedor
-                  <select value={entry.providerId} onChange={event => setCascade(current => current.map((item, i) =>
-                    i === index ? { ...item, providerId: event.currentTarget.value, modelId: '' } : item))}>
+                  <select value={entry.providerId} onChange={event => {
+                    const value = event.currentTarget.value;
+                    setCascade(current => current.map((item, i) =>
+                      i === index ? { ...item, providerId: value, modelId: '' } : item));
+                  }}>
                     {providers.filter(provider => provider.enabled).map(provider => (
                       <option key={provider.id} value={provider.id}>{provider.name}</option>
                     ))}
@@ -258,8 +261,11 @@ export function RoutingPage() {
                 </label>
                 <label>
                   Modelo
-                  <select value={entry.modelId} onChange={event => setCascade(current => current.map((item, i) =>
-                    i === index ? { ...item, modelId: event.currentTarget.value } : item))}>
+                  <select value={entry.modelId} onChange={event => {
+                    const value = event.currentTarget.value;
+                    setCascade(current => current.map((item, i) =>
+                      i === index ? { ...item, modelId: value } : item));
+                  }}>
                     <option value="">Selecciona…</option>
                     {(providerById.get(entry.providerId)?.modelIds ?? []).map(model => (
                       <option key={model} value={model}>{model}</option>

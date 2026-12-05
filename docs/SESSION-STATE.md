@@ -2975,3 +2975,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   de solicitud explícita y addendum.
 - Próxima tarea exacta: no hay tarea de código pendiente; esperar nueva
   especificación o solicitud concreta.
+
+## BUG-099 — Cambio de modelo en la cascada no se aplicaba — 2026-12-05
+
+- Síntoma: en `/inbox/assistant/routing` (fallback), al cambiar el modelo de un
+  paso (p. ej. el nuevo modelo de Gemini) la UI no aplicaba el cambio.
+- Causa: `RoutingPage.tsx` leía `event.currentTarget.value` dentro del updater de
+  `setCascade`, que se ejecuta en render con `currentTarget === null`
+  (`TypeError: Cannot read properties of null (reading 'value')`).
+- Arreglo: capturar `const value = event.currentTarget.value` antes del updater,
+  en los selects de proveedor y modelo. Mismo patrón que `ProvidersPage`.
+- Evidencia: nueva prueba de regresión en `ProvidersPage.test.tsx` (cambia el
+  modelo del paso 2 y verifica el `PUT /v1/ai/routing`); Panel **138/138**,
+  Gateway **664/664**, lint/typecheck/build verdes. Solo panel; no se desplegó.

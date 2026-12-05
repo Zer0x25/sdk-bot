@@ -422,6 +422,26 @@ describe('proveedores y cascada IA', () => {
     expect(await screen.findByText(/La configuración cambió mientras editabas/)).toBeInTheDocument();
   });
 
+  it('changes a cascade step model and saves the new model', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    renderAt('/assistant/routing');
+    await screen.findByRole('button', { name: /Bajar gemini/ });
+
+    const modelSelects = screen.getAllByLabelText('Modelo') as HTMLSelectElement[];
+    // El paso 2 es custom-1 con model-a; se cambia a model-b.
+    await user.selectOptions(modelSelects[1], 'model-b');
+    await user.click(screen.getByRole('button', { name: /Guardar cascada/ }));
+
+    await waitFor(() => {
+      const call = calls.find(item => item.method === 'PUT' && item.path === '/api/v1/ai/routing');
+      expect(call?.body).toEqual({
+        expectedVersion: 3,
+        cascade: [{ providerId: 'gemini', modelId: 'model-a' }, { providerId: 'custom-1', modelId: 'model-b' }],
+      });
+    });
+  });
+
   it('shows operational audit with actor, fields and version', async () => {
     installApi({ auditItems: [{
       actor: 'admin-1', action: 'routing.update', providerId: null, fields: ['cascade'],
