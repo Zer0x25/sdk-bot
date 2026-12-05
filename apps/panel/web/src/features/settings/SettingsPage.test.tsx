@@ -45,7 +45,8 @@ function installApi(options: {
   envShadow?: boolean;
   conflictOnce?: boolean;
   refreshVersion?: number;
-  extraItems?: Array<{ key: string; min?: number; max?: number; integer?: boolean; atMostKey?: string; label?: string }>;
+  extraItems?: Array<{ key: string; min?: number; max?: number; integer?: boolean; atMostKey?: string; label?: string; source?: string }>;
+  auditItems?: Array<{ actorId: string; action: string; key: string; oldValue: unknown; newValue: unknown; timestamp: string; requestId: string }>;
 } = {}) {
     const calls: Array<{ path: string; method: string; body: unknown }> = [];
     let getConfigCalls = 0;
@@ -92,7 +93,7 @@ function installApi(options: {
           ...(options.envShadow ? { envOverrides: [{ key: 'GATEWAY_BUSY_PROB', value: 0.1, source: 'env' }] } : {})
         });
       }
-      if (url.pathname === '/api/v1/config/audit') return jsonResponse({ items: [] });
+      if (url.pathname === '/api/v1/config/audit') return jsonResponse({ items: options.auditItems ?? [] });
       return jsonResponse({ error: { code: 'NOT_FOUND', message: 'No encontrado', requestId: 'req-1' } }, 404);
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -113,6 +114,26 @@ afterEach(() => {
 });
 
 describe('configuración en vivo (U2)', () => {
+  it('restores a runtime value with resetKeys and no updates', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi({ extraItems: [{ key: 'GATEWAY_AFK_PROB', source: 'runtime' }] });
+    renderSettings();
+    await user.click(await screen.findByRole('button', { name: 'Restaurar Probabilidad de pausa AFK al valor efectivo' }));
+    const patch = calls.find(call => call.method === 'PATCH');
+    expect(patch?.body).toEqual({ expectedVersion: 4, resetKeys: ['GATEWAY_AFK_PROB'] });
+    expect(await screen.findByText(/Se restauraron 1 ajuste/)).toBeInTheDocument();
+  });
+
+  it('groups audit entries by request with actor and relative time', async () => {
+    installApi({ auditItems: [
+      { actorId, action: 'update', key: 'GATEWAY_AFK_PROB', oldValue: 0.03, newValue: 0.05, timestamp: new Date().toISOString(), requestId: 'req-group' },
+      { actorId, action: 'reset', key: 'GATEWAY_AFK_PROB', oldValue: 0.05, newValue: 0.03, timestamp: new Date().toISOString(), requestId: 'req-group' }
+    ] });
+    renderSettings();
+    expect(await screen.findByText('2 cambio(s)')).toBeInTheDocument();
+    expect(screen.getByText('Operador')).toBeInTheDocument();
+    expect(screen.getByText('Restaurado')).toBeInTheDocument();
+  });
   it('validates registry constraints before sending and retains the draft', async () => {
     const user = userEvent.setup();
     const { calls } = installApi({ extraItems: [{ key: 'GATEWAY_BUBBLE_MAX_CHARS', min: 200 }] });

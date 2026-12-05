@@ -1,12 +1,14 @@
 import { usePanelSession } from '../../app/usePanelSession';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   Copy,
+  Download,
   Info,
   LockKeyhole,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   ShieldAlert,
@@ -15,7 +17,7 @@ import {
   X
 } from 'lucide-react';
 import { useDraftGuard } from '../../app/AppShell';
-import { ConfigApiError, getConfig, getConfigAudit, patchConfig, type ConfigItem, type ConfigResponse, type ConfigValue } from './api';
+import { ConfigApiError, getConfig, getConfigAudit, patchConfig, type ConfigAuditEntry, type ConfigItem, type ConfigResponse, type ConfigValue } from './api';
 import {
   catalogFor,
   catalogForItem,
@@ -53,6 +55,12 @@ type PatchVariables =
     expectedVersion: number;
     updates: Array<{ key: string; value: ConfigValue }>;
     presetLabel: string;
+  }
+  | {
+    kind: 'reset';
+    expectedVersion: number;
+    updates: [];
+    resetKeys: string[];
   };
 
 interface PresetUndo {
@@ -73,6 +81,21 @@ const FILTERS: Array<{ id: FilterId; label: string }> = [
 
 function normalizeText(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function formatRelativeTime(timestamp: string): string {
+  const then = new Date(timestamp).getTime();
+  if (!Number.isFinite(then)) return timestamp;
+  const seconds = Math.round((then - Date.now()) / 1000);
+  const formatter = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
+  const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+    ['year', 31_536_000], ['month', 2_592_000], ['day', 86_400],
+    ['hour', 3_600], ['minute', 60], ['second', 1]
+  ];
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size || unit === 'second') return formatter.format(Math.round(seconds / size), unit);
+  }
+  return timestamp;
 }
 
 function matchesFilter(item: ConfigItem, filter: FilterId, draft: Record<string, ConfigValue>): boolean {
@@ -111,7 +134,8 @@ export function SettingsPage() {
     queryKey: ['settings', 'config'],
     queryFn: ({ signal }) => getConfig(signal),
     enabled: canManage,
-    staleTime: 5_000
+    staleTime: 5_000,
+    refetchOnWindowFocus: true
   });
   const auditQuery = useQuery({
     queryKey: ['settings', 'audit'],
@@ -134,7 +158,11 @@ export function SettingsPage() {
   const [versionNotice, setVersionNotice] = useState<'conflict' | 'refresh' | null>(null);
 
   const patchMutation = useMutation({
-    mutationFn: ({ expectedVersion, updates }: PatchVariables) => patchConfig(expectedVersion, updates),
+    mutationFn: (variables: PatchVariables) => patchConfig(
+      variables.expectedVersion,
+      variables.updates,
+      variables.kind === 'reset' ? variables.resetKeys : undefined
+    ),
     onSuccess: async (result, variables) => {
       setDraft({});
       setFieldErrors({});
@@ -150,6 +178,9 @@ export function SettingsPage() {
       } else if (variables.kind === 'undo') {
         setPresetUndo(null);
         setFeedback(`Se deshizo el preset ${variables.presetLabel}.`);
+      } else if (variables.kind === 'reset') {
+        setPresetUndo(null);
+        setFeedback(`Se restauraron ${variables.resetKeys.length} ajuste(s) al valor efectivo.${shadowed}`);
       } else {
         // Un guardado manual crea una versión nueva: el inverso del preset ya no aplica.
         setPresetUndo(null);
@@ -207,6 +238,30 @@ export function SettingsPage() {
   });
   const groups = groupConfigItems(visibleItems);
   const filtersActive = normalizedQuery !== '' || filter !== 'all';
+  const auditGroups = (() => {
+    const grouped: Array<{ requestId: string; actorId: string; timestamp: string; entries: ConfigAuditEntry[] }> = [];
+    for (const entry of [...(auditQuery.data?.items ?? [])].reverse()) {
+      const last = grouped[grouped.length - 1];
+      if (last && last.requestId === entry.requestId) last.entries.push(entry);
+      else grouped.push({ requestId: entry.requestId, actorId: entry.actorId, timestamp: entry.timestamp, entries: [entry] });
+    }
+    return grouped.slice(0, 20);
+  })();
+  const seenVersion = useRef<number | null>(null);
+
+  useEffect(() => {
+    const current = configQuery.data?.configVersion;
+    if (current === undefined) return;
+    if (seenVersion.current === null) { seenVersion.current = current; return; }
+    if (current === seenVersion.current) return;
+    seenVersion.current = current;
+    if (dirty && versionNotice === null) setVersionNotice('refresh');
+  }, [configQuery.data?.configVersion, dirty, versionNotice]);
+
+  function actorLabel(actorId: string): string {
+    const me = sessionQuery.data?.actor;
+    return me && me.id === actorId ? me.displayName : `Actor ${actorId.slice(0, 8)}…`;
+  }
 
   useEffect(() => {
     setDraftGuard(dirty);
@@ -262,6 +317,14 @@ export function SettingsPage() {
     setPresetUndo(null);
     setFeedback(null);
     setCopyState('idle');
+  }
+
+  function resetItem(item: ConfigItem) {
+    if (dirty || patchMutation.isPending || versionNotice !== null) return;
+    setFeedback(null);
+    setFieldErrors({});
+    setCopyState('idle');
+    patchMutation.mutate({ kind: 'reset', expectedVersion: version, updates: [], resetKeys: [item.key] });
   }
 
   function discardDraft() {
@@ -383,12 +446,16 @@ export function SettingsPage() {
     setFilter('all');
   }
 
-  async function copyTuningFragment() {
+  function tuningFragmentText(): string {
     const values = new Map<string, ConfigValue>();
     for (const item of runtimeItems) values.set(item.key, item.value);
     for (const [key, value] of Object.entries(draft)) values.set(key, value);
-    if (values.size === 0) return;
-    const fragment = [...values].map(([key, value]) => `${key}=${String(value)}`).join('\n');
+    return [...values].map(([key, value]) => `${key}=${String(value)}`).join('\n');
+  }
+
+  async function copyTuningFragment() {
+    const fragment = tuningFragmentText();
+    if (!fragment) return;
     try {
       if (!navigator.clipboard) throw new Error('NO_CLIPBOARD');
       await navigator.clipboard.writeText(fragment);
@@ -396,6 +463,19 @@ export function SettingsPage() {
     } catch {
       setCopyState('error');
     }
+  }
+
+  function downloadTuningFragment() {
+    const fragment = tuningFragmentText();
+    if (!fragment) return;
+    const url = URL.createObjectURL(new Blob([`${fragment}\n`], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'sdk-bot-tuning.env';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   }
 
   const previewPreset = configQuery.data && previewPresetId
@@ -459,12 +539,15 @@ export function SettingsPage() {
             <Info aria-hidden="true" size={18} />
             <div>
               <strong>Los cambios en vivo son temporales.</strong>
-              <p>Se aplican a trabajos nuevos y se pierden al reiniciar el Gateway. Para conservarlos, añade el fragmento a <code>.env.tuning</code> y reinicia.</p>
+              <p>Se aplican a trabajos nuevos y se pierden al reiniciar el Gateway. La auditoría y los overrides viven solo en memoria del Gateway. Para conservarlos, añade el fragmento a <code>.env.tuning</code> y reinicia.</p>
               <p className="settings-source-legend">Origen: Tuning (archivo) · En vivo (temporal) · Entorno (anula) · Predeterminado.</p>
             </div>
             <div className="settings-ephemeral-action">
               <button className="system-secondary-button" type="button" onClick={() => void copyTuningFragment()} disabled={!copyable}>
                 <Copy aria-hidden="true" size={14} /> {copyState === 'copied' ? 'Fragmento copiado' : 'Copiar para .env.tuning'}
+              </button>
+              <button className="system-secondary-button" type="button" onClick={downloadTuningFragment} disabled={!copyable}>
+                <Download aria-hidden="true" size={14} /> Descargar fragmento
               </button>
               <span className="settings-copy-status" role="status">
                 {copyState === 'error' ? 'No se pudo copiar. Revisa el portapapeles.' : ''}
@@ -592,6 +675,14 @@ export function SettingsPage() {
                             {entry.hint && <span id={hintId} className="settings-hint">{entry.hint}</span>}
                             {locked && <span id={reasonId} className="settings-lock-reason">{lockReason(item)}</span>}
                             {fieldError && <span id={errorId} className="settings-field-error">{fieldError}</span>}
+                            {item.source === 'runtime' && (
+                              <button className="settings-reset" type="button" onClick={() => resetItem(item)}
+                                disabled={dirty || patchMutation.isPending || versionNotice !== null}
+                                title={dirty ? 'Guarda o descarta tus cambios antes de restaurar.' : 'Elimina el override en memoria y vuelve al valor de entorno, tuning o predeterminado.'}
+                                aria-label={`Restaurar ${entry.label} al valor efectivo`}>
+                                <RotateCcw aria-hidden="true" size={12} /> Restaurar
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -633,11 +724,22 @@ export function SettingsPage() {
             {auditQuery.isError && <p className="system-inline-error" role="alert">No se pudo cargar la auditoría.</p>}
             {auditQuery.isSuccess && (auditQuery.data?.items.length
               ? <ul className="settings-audit">
-                {auditQuery.data.items.slice().reverse().slice(0, 30).map((entry, index) => (
-                  <li key={`${entry.requestId}-${index}`}>
-                    <code>{entry.key}</code>
-                    <span>{formatConfigValue(entryForKey(entry.key), entry.oldValue)} → {formatConfigValue(entryForKey(entry.key), entry.newValue)}</span>
-                    <time>{new Date(entry.timestamp).toLocaleString('es-CL')}</time>
+                {auditGroups.map(group => (
+                  <li className="settings-audit-group" key={group.requestId}>
+                    <div className="settings-audit-head">
+                      <strong>{actorLabel(group.actorId)}</strong>
+                      <time dateTime={group.timestamp} title={new Date(group.timestamp).toLocaleString('es-CL')}>{formatRelativeTime(group.timestamp)}</time>
+                      <span className="settings-audit-count">{group.entries.length} cambio(s)</span>
+                    </div>
+                    <ul className="settings-audit-entries">
+                      {group.entries.map((entry, index) => (
+                        <li key={`${entry.key}-${index}`}>
+                          <code>{entry.key}</code>
+                          <span>{formatConfigValue(entryForKey(entry.key), entry.oldValue)} → {formatConfigValue(entryForKey(entry.key), entry.newValue)}</span>
+                          <span className={`settings-audit-action${entry.action === 'reset' ? ' is-reset' : ''}`}>{entry.action === 'reset' ? 'Restaurado' : 'Cambio'}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </li>
                 ))}
               </ul>

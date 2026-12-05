@@ -100,11 +100,19 @@ export function getConfig(signal?: AbortSignal): Promise<ConfigResponse> {
   return requestJson<ConfigResponse>('/v1/config', {}, signal);
 }
 
-export function patchConfig(expectedVersion: number, updates: Array<{ key: string; value: ConfigValue }>): Promise<ConfigResponse> {
+export function patchConfig(
+  expectedVersion: number,
+  updates: Array<{ key: string; value: ConfigValue }>,
+  resetKeys?: string[]
+): Promise<ConfigResponse> {
   return requestJson<ConfigResponse>('/v1/config', {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ expectedVersion, updates })
+    body: JSON.stringify({
+      expectedVersion,
+      ...(updates.length > 0 ? { updates } : {}),
+      ...(resetKeys && resetKeys.length > 0 ? { resetKeys } : {})
+    })
   });
 }
 

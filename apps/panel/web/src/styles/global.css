@@ -815,6 +815,20 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .settings-group { border: 1px solid var(--line); border-radius: 11px; margin-bottom: 12px; padding: 12px; background: var(--surface); }
 .settings-preset-active { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
 .settings-field-error { color: var(--danger); font-size: 10px; font-weight: 600; }
+.settings-reset { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; color: var(--ink-secondary); background: var(--surface-soft); font-size: 9px; font-weight: 600; cursor: pointer; }
+.settings-reset:hover:not(:disabled) { border-color: var(--accent-strong); color: var(--accent-strong); }
+.settings-reset:disabled { opacity: .5; cursor: not-allowed; }
+.settings-audit { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.settings-audit-group { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--surface); }
+.settings-audit-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; border-bottom: 1px solid var(--line); padding-bottom: 5px; margin-bottom: 5px; font-size: 9px; }
+.settings-audit-head strong { font-size: 10px; }
+.settings-audit-head time { color: var(--muted); }
+.settings-audit-count { margin-left: auto; color: var(--muted); }
+.settings-audit-entries { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.settings-audit-entries li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 9px; }
+.settings-audit-entries code { color: var(--ink-secondary); font-size: 8px; }
+.settings-audit-action { margin-left: auto; border-radius: 999px; padding: 1px 6px; color: var(--muted); background: var(--surface-soft); font-size: 8px; text-transform: uppercase; }
+.settings-audit-action.is-reset { color: var(--accent-strong); background: var(--accent-soft); }
 .settings-preset-undo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 1px dashed var(--line); border-radius: 10px; margin-top: 10px; padding: 9px 12px; color: var(--ink-secondary); background: var(--surface-soft); font-size: 10px; }
 .settings-preset-undo small { flex-basis: 100%; color: var(--muted); font-size: 9px; }
 .settings-preset-modal { width: min(100%, 760px); max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px); overflow: auto; border: 1px solid var(--line); border-radius: 14px; padding: 18px; background: var(--surface); box-shadow: var(--shadow-panel); }

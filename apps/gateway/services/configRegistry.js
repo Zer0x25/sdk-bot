@@ -221,13 +221,18 @@ function getEffectiveSnapshot() {
  * PATCH /api/v1/config — actualiza claves en runtime.
  * La respuesta incluye `envOverrides`: claves parcheadas que process.env
  * anula por precedencia, para que el cliente sepa que el cambio no surte efecto.
- * @param {{expectedVersion: number, updates: Array<{key: string, value: any}>}} input
+ * @param {{expectedVersion: number, updates?: Array<{key: string, value: any}>, resetKeys?: string[]}} input
  * @param {{actorId: string, requestId: string}} ctx
  */
 function patchConfig(input, ctx) {
     if (!input || typeof input !== 'object') throw new Error('INVALID_BODY');
     if (!Number.isSafeInteger(input.expectedVersion)) throw new Error('INVALID_VERSION');
-    if (!Array.isArray(input.updates) || input.updates.length === 0) throw new Error('INVALID_UPDATES');
+    if (input.updates !== undefined && !Array.isArray(input.updates)) throw new Error('INVALID_UPDATES');
+    if (input.resetKeys !== undefined && !Array.isArray(input.resetKeys)) throw new Error('INVALID_UPDATES');
+    const updateList = input.updates ?? [];
+    const resetList = input.resetKeys ?? [];
+    if (updateList.length === 0 && resetList.length === 0) throw new Error('INVALID_UPDATES');
+    if (updateList.length > 100 || resetList.length > 100) throw new Error('INVALID_UPDATES');
 
     if (input.expectedVersion !== _configVersion) {
         const err = /** @type {any} */ (new Error('VERSION_CONFLICT'));
@@ -239,12 +244,12 @@ function patchConfig(input, ctx) {
     // Validate all updates first (atomic).
     const validated = [];
     const seen = new Set();
-    for (const update of input.updates) {
+    for (const update of updateList) {
         if (!update || typeof update.key !== 'string') throw new Error('INVALID_KEY');
         if (seen.has(update.key)) throw new ConfigValidationError('DUPLICATE_KEY', SUPPORTED_KEYS.some(k => k.key === update.key) ? [update.key] : []);
         seen.add(update.key);
         const def = SUPPORTED_KEYS.find(k => k.key === update.key);
-        if (!def) throw new Error('UNKNOWN_KEY');
+        if (!def) throw new ConfigValidationError('UNKNOWN_KEY', []);
         const parsed = _parseValue(update.key, String(update.value));
         if (parsed === undefined) throw new ConfigValidationError('INVALID_VALUE', [def.key]);
         if (def.min !== undefined && typeof parsed === 'number' && parsed < def.min) throw new ConfigValidationError('VALUE_TOO_LOW', [def.key]);
@@ -252,6 +257,17 @@ function patchConfig(input, ctx) {
         if (INTEGER_KEYS.has(update.key) && !Number.isSafeInteger(parsed)) throw new ConfigValidationError('INVALID_INTEGER', [def.key]);
         if (update.key === 'GATEWAY_PRELOAD_SOURCE' && parsed !== 'baileys' && parsed !== 'brain') throw new ConfigValidationError('INVALID_ENUM', [def.key]);
         validated.push({ key: update.key, value: parsed, def });
+    }
+
+    const resetDefs = [];
+    const resetSeen = new Set();
+    for (const key of resetList) {
+        if (typeof key !== 'string') throw new ConfigValidationError('INVALID_KEY', []);
+        if (resetSeen.has(key) || seen.has(key)) throw new ConfigValidationError('DUPLICATE_KEY', SUPPORTED_KEYS.some(k => k.key === key) ? [key] : []);
+        resetSeen.add(key);
+        const def = SUPPORTED_KEYS.find(k => k.key === key);
+        if (!def) throw new ConfigValidationError('UNKNOWN_KEY', []);
+        resetDefs.push(def);
     }
 
     // Comprobar el estado efectivo proyectado, no solo los valores del PATCH:
@@ -284,13 +300,33 @@ function patchConfig(input, ctx) {
         changed = true;
     }
 
+    // Restaurar elimina solo el override en memoria; el valor efectivo pasa a
+    // ser el de entorno, .env.tuning o el predeterminado. Se audita como reset.
+    for (const def of resetDefs) {
+        if (!_runtime.has(def.key)) continue;
+        const old = _getEffective(def.key).value;
+        _runtime.delete(def.key);
+        const next = _getEffective(def.key).value;
+        _auditLog.push({
+            actorId: ctx.actorId,
+            action: 'reset',
+            key: def.key,
+            oldValue: old,
+            newValue: next,
+            timestamp: new Date().toISOString(),
+            requestId: ctx.requestId,
+        });
+        changed = true;
+    }
+
     if (changed) _configVersion += 1;
 
     // process.env gana sobre runtime: avisamos de las claves cuyo cambio quedó
     // anulado para que la UI pueda mostrar la señal en vez de un falso éxito.
-    const envOverrides = validated
-        .filter(({ key }) => process.env[key] !== undefined)
-        .map(({ key }) => ({ key, value: _parseValue(key, process.env[key]), source: 'env' }));
+    const envOverrides = [
+        ...validated.filter(({ key }) => process.env[key] !== undefined),
+        ...resetDefs.filter(def => process.env[def.key] !== undefined),
+    ].map(({ key }) => ({ key, value: _parseValue(key, process.env[key]), source: 'env' }));
 
     return { ...getConfig(), envOverrides };
 }

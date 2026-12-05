@@ -220,6 +220,53 @@ test('GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS: unsafe values rejected, minimum acce
     assert.equal(item.source, 'runtime');
 });
 
+test('U5: reset removes runtime overrides, restores the effective value and audits reset', () => {
+    const original = getConfig().items.find(entry => entry.key === 'GATEWAY_AFK_PROB').value;
+    patchConfig({ expectedVersion: 1, updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.5 }] }, ctx());
+    const result = patchConfig({ expectedVersion: 2, resetKeys: ['GATEWAY_AFK_PROB'] }, ctx());
+    assert.equal(result.configVersion, 3);
+    const item = result.items.find(entry => entry.key === 'GATEWAY_AFK_PROB');
+    assert.equal(item.value, original);
+    assert.notEqual(item.source, 'runtime');
+    const audit = getAuditLog().items.at(-1);
+    assert.equal(audit.action, 'reset');
+    assert.equal(audit.oldValue, 0.5);
+    assert.equal(audit.newValue, original);
+    assert.equal(validate('ConfigResponse', result).valid, true);
+    const repeated = patchConfig({ expectedVersion: 3, resetKeys: ['GATEWAY_AFK_PROB'] }, ctx());
+    assert.equal(repeated.configVersion, 3);
+    assert.equal(getAuditLog().items.length, 2);
+});
+
+test('U5: reset rejects unknown, duplicate and overlapping keys atomically', () => {
+    patchConfig({ expectedVersion: 1, updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.5 }] }, ctx());
+    for (const input of [
+        { expectedVersion: 2, resetKeys: ['GATEWAY_FAKE'] },
+        { expectedVersion: 2, resetKeys: ['GATEWAY_AFK_PROB', 'GATEWAY_AFK_PROB'] },
+        { expectedVersion: 2, updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.2 }], resetKeys: ['GATEWAY_AFK_PROB'] },
+    ]) {
+        assert.throws(() => patchConfig(input, ctx()));
+        assert.equal(getConfig().configVersion, 2);
+        assert.equal(getAuditLog().items.length, 1);
+    }
+});
+
+test('U5: reset respects environment precedence and reports the override', () => {
+    process.env.GATEWAY_AFK_PROB = '0.9';
+    try {
+        const noOverride = patchConfig({ expectedVersion: 1, resetKeys: ['GATEWAY_AFK_PROB'] }, ctx());
+        assert.equal(noOverride.configVersion, 1);
+        assert.equal(noOverride.items.find(entry => entry.key === 'GATEWAY_AFK_PROB').value, 0.9);
+        patchConfig({ expectedVersion: 1, updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.2 }] }, ctx());
+        const reset = patchConfig({ expectedVersion: 2, resetKeys: ['GATEWAY_AFK_PROB', 'GATEWAY_BUSY_PROB'] }, ctx());
+        assert.equal(reset.configVersion, 3);
+        assert.ok(reset.envOverrides.some(entry => entry.key === 'GATEWAY_AFK_PROB'));
+        assert.equal(reset.items.find(entry => entry.key === 'GATEWAY_AFK_PROB').value, 0.9);
+    } finally {
+        delete process.env.GATEWAY_AFK_PROB;
+    }
+});
+
 test('PATCH /config is idempotent: no version bump and no duplicate audit', () => {
     const request = { expectedVersion: 1, updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.3 }] };
     const r1 = patchConfig(request, ctx());

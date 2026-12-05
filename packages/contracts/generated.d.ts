@@ -753,10 +753,15 @@ export interface components {
         };
         ConfigPatchRequest: {
             expectedVersion: number;
-            updates: {
+            resetKeys?: string[];
+            updates?: {
                 key: string;
                 value: components["schemas"]["ConfigValue"];
             }[];
+        } | {
+            updates: unknown[];
+        } | {
+            resetKeys: unknown[];
         };
         ConfigResponse: {
             configVersion: number;

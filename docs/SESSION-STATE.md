@@ -2779,3 +2779,20 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   de configuración real.
 - El cliente nuevo acepta respuestas antiguas; por el esquema anterior estricto,
   actualizar consumidores antes que el gateway que emite campos nuevos.
+
+## Ajustes del panel — U5 auditoría y operación — 2026-12-05
+
+- **Reset auditado**: `PATCH /v1/config` acepta `resetKeys` (contrato
+  `anyOf` updates/resetKeys). Elimina solo el override en memoria, restaura el
+  valor efectivo (entorno > tuning > default), audita `action: 'reset'` y sube
+  la versión; es idempotente y atómico (rechaza claves desconocidas,
+  duplicadas o solapadas con updates).
+- **Panel**: botón `Restaurar` en claves con `source=runtime` (bloqueado si
+  hay borrador o aviso de versión), auditoría agrupada por `requestId` con
+  actor, hora relativa y etiqueta Restaurado/Cambio, `refetchOnWindowFocus`
+  con aviso no destructivo de versión nueva, y descarga del fragmento
+  `.env.tuning` junto a la copia. Nota de que auditoría y overrides son en
+  memoria.
+- **Evidencia**: check raíz de contratos y check integrado `apps/gateway`
+  (126 pruebas panel, 654 gateway). Sin despliegue ni cambios de
+  configuración real.

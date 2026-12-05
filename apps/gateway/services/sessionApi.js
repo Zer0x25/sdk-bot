@@ -726,6 +726,8 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                     if (err.code === 'VERSION_CONFLICT') throw new BoundaryError(409, 'VERSION_CONFLICT', `Versión obsoleta. Actual: ${err.currentVersion}.`);
                     if (e instanceof ConfigValidationError) {
                         const reasons = {
+                            UNKNOWN_KEY: 'Clave desconocida.',
+                            INVALID_KEY: 'La clave no es válida.',
                             DUPLICATE_KEY: 'La clave aparece más de una vez.',
                             INVALID_VALUE: 'Valor inválido.',
                             VALUE_TOO_LOW: 'Valor por debajo del mínimo.',

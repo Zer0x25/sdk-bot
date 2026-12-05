@@ -2319,9 +2319,19 @@
             "required": ["key", "value"],
             "additionalProperties": false
           }
+        },
+        "resetKeys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": { "type": "string", "pattern": "^(GATEWAY|STT)_[A-Z0-9_]+$", "maxLength": 128 }
         }
       },
-      "required": ["expectedVersion", "updates"],
+      "required": ["expectedVersion"],
+      "anyOf": [
+        { "required": ["updates"], "properties": { "updates": { "type": "array", "minItems": 1 } } },
+        { "required": ["resetKeys"], "properties": { "resetKeys": { "type": "array", "minItems": 1 } } }
+      ],
       "additionalProperties": false
     },
     "ConfigAuditEntry": {
