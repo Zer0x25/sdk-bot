@@ -19,7 +19,7 @@ describe('agrupación de la configuración', () => {
       .toEqual(['GATEWAY_TYPING_MS_PER_CHAR_MIN', 'GATEWAY_READ_DELAY_MIN_MS']);
   });
 
-  it('keeps dynamic enrichment out of the restart-required group', () => {
+  it('keeps dynamic enrichment out of the restart-required groups', () => {
     const groups = groupConfigItems([
       item('GATEWAY_TTL_ENRICHMENT_MS'),
       item('STT_TIMEOUT_MS', true),
@@ -27,8 +27,11 @@ describe('agrupación de la configuración', () => {
     ]);
     expect(groups.find(group => group.label === 'Operación')?.items.map(entry => entry.key))
       .toEqual(['GATEWAY_TTL_ENRICHMENT_MS']);
-    const restartGroup = groups.find(group => group.label === 'Requieren reinicio');
-    expect(restartGroup?.items.map(entry => entry.key)).toEqual(['STT_TIMEOUT_MS', 'GATEWAY_PRELOAD_ENABLED']);
-    expect(restartGroup?.items.every(entry => entry.restartRequired)).toBe(true);
+    const audioGroup = groups.find(group => group.label === 'Audio y transcripción');
+    expect(audioGroup?.items.map(entry => entry.key)).toEqual(['STT_TIMEOUT_MS']);
+    expect(audioGroup?.readOnly).toBe(true);
+    const advancedGroup = groups.find(group => group.label === 'Avanzado');
+    expect(advancedGroup?.items.map(entry => entry.key)).toEqual(['GATEWAY_PRELOAD_ENABLED']);
+    expect(advancedGroup?.readOnly).toBe(true);
   });
 });

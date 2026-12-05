@@ -21,11 +21,15 @@ const config = {
   configVersion: 4,
   items: [
     item('GATEWAY_AFK_PROB', 0.03),
+    item('GATEWAY_AFK_MIN_MS', 180000),
     item('GATEWAY_BUSY_PROB', 0.1, 'env'),
     item('GATEWAY_NORMAL_SHORT_MIN_MS', 5000),
     item('GATEWAY_BUBBLE_MAX_CHARS', 220),
     item('GATEWAY_PRESENCE_MAX_AGE_MS', 900000),
-    item('STT_TIMEOUT_MS', 60000, 'tuning', true)
+    item('STT_TIMEOUT_MS', 60000, 'tuning', true),
+    item('GATEWAY_PRELOAD_ENABLED', false, 'tuning', true),
+    item('GATEWAY_PRELOAD_ONLY_DIRECT', false),
+    item('GATEWAY_PRELOAD_SOURCE', 'baileys')
   ]
 };
 
@@ -102,10 +106,11 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
   window.history.replaceState({}, '', '/inbox/');
 });
 
-describe('configuración en vivo (U4b)', () => {
+describe('configuración en vivo (U2)', () => {
   it('does not load settings for a read-only session', async () => {
     const { calls } = installApi({ canManage: false });
     renderSettings();
@@ -135,30 +140,70 @@ describe('configuración en vivo (U4b)', () => {
     expect(await screen.findByText(/Se guardaron/)).toBeInTheDocument();
   });
 
-  it('saves a manual value with expectedVersion', async () => {
+  it('saves a percentage in human units but sends the canonical fraction', async () => {
     const user = userEvent.setup();
     const { calls } = installApi();
     renderSettings();
-    const input = await screen.findByLabelText('GATEWAY_AFK_PROB');
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK') as HTMLInputElement;
+    expect(input.value).toBe('3');
     await user.clear(input);
-    await user.type(input, '0.5');
+    await user.type(input, '50');
     await user.click(screen.getByRole('button', { name: /Guardar 1 cambio/ }));
     const patch = calls.find(call => call.method === 'PATCH');
     const payload = patch?.body as { expectedVersion: number; updates: Array<{ key: string; value: unknown }> };
     expect(payload.expectedVersion).toBe(4);
     expect(payload.updates).toEqual([{ key: 'GATEWAY_AFK_PROB', value: 0.5 }]);
+    expect(await screen.findByText(/Se guardaron 1 ajuste/)).toBeInTheDocument();
+  });
+
+  it('edits a duration in minutes and sends milliseconds', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    renderSettings();
+    const input = await screen.findByLabelText('Pausa AFK mínima') as HTMLInputElement;
+    expect(input.value).toBe('3');
+    expect(screen.getByLabelText('Unidad de Pausa AFK mínima')).toHaveValue('min');
+    await user.clear(input);
+    await user.type(input, '4');
+    await user.click(screen.getByRole('button', { name: /Guardar 1 cambio/ }));
+    const patch = calls.find(call => call.method === 'PATCH');
+    const payload = patch?.body as { expectedVersion: number; updates: Array<{ key: string; value: unknown }> };
+    expect(payload.updates).toEqual([{ key: 'GATEWAY_AFK_MIN_MS', value: 240000 }]);
+  });
+
+  it('edits a boolean with a switch and an enum with a select', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    renderSettings();
+    const toggle = await screen.findByRole('switch', { name: 'Precargar solo chats 1 a 1' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    const select = screen.getByLabelText('Fuente de la precarga');
+    expect(select).toHaveValue('baileys');
+    await user.selectOptions(select, 'brain');
+    expect(select).toHaveValue('brain');
+
+    await user.click(screen.getByRole('button', { name: /Guardar 2 cambio/ }));
+    const patch = calls.find(call => call.method === 'PATCH');
+    const payload = patch?.body as { updates: Array<{ key: string; value: unknown }> };
+    expect(payload.updates).toEqual(expect.arrayContaining([
+      { key: 'GATEWAY_PRELOAD_ONLY_DIRECT', value: true },
+      { key: 'GATEWAY_PRELOAD_SOURCE', value: 'brain' }
+    ]));
   });
 
   it('allows clearing a numeric input without writing 0 to the draft', async () => {
     const user = userEvent.setup();
     const { calls } = installApi();
     renderSettings();
-    const input = await screen.findByLabelText('GATEWAY_AFK_PROB') as HTMLInputElement;
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK') as HTMLInputElement;
     await user.clear(input);
     expect(input.value).toBe('');
     expect(screen.getByRole('button', { name: /Guardar 0 cambio/ })).toBeDisabled();
     fireEvent.blur(input);
-    expect(input.value).toBe('0.03');
+    expect(input.value).toBe('3');
     expect(calls.some(call => call.method === 'PATCH')).toBe(false);
   });
 
@@ -166,13 +211,13 @@ describe('configuración en vivo (U4b)', () => {
     const user = userEvent.setup();
     const { calls } = installApi();
     renderSettings();
-    const input = await screen.findByLabelText('GATEWAY_AFK_PROB') as HTMLInputElement;
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK') as HTMLInputElement;
     await user.clear(input);
-    await user.type(input, '0.5');
+    await user.type(input, '50');
     await user.clear(input);
     expect(input.value).toBe('');
     fireEvent.blur(input);
-    expect(input.value).toBe('0.03');
+    expect(input.value).toBe('3');
     expect(screen.getByRole('button', { name: /Guardar 0 cambio/ })).toBeDisabled();
     expect(calls.some(call => call.method === 'PATCH')).toBe(false);
   });
@@ -181,13 +226,13 @@ describe('configuración en vivo (U4b)', () => {
     const user = userEvent.setup();
     const { calls } = installApi({ conflictOnce: true });
     renderSettings();
-    const input = await screen.findByLabelText('GATEWAY_AFK_PROB') as HTMLInputElement;
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK') as HTMLInputElement;
     await user.clear(input);
-    await user.type(input, '0.5');
+    await user.type(input, '50');
     await user.click(screen.getByRole('button', { name: /Guardar 1 cambio/ }));
 
     expect(await screen.findByText(/La configuración cambió mientras guardabas/)).toBeInTheDocument();
-    expect(input.value).toBe('0.5');
+    expect(input.value).toBe('50');
     expect(screen.getByRole('button', { name: /Guardar 1 cambio/ })).toBeDisabled();
     await waitFor(() => expect(calls.filter(call => call.path === '/api/v1/config' && call.method === 'GET').length).toBeGreaterThan(1));
 
@@ -207,17 +252,17 @@ describe('configuración en vivo (U4b)', () => {
     const user = userEvent.setup();
     installApi({ refreshVersion: 5 });
     renderSettings();
-    const input = await screen.findByLabelText('GATEWAY_AFK_PROB') as HTMLInputElement;
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK') as HTMLInputElement;
     await user.clear(input);
-    await user.type(input, '0.5');
+    await user.type(input, '50');
     await user.click(screen.getByRole('button', { name: /Actualizar/ }));
 
     expect(await screen.findByText(/Hay una versión nueva de la configuración/)).toBeInTheDocument();
-    expect(input.value).toBe('0.5');
+    expect(input.value).toBe('50');
     expect(screen.getByText('Configuración efectiva — versión 5')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Descartar y recargar/ }));
-    expect(input.value).toBe('0.03');
+    expect(input.value).toBe('3');
     expect(screen.getByRole('button', { name: /Guardar 0 cambio/ })).toBeDisabled();
   });
 
@@ -226,14 +271,14 @@ describe('configuración en vivo (U4b)', () => {
     const { calls } = installApi();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderSettings();
-    const input = await screen.findByLabelText('GATEWAY_AFK_PROB') as HTMLInputElement;
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK') as HTMLInputElement;
     await user.clear(input);
-    await user.type(input, '0.5');
+    await user.type(input, '50');
 
     await user.click(screen.getByRole('button', { name: /Ágil/ }));
     expect(confirm).toHaveBeenCalledWith('Tienes cambios sin guardar. Al aplicar el preset se descartarán. ¿Continuar?');
     expect(calls.some(call => call.method === 'PATCH')).toBe(false);
-    expect(input.value).toBe('0.5');
+    expect(input.value).toBe('50');
   });
 
   it('guards navigation while there are unsaved changes', async () => {
@@ -241,9 +286,9 @@ describe('configuración en vivo (U4b)', () => {
     installApi();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderSettings();
-    const input = await screen.findByLabelText('GATEWAY_AFK_PROB') as HTMLInputElement;
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK') as HTMLInputElement;
     await user.clear(input);
-    await user.type(input, '0.5');
+    await user.type(input, '50');
 
     await user.click(screen.getByRole('link', { name: 'Bandeja' }));
     expect(confirm).toHaveBeenCalledWith('Hay cambios sin guardar. ¿Descartar el borrador y salir?');
@@ -254,9 +299,9 @@ describe('configuración en vivo (U4b)', () => {
     const user = userEvent.setup();
     installApi();
     renderSettings();
-    const input = await screen.findByLabelText('GATEWAY_AFK_PROB');
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK');
     await user.clear(input);
-    await user.type(input, '0.5');
+    await user.type(input, '50');
 
     const event = new Event('beforeunload', { cancelable: true });
     window.dispatchEvent(event);
@@ -270,5 +315,60 @@ describe('configuración en vivo (U4b)', () => {
     await screen.findByText('Configuración efectiva — versión 4');
     await user.click(screen.getByRole('button', { name: /Natural/ }));
     expect(await screen.findByText(/Sin efecto por entorno: GATEWAY_BUSY_PROB/)).toBeInTheDocument();
+  });
+
+  it('searches by label, key or description and clears the search', async () => {
+    const user = userEvent.setup();
+    installApi();
+    renderSettings();
+    await screen.findByLabelText('Probabilidad de pausa AFK');
+    const search = screen.getByRole('searchbox', { name: 'Buscar ajustes' });
+
+    await user.type(search, 'pausa afk minima');
+    expect(screen.getByLabelText('Pausa AFK mínima')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Tamaño máximo de cada globo')).not.toBeInTheDocument();
+    expect(screen.getByText('1 de 10')).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, 'GATEWAY_BUBBLE_MAX_CHARS');
+    expect(screen.getByLabelText('Tamaño máximo de cada globo')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Probabilidad de pausa AFK')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
+    expect(screen.getByLabelText('Probabilidad de pausa AFK')).toBeInTheDocument();
+  });
+
+  it('filters read-only and env-shadowed values and shows human formatting', async () => {
+    const user = userEvent.setup();
+    installApi();
+    renderSettings();
+    await screen.findByLabelText('Probabilidad de pausa AFK');
+
+    await user.click(screen.getByRole('button', { name: 'Solo lectura' }));
+    expect(screen.getByText('STT_TIMEOUT_MS')).toBeInTheDocument();
+    expect(screen.getByText('1 min')).toBeInTheDocument();
+    expect(screen.getAllByText(/Se lee al arrancar/).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText('Probabilidad de pausa AFK')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Anulados' }));
+    expect(screen.getByText('GATEWAY_BUSY_PROB')).toBeInTheDocument();
+    expect(screen.getByText('10 %')).toBeInTheDocument();
+    expect(screen.getByText('El entorno anula este valor. Para cambiarlo, edita la variable de entorno y reinicia el Gateway.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Probabilidad de pausa AFK')).not.toBeInTheDocument();
+  });
+
+  it('explains that live changes are temporary and copies a tuning fragment', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    installApi();
+    renderSettings();
+    expect(await screen.findByText(/Los cambios en vivo son temporales/)).toBeInTheDocument();
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK');
+    await user.clear(input);
+    await user.type(input, '50');
+    await user.click(screen.getByRole('button', { name: /Copiar para \.env\.tuning/ }));
+    expect(writeText).toHaveBeenCalledWith('GATEWAY_AFK_PROB=0.5');
+    expect(await screen.findByRole('button', { name: 'Fragmento copiado' })).toBeInTheDocument();
   });
 });

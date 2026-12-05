@@ -1,4 +1,5 @@
 import type { ConfigItem, ConfigResponse, ConfigValue } from './api';
+import { CONFIG_GROUPS, catalogFor, isLocked, type ConfigGroupId } from './configCatalog';
 
 export type PresetId = 'natural' | 'agil' | 'personalizado';
 
@@ -84,26 +85,28 @@ export function updatesForPreset(preset: Preset, config: ConfigResponse) {
 }
 
 export interface ConfigGroup {
+  id: ConfigGroupId;
   label: string;
   items: ConfigResponse['items'];
+  readOnly: boolean;
 }
 
-const GROUPS: Array<{ label: string; match: (item: ConfigItem) => boolean }> = [
-  // El TTL de tecleo es presencia, no velocidad de tecleo: va antes del patrón genérico.
-  { label: 'Presencia y mensajes', match: item => /^(GATEWAY_PRESENCE_|GATEWAY_BUFFER_|GATEWAY_TYPING_TTL_)/.test(item.key) },
-  { label: 'Ritmo de respuesta', match: item => /^(GATEWAY_(AFK|BUSY|NORMAL)_|GATEWAY_TYPING_|GATEWAY_READ_|GATEWAY_BUBBLE_|GATEWAY_PAUSE_)/.test(item.key) },
-  { label: 'Operación', match: item => /^(GATEWAY_(ADMIN_|SAVE_|BROADCAST_|PROFILES_|BRAIN_|TTL_)|GATEWAY_AI_)/.test(item.key) },
-  // Ninguna clave dinámica debe acabar en el grupo de reinicio por caer en el fallback.
-  { label: 'Otros ajustes dinámicos', match: item => !item.restartRequired },
-  { label: 'Requieren reinicio', match: () => true }
-];
-
 export function groupConfigItems(items: ConfigResponse['items']): ConfigGroup[] {
-  const used = new Set<string>();
-  const groups = GROUPS.map(group => {
-    const matching = items.filter(item => !used.has(item.key) && group.match(item));
-    for (const item of matching) used.add(item.key);
-    return { label: group.label, items: matching };
+  const buckets = new Map<ConfigGroupId, ConfigItem[]>();
+  for (const item of items) {
+    const group = catalogFor(item.key).group;
+    const bucket = buckets.get(group) ?? [];
+    bucket.push(item);
+    buckets.set(group, bucket);
+  }
+  return CONFIG_GROUPS.flatMap(definition => {
+    const matching = buckets.get(definition.id) ?? [];
+    if (matching.length === 0) return [];
+    return [{
+      id: definition.id,
+      label: definition.label,
+      items: matching,
+      readOnly: matching.every(isLocked)
+    }];
   });
-  return groups.filter(group => group.items.length > 0);
 }

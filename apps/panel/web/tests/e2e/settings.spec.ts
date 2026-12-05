@@ -36,8 +36,9 @@ test('ajustes: preset Ágil aplica un PATCH y muestra la señal de entorno', asy
   await page.goto(`${BASE_URL.replace(/\/$/, '')}/settings`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Ajustes' })).toBeVisible();
   await expect(page.getByText('Configuración efectiva — versión 1')).toBeVisible();
-  await expect(page.getByLabel('GATEWAY_BUBBLE_MAX_CHARS')).toBeVisible();
-  await expect(page.getByLabel('STT_TIMEOUT_MS')).toBeDisabled();
+  await expect(page.getByLabel('Tamaño máximo de cada globo', { exact: true })).toBeVisible();
+  await expect(page.getByText('STT_TIMEOUT_MS')).toBeVisible();
+  await expect(page.getByText('1 min')).toBeVisible();
 
   await page.getByRole('button', { name: /Ágil/ }).click();
   await expect(page.getByText(/Sin efecto por entorno: GATEWAY_BUSY_PROB/)).toBeVisible();
@@ -46,6 +47,7 @@ test('ajustes: preset Ágil aplica un PATCH y muestra la señal de entorno', asy
   expect(payload.updates.map(update => update.key)).toContain('GATEWAY_AFK_PROB');
   expect(payload.updates.map(update => update.key)).not.toContain('GATEWAY_BUSY_PROB');
   await expect(page.getByText('GATEWAY_TYPING_TTL_MS')).toBeVisible();
+  await expect(page.getByText('Duración del estado «escribiendo»')).toBeVisible();
   await expect(page.locator('.settings-group h3', { hasText: 'Presencia y mensajes' })).toBeVisible();
 });
 
@@ -75,12 +77,12 @@ test('ajustes: un 409 conserva el borrador y permite reaplicarlo', async ({ page
   });
 
   await page.goto(`${BASE_URL.replace(/\/$/, '')}/settings`, { waitUntil: 'domcontentloaded' });
-  const input = page.getByLabel('GATEWAY_AFK_PROB');
-  await input.fill('0.5');
+  const input = page.getByLabel('Probabilidad de pausa AFK', { exact: true });
+  await input.fill('50');
   await page.getByRole('button', { name: /Guardar 1 cambio/ }).click();
 
   await expect(page.getByText(/La configuración cambió mientras guardabas/)).toBeVisible();
-  await expect(input).toHaveValue('0.5');
+  await expect(input).toHaveValue('50');
   await expect(page.getByRole('button', { name: /Reaplicar mis cambios/ })).toBeEnabled();
   await page.getByRole('button', { name: /Reaplicar mis cambios/ }).click();
   await expect(page.getByText(/Se guardaron 1 ajuste/)).toBeVisible();
@@ -104,12 +106,73 @@ test('ajustes: vaciar tras editar no guarda el valor anterior', async ({ page })
   });
 
   await page.goto(`${BASE_URL.replace(/\/$/, '')}/settings`, { waitUntil: 'domcontentloaded' });
-  const input = page.getByLabel('GATEWAY_AFK_PROB');
-  await input.fill('0.5');
+  const input = page.getByLabel('Probabilidad de pausa AFK', { exact: true });
+  await input.fill('50');
   await input.fill('');
   await expect(input).toHaveValue('');
   await input.blur();
-  await expect(input).toHaveValue('0.03');
+  await expect(input).toHaveValue('3');
   await expect(page.getByRole('button', { name: /Guardar 0 cambio/ })).toBeDisabled();
   expect(patchCount).toBe(0);
+});
+
+test('ajustes: buscar, filtrar y distinguir solo lectura sin emitir PATCH', async ({ page }) => {
+  let patchCount = 0;
+  await page.route('**/api/v1/session', route => route.fulfill({ json: {
+    actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+  } }));
+  await page.route('**/api/v1/config/audit', route => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/v1/config', async route => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { items: ITEMS, configVersion: 1 } });
+      return;
+    }
+    patchCount += 1;
+    await route.fulfill({ json: { items: ITEMS, configVersion: 2 } });
+  });
+
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/settings`, { waitUntil: 'domcontentloaded' });
+  const search = page.getByRole('searchbox', { name: 'Buscar ajustes' });
+  await search.fill('presencia');
+  await expect(page.locator('.settings-group h3', { hasText: 'Presencia y mensajes' })).toBeVisible();
+  await expect(page.getByText('GATEWAY_AFK_PROB')).toHaveCount(0);
+  await expect(page.getByText('1 de 5')).toBeVisible();
+
+  await search.fill('');
+  await page.getByRole('button', { name: 'Solo lectura' }).click();
+  await expect(page.getByText('STT_TIMEOUT_MS')).toBeVisible();
+  await expect(page.getByText('1 min')).toBeVisible();
+  await expect(page.locator('.settings-group-flag', { hasText: 'Solo lectura' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Guardar 0 cambio' })).toBeDisabled();
+  expect(patchCount).toBe(0);
+});
+
+test('ajustes: búsqueda y filtros son operables con teclado', async ({ page }, testInfo) => {
+  if (testInfo.project.name !== 'a11y-keyboard') {
+    test.skip();
+    return;
+  }
+  await page.route('**/api/v1/session', route => route.fulfill({ json: {
+    actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+  } }));
+  await page.route('**/api/v1/config/audit', route => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/v1/config', route => route.fulfill({ json: { items: ITEMS, configVersion: 1 } }));
+
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/settings`, { waitUntil: 'domcontentloaded' });
+  const search = page.getByRole('searchbox', { name: 'Buscar ajustes' });
+  await search.focus();
+  await page.keyboard.type('STT');
+  await page.keyboard.press('Tab'); // limpiar búsqueda
+  await page.keyboard.press('Tab'); // Todos
+  await page.keyboard.press('Tab'); // Editables
+  await page.keyboard.press('Tab'); // Solo lectura
+  await expect(page.getByRole('button', { name: 'Solo lectura' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Solo lectura' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('STT_TIMEOUT_MS')).toBeVisible();
+  await expect(page.getByText('1 de 5')).toBeVisible();
 });

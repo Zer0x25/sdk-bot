@@ -2643,3 +2643,36 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Pendiente**: U2 etiquetas/unidades/búsqueda, U3 preview de presets, U4
   metadatos y validación por campo. El plan vive en
   `docs/PLAN-MEJORA-AJUSTES-UI.md`.
+
+## Ajustes del panel — comprensión (U2) — 2026-12-04
+
+- **Problema**: las 48 filas mostraban solo la clave técnica, sin unidad ni
+  contexto; `180000` exigía convertir mentalmente a 3 min y `0,03` no se leía
+  como 3 %. Tampoco había búsqueda, filtros ni una explicación clara del
+  alcance temporal de los overrides.
+- **Catálogo**: `configCatalog.ts` añade etiqueta, descripción, grupo por tarea,
+  tipo, unidad y opciones para las 48 claves de `configRegistry.js`. Un test
+  compara el catálogo con la lista blanca del gateway para detectar claves
+  nuevas o retiradas.
+- **Edición humana**: duraciones con selector `ms/s/min/h`, porcentajes 0–100
+  enviados como fracción, bytes `B/KiB/MiB`, enteros con sufijo, booleanos con
+  switch y enum para `GATEWAY_PRELOAD_SOURCE`; todo se convierte a la unidad
+  canónica antes del `PATCH`.
+- **Descubrimiento**: búsqueda sin acentos por etiqueta, clave o descripción;
+  filtros Todos, Editables, Solo lectura, Con cambios y Anulados; grupos por
+  tarea en lugar de regex de prefijos.
+- **Solo lectura**: `restartRequired` y `source=env` muestran candado, valor
+  formateado y el motivo; los grupos totalmente bloqueados llevan insignia.
+  Los badges de fuente quedan solo para excepciones.
+- **Temporalidad**: banner que explica que los cambios en vivo se pierden al
+  reiniciar, con acción para copiar un fragmento `.env.tuning` de los overrides
+  y el borrador. La auditoría usa el mismo formato humano.
+- **Evidencia**: `apps/panel` lint, typecheck, build y 107 tests de componente;
+  E2E de Ajustes 4/4 con API mockeada, teclado 1/1 y axe 4/4 en 390/1440, light/dark.
+  Contra la API real: 48 filas, 32 editables, 16 solo lectura, búsqueda `STT`
+  con 3 resultados y 0 `PATCH`; sin overflow horizontal a 320/390.
+- **Despliegue local**: solo se reconstruyó la imagen `docker-panel` y se recreó
+  `docker-panel-1`; gateway, brain y STT no se reiniciaron.
+- **Pendiente**: U3 preview de presets, U4 metadatos/validación en backend, U5
+  auditoría/reset y U6 durabilidad. El plan vive en
+  `docs/PLAN-MEJORA-AJUSTES-UI.md`.

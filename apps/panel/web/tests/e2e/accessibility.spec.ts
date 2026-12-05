@@ -1,7 +1,26 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 const BASE_URL = process.env.PANEL_BASE_URL ?? 'http://127.0.0.1:5201/inbox/';
+
+const SETTINGS_ITEMS = [
+  { key: 'GATEWAY_AFK_PROB', value: 0.03, source: 'tuning', restartRequired: false },
+  { key: 'GATEWAY_AFK_MIN_MS', value: 180000, source: 'tuning', restartRequired: false },
+  { key: 'GATEWAY_BUSY_PROB', value: 0.1, source: 'env', restartRequired: false },
+  { key: 'GATEWAY_PRELOAD_ONLY_DIRECT', value: false, source: 'tuning', restartRequired: false },
+  { key: 'GATEWAY_PRELOAD_SOURCE', value: 'baileys', source: 'tuning', restartRequired: false },
+  { key: 'STT_TIMEOUT_MS', value: 60000, source: 'tuning', restartRequired: true }
+];
+
+async function mockSettingsApi(page: Page) {
+  await page.route('**/api/v1/session', route => route.fulfill({ json: {
+    actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+  } }));
+  await page.route('**/api/v1/config/audit', route => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/v1/config', route => route.fulfill({ json: { items: SETTINGS_ITEMS, configVersion: 1 } }));
+}
 
 /**
  * U0 — Barrido de accesibilidad (axe) sobre las páginas principales del panel.
@@ -9,13 +28,14 @@ const BASE_URL = process.env.PANEL_BASE_URL ?? 'http://127.0.0.1:5201/inbox/';
  * No se usa networkidle porque el panel hace polling/SSE; se espera
  * domcontentloaded + hidratación de React (skip-link).
  */
-const routes = [
+const routes: Array<{ path: string; name: string; ready?: string }> = [
   { path: '/', name: 'bandeja' },
   { path: '/summary', name: 'resumen' },
   { path: '/contacts', name: 'contactos' },
   { path: '/channels', name: 'canales' },
   { path: '/assistant', name: 'asistente' },
-  { path: '/system', name: 'sistema' }
+  { path: '/system', name: 'sistema' },
+  { path: '/settings', name: 'ajustes', ready: '.settings-toolbar' }
 ];
 
 for (const route of routes) {
@@ -25,8 +45,10 @@ for (const route of routes) {
       test.skip();
       return;
     }
+    if (route.path === '/settings') await mockSettingsApi(page);
     await page.goto(`${BASE_URL.replace(/\/$/, '')}${route.path}`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.skip-link', { state: 'attached', timeout: 15_000 });
+    if (route.ready) await page.waitForSelector(route.ready, { state: 'visible', timeout: 15_000 });
     await page.waitForTimeout(400);
 
     const results = await new AxeBuilder({ page })

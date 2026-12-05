@@ -1,7 +1,7 @@
 # Plan de mejora — Ajustes (`/inbox/settings`)
 
 Fecha: 2026-12-04
-Estado: U1 implementada; U2–U6 pendientes
+Estado: U1 y U2 implementadas; U3–U6 pendientes
 Alcance: UI/UX y robustez de la configuración en vivo del panel React.
 
 ## 1. Resumen ejecutivo
@@ -487,3 +487,31 @@ mockeada. Desplegado en el panel Docker local (`docker-panel-1`) reconstruyendo
 solo la imagen del panel; verificado contra la API real editando y descartando
 un valor sin enviar `PATCH`. Queda pendiente para U3 convertir los presets en
 vista previa con diff y para U2/U4 la validación inline y los metadatos humanos.
+
+### U2 — Comprensión (implementada, 2026-12-04)
+
+Sin cambios de API ni de contrato. La página deja de exponer solo claves
+técnicas y añade una capa de presentación:
+
+- `configCatalog.ts` describe las 48 claves de `configRegistry.js` con etiqueta
+  única, descripción, grupo por tarea (`Ritmo de respuesta`, `Presencia y
+  mensajes`, `Operación`, `Audio y transcripción`, `Avanzado`, `Otros`), tipo y
+  unidad. Un test compara el catálogo contra la lista blanca real del gateway.
+- Campos tipados: duración con selector `ms/s/min/h`, porcentaje 0–100 que se
+  envía como fracción, bytes `B/KiB/MiB`, entero, segundos, `ms/carácter`,
+  booleano con switch, enum para `GATEWAY_PRELOAD_SOURCE` y texto libre.
+- Buscador por etiqueta, clave o descripción (sin acentos ni mayúsculas) y
+  filtros `Todos`, `Editables`, `Solo lectura`, `Con cambios` y `Anulados`.
+- Las claves con `restartRequired` o `source=env` se muestran con candado,
+  valor formateado y explicación de por qué no se editan; los grupos completos
+  de solo lectura llevan una insignia. Los badges de fuente se reservan para
+  excepciones (`runtime`, `env`, `default`, reinicio).
+- Banner de temporalidad con acción para copiar un fragmento `.env.tuning` con
+  los overrides en vivo y el borrador actual.
+- La auditoría usa el mismo formato humano para el valor anterior y el nuevo.
+
+Evidencia: `apps/panel` lint, typecheck, build y 107 tests de componente; E2E de
+Ajustes 4/4 con la API mockeada (preset, 409, vaciado y búsqueda/filtros), más
+la prueba de teclado en `a11y-keyboard`; axe 4/4 en 390/1440, light/dark.
+Contra la API real: 48 filas, 32 editables, 16 solo lectura, búsqueda `STT` con
+3 resultados y 0 `PATCH` emitidos. Desplegado solo en `docker-panel-1`.

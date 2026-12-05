@@ -1,51 +1,77 @@
 import { usePanelSession } from '../../app/usePanelSession';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, RefreshCw, Save, ShieldAlert, SlidersHorizontal, Undo2 } from 'lucide-react';
+import {
+  Activity,
+  Copy,
+  Info,
+  LockKeyhole,
+  RefreshCw,
+  Save,
+  Search,
+  ShieldAlert,
+  SlidersHorizontal,
+  Undo2,
+  X
+} from 'lucide-react';
 import { useDraftGuard } from '../../app/AppShell';
 import { ConfigApiError, getConfig, getConfigAudit, patchConfig, type ConfigItem, type ConfigValue } from './api';
+import {
+  catalogFor,
+  formatConfigValue,
+  isLocked,
+  lockReason,
+  sourceLabel
+} from './configCatalog';
+import { ConfigField, ReadonlyConfigValue } from './ConfigField';
 import { PRESETS, groupConfigItems, updatesForPreset, type PresetId } from './presets';
-
-function ConfigField({ item, value, disabled, onChange, onClear }: {
-  item: ConfigItem;
-  value: ConfigValue;
-  disabled: boolean;
-  onChange: (value: ConfigValue) => void;
-  onClear: () => void;
-}) {
-  const id = `config-${item.key}`;
-  // Permite borrar el campo mientras se edita sin convertirlo en 0: mientras
-  // está vacío no se propaga ningún valor y al perder el foco vuelve al efectivo.
-  const [emptyNumber, setEmptyNumber] = useState(false);
-  if (typeof item.value === 'boolean') {
-    return (
-      <input id={id} type="checkbox" checked={value === true} disabled={disabled}
-        aria-label={item.key} onChange={event => onChange(event.currentTarget.checked)} />
-    );
-  }
-  if (typeof item.value === 'number') {
-    return (
-      <input id={id} type="number" step="any" value={emptyNumber ? '' : String(value)} disabled={disabled}
-        aria-label={item.key} onChange={event => {
-          const raw = event.currentTarget.value;
-          if (raw === '') { setEmptyNumber(true); onClear(); return; }
-          setEmptyNumber(false);
-          const parsed = Number(raw);
-          onChange(Number.isFinite(parsed) ? parsed : 0);
-        }} onBlur={() => setEmptyNumber(false)} />
-    );
-  }
-  return (
-    <input id={id} type="text" maxLength={512} value={String(value)} disabled={disabled}
-      aria-label={item.key} onChange={event => onChange(event.currentTarget.value)} />
-  );
-}
 
 type PatchVariables = {
   expectedVersion: number;
   updates: Array<{ key: string; value: ConfigValue }>;
   presetId?: PresetId;
 };
+
+type FilterId = 'all' | 'editable' | 'readonly' | 'changed' | 'env';
+
+const FILTERS: Array<{ id: FilterId; label: string }> = [
+  { id: 'all', label: 'Todos' },
+  { id: 'editable', label: 'Editables' },
+  { id: 'readonly', label: 'Solo lectura' },
+  { id: 'changed', label: 'Con cambios' },
+  { id: 'env', label: 'Anulados' }
+];
+
+function normalizeText(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function matchesFilter(item: ConfigItem, filter: FilterId, draft: Record<string, ConfigValue>): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'editable') return !isLocked(item);
+  if (filter === 'readonly') return isLocked(item);
+  if (filter === 'env') return item.source === 'env';
+  return Object.prototype.hasOwnProperty.call(draft, item.key) && draft[item.key] !== item.value;
+}
+
+function SourceBadges({ item }: { item: ConfigItem }) {
+  return (
+    <>
+      {item.source === 'runtime' && (
+        <span className="settings-flag settings-flag-runtime" title="Temporal: se pierde al reiniciar el Gateway.">
+          En vivo (temporal)
+        </span>
+      )}
+      {item.source === 'env' && <span className="settings-flag">Anulado por entorno</span>}
+      {item.source === 'default' && <span className="settings-flag settings-flag-default">Predeterminado</span>}
+      {item.restartRequired && (
+        <span className="settings-flag settings-flag-lock">
+          <LockKeyhole aria-hidden="true" size={10} /> Requiere reinicio
+        </span>
+      )}
+    </>
+  );
+}
 
 export function SettingsPage() {
   const queryClient = useQueryClient();
@@ -69,6 +95,9 @@ export function SettingsPage() {
   const [activePreset, setActivePreset] = useState<PresetId | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState(false);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<FilterId>('all');
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
   // La configuración cambió en el servidor (conflicto al guardar o al
   // actualizar). El borrador se conserva hasta que el usuario decida.
   const [versionNotice, setVersionNotice] = useState<'conflict' | 'refresh' | null>(null);
@@ -109,6 +138,19 @@ export function SettingsPage() {
     return item && item.value !== value ? [{ key, value }] : [];
   });
   const dirty = changes.length > 0;
+  const editableCount = items.filter(item => !isLocked(item)).length;
+  const readonlyCount = items.length - editableCount;
+  const runtimeItems = items.filter(item => item.source === 'runtime');
+
+  const normalizedQuery = normalizeText(query.trim());
+  const visibleItems = items.filter(item => {
+    if (!matchesFilter(item, filter, draft)) return false;
+    if (normalizedQuery === '') return true;
+    const entry = catalogFor(item.key);
+    return normalizeText(`${entry.label} ${item.key} ${entry.description}`).includes(normalizedQuery);
+  });
+  const groups = groupConfigItems(visibleItems);
+  const filtersActive = normalizedQuery !== '' || filter !== 'all';
 
   useEffect(() => {
     setDraftGuard(dirty);
@@ -149,6 +191,7 @@ export function SettingsPage() {
     });
     setActivePreset('personalizado');
     setFeedback(null);
+    setCopyState('idle');
   }
 
   function clearDraftValue(key: string) {
@@ -160,12 +203,14 @@ export function SettingsPage() {
     });
     setActivePreset('personalizado');
     setFeedback(null);
+    setCopyState('idle');
   }
 
   function discardDraft() {
     setDraft({});
     setActivePreset(null);
     setVersionNotice(null);
+    setCopyState('idle');
     setFeedback('Cambios descartados.');
     setFeedbackError(false);
   }
@@ -220,7 +265,28 @@ export function SettingsPage() {
     patchMutation.mutate({ expectedVersion: version, updates: changes });
   }
 
+  function clearFilters() {
+    setQuery('');
+    setFilter('all');
+  }
+
+  async function copyTuningFragment() {
+    const values = new Map<string, ConfigValue>();
+    for (const item of runtimeItems) values.set(item.key, item.value);
+    for (const [key, value] of Object.entries(draft)) values.set(key, value);
+    if (values.size === 0) return;
+    const fragment = [...values].map(([key, value]) => `${key}=${String(value)}`).join('\n');
+    try {
+      if (!navigator.clipboard) throw new Error('NO_CLIPBOARD');
+      await navigator.clipboard.writeText(fragment);
+      setCopyState('copied');
+    } catch {
+      setCopyState('error');
+    }
+  }
+
   const sessionUnavailable = !sessionQuery.isPending && sessionQuery.isError;
+  const copyable = runtimeItems.length > 0 || dirty;
 
   return (
     <section className="system-page settings-page" aria-labelledby="settings-title">
@@ -228,7 +294,7 @@ export function SettingsPage() {
         <div>
           <p className="eyebrow"><SlidersHorizontal aria-hidden="true" size={14} /> Configuración en vivo</p>
           <h1 id="settings-title">Ajustes</h1>
-          <p className="system-subtitle">Presets y tunables validados. Los cambios se aplican a trabajos nuevos sin reiniciar.</p>
+          <p className="system-subtitle">Edita los ajustes que se aplican a trabajos nuevos. Los valores que requieren reinicio se muestran como solo lectura.</p>
         </div>
         {sessionQuery.isPending ? <span className="system-permission">Comprobando permisos…</span>
           : sessionQuery.isError ? <span className="system-permission" role="alert">No se pudo comprobar tu sesión.</span>
@@ -269,6 +335,23 @@ export function SettingsPage() {
             </div>
           )}
 
+          <div className="settings-ephemeral" role="note">
+            <Info aria-hidden="true" size={18} />
+            <div>
+              <strong>Los cambios en vivo son temporales.</strong>
+              <p>Se aplican a trabajos nuevos y se pierden al reiniciar el Gateway. Para conservarlos, añade el fragmento a <code>.env.tuning</code> y reinicia.</p>
+              <p className="settings-source-legend">Origen: Tuning (archivo) · En vivo (temporal) · Entorno (anula) · Predeterminado.</p>
+            </div>
+            <div className="settings-ephemeral-action">
+              <button className="system-secondary-button" type="button" onClick={() => void copyTuningFragment()} disabled={!copyable}>
+                <Copy aria-hidden="true" size={14} /> {copyState === 'copied' ? 'Fragmento copiado' : 'Copiar para .env.tuning'}
+              </button>
+              <span className="settings-copy-status" role="status">
+                {copyState === 'error' ? 'No se pudo copiar. Revisa el portapapeles.' : ''}
+              </span>
+            </div>
+          </div>
+
           <section className="system-section" aria-labelledby="settings-presets-title">
             <div className="system-section-heading">
               <div><p className="eyebrow"><Activity aria-hidden="true" size={13} /> Perfiles</p><h2 id="settings-presets-title">Presets de comportamiento</h2></div>
@@ -287,7 +370,11 @@ export function SettingsPage() {
 
           <section className="system-section" aria-labelledby="settings-config-title">
             <div className="system-section-heading">
-              <div><p className="eyebrow"><SlidersHorizontal aria-hidden="true" size={13} /> Parámetros</p><h2 id="settings-config-title">Configuración efectiva — versión {version}</h2></div>
+              <div>
+                <p className="eyebrow"><SlidersHorizontal aria-hidden="true" size={13} /> Parámetros</p>
+                <h2 id="settings-config-title">Configuración efectiva — versión {version}</h2>
+                <p className="settings-summary">{editableCount} editables · {readonlyCount} solo lectura</p>
+              </div>
               <button className="system-secondary-button" type="button" onClick={() => void refreshConfig()} disabled={configQuery.isFetching}>
                 <RefreshCw aria-hidden="true" size={14} /> {configQuery.isFetching ? 'Actualizando…' : 'Actualizar'}
               </button>
@@ -300,34 +387,85 @@ export function SettingsPage() {
             </div>}
 
             {configQuery.isSuccess && <form onSubmit={saveDraft}>
-              {groupConfigItems(items).map(group => (
-                <div className="settings-group" key={group.label}>
-                  <h3>{group.label}</h3>
+              <div className="settings-toolbar" role="search" aria-label="Buscar y filtrar ajustes">
+                <div className="settings-search">
+                  <Search aria-hidden="true" size={15} />
+                  <input type="search" aria-label="Buscar ajustes" placeholder="Buscar por nombre, clave o descripción…"
+                    value={query} onChange={event => setQuery(event.currentTarget.value)} />
+                  {query !== '' && <button className="settings-search-clear" type="button" aria-label="Limpiar búsqueda" onClick={() => setQuery('')}>
+                    <X aria-hidden="true" size={14} />
+                  </button>}
+                </div>
+                <div className="settings-filters" role="group" aria-label="Filtrar ajustes">
+                  {FILTERS.map(option => (
+                    <button key={option.id} type="button" className={`settings-filter${filter === option.id ? ' is-active' : ''}`}
+                      aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="settings-result-count" role="status">{visibleItems.length} de {items.length}</span>
+                {filtersActive && (
+                  <button className="settings-filter-reset" type="button" onClick={clearFilters}>
+                    Limpiar filtros
+                  </button>
+                )}
+              </div>
+
+              {groups.map(group => (
+                <div className="settings-group" key={group.id}>
+                  <h3>
+                    {group.label}
+                    {group.readOnly && <span className="settings-group-flag"><LockKeyhole aria-hidden="true" size={11} /> Solo lectura</span>}
+                  </h3>
                   <div className="settings-grid">
                     {group.items.map(item => {
-                      const locked = item.restartRequired || item.source === 'env';
+                      const entry = catalogFor(item.key);
+                      const locked = isLocked(item);
                       const value = draft[item.key] ?? item.value;
                       const changed = Object.prototype.hasOwnProperty.call(draft, item.key) && item.value !== value;
+                      const id = `config-${item.key}`;
+                      const labelId = `${id}-label`;
+                      const descriptionId = `${id}-description`;
+                      const hintId = `${id}-hint`;
+                      const reasonId = `${id}-reason`;
+                      const describedBy = [descriptionId, entry.hint ? hintId : '', locked ? reasonId : ''].filter(Boolean).join(' ');
                       return (
-                        <label className="settings-row" key={item.key} htmlFor={`config-${item.key}`}>
-                          <span className="settings-key">
-                            {item.key}
-                            {changed && <span className="settings-dirty" role="img" aria-label="Cambio sin guardar" title="Cambio sin guardar">●</span>}
-                          </span>
-                          <ConfigField item={item} value={value} disabled={locked || patchMutation.isPending}
-                            onChange={next => setDraftValue(item.key, next)}
-                            onClear={() => clearDraftValue(item.key)} />
-                          <span className="settings-meta">
-                            <code>{item.source}</code>
-                            {item.restartRequired && <span className="settings-flag">Requiere reinicio</span>}
-                            {item.source === 'env' && <span className="settings-flag">Anulado por entorno</span>}
-                          </span>
-                        </label>
+                        <div className={`settings-row${changed ? ' is-dirty' : ''}`} key={item.key}
+                          role="group" aria-label={`Ajuste ${entry.label}`} aria-describedby={descriptionId}>
+                          <div className="settings-row-head">
+                            <label id={labelId} htmlFor={locked ? undefined : id} className="settings-label">{entry.label}</label>
+                            {changed && <span className="settings-dirty">Sin guardar</span>}
+                            <code className="settings-key" title={`Origen: ${sourceLabel(item.source)}`}>{item.key}</code>
+                          </div>
+                          <p id={descriptionId} className="settings-description">{entry.description}</p>
+                          <div className="settings-control">
+                            {locked
+                              ? <ReadonlyConfigValue entry={entry} value={value} describedBy={describedBy} />
+                              : <ConfigField id={id} entry={entry} value={value} disabled={patchMutation.isPending}
+                                labelledBy={labelId} describedBy={describedBy}
+                                onChange={next => setDraftValue(item.key, next)}
+                                onClear={() => clearDraftValue(item.key)} />}
+                          </div>
+                          <div className="settings-meta">
+                            <SourceBadges item={item} />
+                            {entry.hint && <span id={hintId} className="settings-hint">{entry.hint}</span>}
+                            {locked && <span id={reasonId} className="settings-lock-reason">{lockReason(item)}</span>}
+                          </div>
+                        </div>
                       );
                     })}
                   </div>
                 </div>
               ))}
+
+              {groups.length === 0 && (
+                <div className="system-state settings-empty">
+                  <p>No hay ajustes que coincidan con la búsqueda o el filtro.</p>
+                  <button className="system-secondary-button" type="button" onClick={clearFilters}>Limpiar búsqueda y filtros</button>
+                </div>
+              )}
+
               <div className={`settings-save-bar${dirty ? ' is-dirty' : ''}`} role="region" aria-label="Cambios de configuración">
                 <span className="settings-save-count" role="status">
                   {dirty ? `${changes.length} cambio(s) sin guardar` : 'Sin cambios pendientes'}
@@ -357,7 +495,7 @@ export function SettingsPage() {
                 {auditQuery.data.items.slice().reverse().slice(0, 30).map((entry, index) => (
                   <li key={`${entry.requestId}-${index}`}>
                     <code>{entry.key}</code>
-                    <span>{String(entry.oldValue)} → {String(entry.newValue)}</span>
+                    <span>{formatConfigValue(catalogFor(entry.key), entry.oldValue)} → {formatConfigValue(catalogFor(entry.key), entry.newValue)}</span>
                     <time>{new Date(entry.timestamp).toLocaleString('es-CL')}</time>
                   </li>
                 ))}
