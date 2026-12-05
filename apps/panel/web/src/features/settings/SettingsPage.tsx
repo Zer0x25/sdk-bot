@@ -24,13 +24,40 @@ import {
   sourceLabel
 } from './configCatalog';
 import { ConfigField, ReadonlyConfigValue } from './ConfigField';
-import { PRESETS, groupConfigItems, updatesForPreset, type PresetId } from './presets';
+import { PresetPreviewDialog } from './PresetPreviewDialog';
+import {
+  PRESETS,
+  groupConfigItems,
+  matchingPresetId,
+  type Preset,
+  type PresetSelectionId
+} from './presets';
 
-type PatchVariables = {
-  expectedVersion: number;
-  updates: Array<{ key: string; value: ConfigValue }>;
-  presetId?: PresetId;
-};
+type PatchVariables =
+  | {
+    kind: 'manual';
+    expectedVersion: number;
+    updates: Array<{ key: string; value: ConfigValue }>;
+  }
+  | {
+    kind: 'preset';
+    expectedVersion: number;
+    updates: Array<{ key: string; value: ConfigValue }>;
+    presetLabel: string;
+    restore: Array<{ key: string; value: ConfigValue }>;
+  }
+  | {
+    kind: 'undo';
+    expectedVersion: number;
+    updates: Array<{ key: string; value: ConfigValue }>;
+    presetLabel: string;
+  };
+
+interface PresetUndo {
+  label: string;
+  restore: Array<{ key: string; value: ConfigValue }>;
+  version: number;
+}
 
 type FilterId = 'all' | 'editable' | 'readonly' | 'changed' | 'env';
 
@@ -92,7 +119,8 @@ export function SettingsPage() {
   });
 
   const [draft, setDraft] = useState<Record<string, ConfigValue>>({});
-  const [activePreset, setActivePreset] = useState<PresetId | null>(null);
+  const [previewPresetId, setPreviewPresetId] = useState<PresetSelectionId | null>(null);
+  const [presetUndo, setPresetUndo] = useState<PresetUndo | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState(false);
   const [query, setQuery] = useState('');
@@ -107,13 +135,22 @@ export function SettingsPage() {
     onSuccess: async (result, variables) => {
       setDraft({});
       setVersionNotice(null);
-      setActivePreset(variables.presetId ?? 'personalizado');
       queryClient.setQueryData(['settings', 'config'], result);
       await queryClient.invalidateQueries({ queryKey: ['settings', 'audit'] });
       const shadowed = result.envOverrides?.length
         ? ` Sin efecto por entorno: ${result.envOverrides.map(entry => entry.key).join(', ')}.`
         : '';
-      setFeedback(`Se guardaron ${variables.updates.length} ajuste(s).${shadowed}`);
+      if (variables.kind === 'preset') {
+        setPresetUndo({ label: variables.presetLabel, restore: variables.restore, version: result.configVersion });
+        setFeedback(`Se aplicó el preset ${variables.presetLabel} (${variables.updates.length} ajuste(s)).${shadowed}`);
+      } else if (variables.kind === 'undo') {
+        setPresetUndo(null);
+        setFeedback(`Se deshizo el preset ${variables.presetLabel}.`);
+      } else {
+        // Un guardado manual crea una versión nueva: el inverso del preset ya no aplica.
+        setPresetUndo(null);
+        setFeedback(`Se guardaron ${variables.updates.length} ajuste(s).${shadowed}`);
+      }
       setFeedbackError(false);
     },
     onError: async (error: unknown) => {
@@ -189,7 +226,7 @@ export function SettingsPage() {
       else next[key] = value;
       return next;
     });
-    setActivePreset('personalizado');
+    setPresetUndo(null);
     setFeedback(null);
     setCopyState('idle');
   }
@@ -201,14 +238,14 @@ export function SettingsPage() {
       delete next[key];
       return next;
     });
-    setActivePreset('personalizado');
+    setPresetUndo(null);
     setFeedback(null);
     setCopyState('idle');
   }
 
   function discardDraft() {
     setDraft({});
-    setActivePreset(null);
+    setPresetUndo(null);
     setVersionNotice(null);
     setCopyState('idle');
     setFeedback('Cambios descartados.');
@@ -219,7 +256,7 @@ export function SettingsPage() {
     if (patchMutation.isPending || configQuery.isFetching || changes.length === 0) return;
     setVersionNotice(null);
     setFeedback(null);
-    patchMutation.mutate({ expectedVersion: version, updates: changes });
+    patchMutation.mutate({ kind: 'manual', expectedVersion: version, updates: changes });
   }
 
   async function refreshConfig() {
@@ -234,35 +271,71 @@ export function SettingsPage() {
     }
   }
 
-  function applyPreset(id: PresetId) {
-    const preset = PRESETS.find(candidate => candidate.id === id);
-    if (!preset || !configQuery.data) return;
-    if (id === 'personalizado') {
-      setActivePreset('personalizado');
-      setFeedback('Seleccionaste Personalizado. Edita las claves que necesites.');
-      setFeedbackError(false);
-      return;
-    }
-    const updates = updatesForPreset(preset, configQuery.data);
-    if (updates.length === 0) {
-      setActivePreset(id);
-      setFeedback('Ese preset ya está aplicado.');
-      setFeedbackError(false);
-      return;
-    }
-    if (dirty && !window.confirm('Tienes cambios sin guardar. Al aplicar el preset se descartarán. ¿Continuar?')) {
-      return;
-    }
-    setFeedback(null);
-    setVersionNotice(null);
-    patchMutation.mutate({ expectedVersion: version, updates, presetId: id });
-  }
-
   function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (changes.length === 0 || patchMutation.isPending || versionNotice !== null) return;
     setFeedback(null);
-    patchMutation.mutate({ expectedVersion: version, updates: changes });
+    patchMutation.mutate({ kind: 'manual', expectedVersion: version, updates: changes });
+  }
+
+  function selectPreset(preset: Preset) {
+    if (!configQuery.data) return;
+    if (preset.id === 'personalizado') {
+      setPreviewPresetId(null);
+      setFeedback('Seleccionaste Personalizado. Edita las claves que necesites.');
+      setFeedbackError(false);
+      return;
+    }
+    setFeedback(null);
+    setFeedbackError(false);
+    setPreviewPresetId(preset.id);
+  }
+
+  function closePresetPreview() {
+    const triggerId = previewPresetId ? `preset-${previewPresetId}` : null;
+    setPreviewPresetId(null);
+    if (triggerId) document.getElementById(triggerId)?.focus();
+  }
+
+  function confirmPresetPreview(updates: Array<{ key: string; value: ConfigValue }>) {
+    if (!previewPresetId) return;
+    const preset = PRESETS.find(candidate => candidate.id === previewPresetId);
+    if (!preset || updates.length === 0) return;
+    const restore = updates.map(update => {
+      const item = items.find(candidate => candidate.key === update.key);
+      return { key: update.key, value: (item?.value ?? 0) as ConfigValue };
+    });
+    const triggerId = `preset-${previewPresetId}`;
+    setPreviewPresetId(null);
+    setFeedback(null);
+    setVersionNotice(null);
+    patchMutation.mutate({
+      kind: 'preset',
+      expectedVersion: version,
+      updates,
+      presetLabel: preset.label,
+      restore
+    });
+    document.getElementById(triggerId)?.focus();
+  }
+
+  function undoPreset() {
+    if (!presetUndo || presetUndo.restore.length === 0 || patchMutation.isPending) return;
+    if (dirty && !window.confirm('Tienes cambios sin guardar. Deshacer el preset los descartará. ¿Continuar?')) {
+      return;
+    }
+    if (version !== presetUndo.version && !window.confirm(
+      'La configuración cambió después de aplicar el preset. Deshacer solo los valores del preset puede sobrescribir cambios de otra persona. ¿Continuar?'
+    )) {
+      return;
+    }
+    setFeedback(null);
+    patchMutation.mutate({
+      kind: 'undo',
+      expectedVersion: version,
+      updates: presetUndo.restore,
+      presetLabel: presetUndo.label
+    });
   }
 
   function clearFilters() {
@@ -284,6 +357,13 @@ export function SettingsPage() {
       setCopyState('error');
     }
   }
+
+  const previewPreset = configQuery.data && previewPresetId
+    ? PRESETS.find(candidate => candidate.id === previewPresetId)
+    : undefined;
+  const activePresetId = configQuery.data ? matchingPresetId(items) : 'personalizado';
+  const activePresetLabel = PRESETS.find(candidate => candidate.id === activePresetId)?.label ?? 'Personalizado';
+  const presetUndoAvailable = presetUndo !== null && presetUndo.version === version && !dirty && !patchMutation.isPending;
 
   const sessionUnavailable = !sessionQuery.isPending && sessionQuery.isError;
   const copyable = runtimeItems.length > 0 || dirty;
@@ -354,18 +434,36 @@ export function SettingsPage() {
 
           <section className="system-section" aria-labelledby="settings-presets-title">
             <div className="system-section-heading">
-              <div><p className="eyebrow"><Activity aria-hidden="true" size={13} /> Perfiles</p><h2 id="settings-presets-title">Presets de comportamiento</h2></div>
+              <div>
+                <p className="eyebrow"><Activity aria-hidden="true" size={13} /> Perfiles</p>
+                <h2 id="settings-presets-title">Presets de comportamiento</h2>
+                <p className="settings-preset-active">Perfil efectivo: <strong>{activePresetLabel}</strong></p>
+              </div>
             </div>
             <div className="settings-presets">
               {PRESETS.map(preset => (
-                <button key={preset.id} type="button"
-                  className={`system-maintenance-card settings-preset${activePreset === preset.id ? ' is-active' : ''}`}
-                  onClick={() => applyPreset(preset.id)} disabled={patchMutation.isPending}>
+                <button key={preset.id} id={`preset-${preset.id}`} type="button"
+                  className={`system-maintenance-card settings-preset${activePresetId === preset.id ? ' is-active' : ''}`}
+                  onClick={() => selectPreset(preset)} disabled={patchMutation.isPending}>
                   <h3>{preset.label}</h3>
                   <p>{preset.description}</p>
                 </button>
               ))}
             </div>
+            {presetUndo && (
+              <div className="settings-preset-undo" role="status">
+                <span>El preset {presetUndo.label} sigue vigente.</span>
+                <button className="system-secondary-button" type="button" onClick={undoPreset} disabled={!presetUndoAvailable}>
+                  <Undo2 aria-hidden="true" size={14} /> Deshacer preset
+                </button>
+                {!presetUndoAvailable && presetUndo.version === version && (
+                  <small>{dirty ? 'Guarda o descarta tus cambios antes de deshacer.' : 'No disponible mientras se aplica un cambio.'}</small>
+                )}
+                {!presetUndoAvailable && presetUndo.version !== version && (
+                  <small>La versión cambió; ya no es seguro deshacer automáticamente.</small>
+                )}
+              </div>
+            )}
           </section>
 
           <section className="system-section" aria-labelledby="settings-config-title">
@@ -502,6 +600,12 @@ export function SettingsPage() {
               </ul>
               : <p className="system-help">Todavía no hay cambios registrados.</p>)}
           </section>
+
+          {previewPreset && configQuery.data && (
+            <PresetPreviewDialog preset={previewPreset} config={configQuery.data} draft={draft}
+              pending={patchMutation.isPending} onCancel={closePresetPreview}
+              onApply={confirmPresetPreview} />
+          )}
         </>
       )}
     </section>

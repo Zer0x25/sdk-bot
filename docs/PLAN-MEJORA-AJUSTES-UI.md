@@ -1,7 +1,7 @@
 # Plan de mejora — Ajustes (`/inbox/settings`)
 
 Fecha: 2026-12-04
-Estado: U1 y U2 implementadas; U3–U6 pendientes
+Estado: U1, U2 y U3 implementadas; U4–U6 pendientes
 Alcance: UI/UX y robustez de la configuración en vivo del panel React.
 
 ## 1. Resumen ejecutivo
@@ -515,3 +515,26 @@ Ajustes 4/4 con la API mockeada (preset, 409, vaciado y búsqueda/filtros), más
 la prueba de teclado en `a11y-keyboard`; axe 4/4 en 390/1440, light/dark.
 Contra la API real: 48 filas, 32 editables, 16 solo lectura, búsqueda `STT` con
 3 resultados y 0 `PATCH` emitidos. Desplegado solo en `docker-panel-1`.
+
+### U3 — Presets seguros (implementada, 2026-12-04)
+
+Sin cambios de API ni de contrato. Un preset ya no es un `PATCH` de un clic:
+
+- `presetPreview` separa cambios reales, valores ya iguales, claves anuladas por
+  entorno, claves con `restartRequired` y claves que el API ya no expone.
+- `PresetPreviewDialog` lista cada cambio con valor actual → propuesto y formato
+  humano, y muestra las omisiones antes de aplicar. Se abre con foco en cerrar,
+  cierra con `Escape`, clic fuera o `Cancelar`, y devuelve el foco a la tarjeta.
+- Con borrador pendiente el diálogo obliga a elegir `Combinar` o `Descartar`;
+  al combinar, en una clave compartida gana el valor manual y el resto lo
+  completa el preset. Aplicar nunca descarta el borrador sin confirmación.
+- El perfil activo se deriva de los valores efectivos (`matchingPresetId`), no
+  del último clic. Los valores anulados por entorno no cuentan.
+- Tras aplicar, se guarda el inverso del diff y aparece `Deshacer preset`; solo
+  está disponible si la versión no cambió y no hay borrador pendiente. Un
+  guardado manual posterior invalida el deshacer.
+
+Evidencia: `apps/panel` lint, typecheck, build y 115 tests de componente; E2E de
+Ajustes 5/5 funcionales más teclado 1/1; axe 4/4 en 390/1440, light/dark.
+Contra la API real: perfil efectivo Natural, diálogo Ágil con 18 cambios, 0
+`PATCH` al cancelar. Desplegado solo en `docker-panel-1`.

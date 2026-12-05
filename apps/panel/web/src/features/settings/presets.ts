@@ -2,6 +2,7 @@ import type { ConfigItem, ConfigResponse, ConfigValue } from './api';
 import { CONFIG_GROUPS, catalogFor, isLocked, type ConfigGroupId } from './configCatalog';
 
 export type PresetId = 'natural' | 'agil' | 'personalizado';
+export type PresetSelectionId = Exclude<PresetId, 'personalizado'>;
 
 export interface Preset {
   id: PresetId;
@@ -72,16 +73,94 @@ export const PRESETS: Preset[] = [
   { id: 'personalizado', label: 'Personalizado', description: 'Ajusta cada clave por separado.', values: {} }
 ];
 
+export interface PresetDiffEntry {
+  key: string;
+  from: ConfigValue;
+  to: ConfigValue;
+}
+
+export interface PresetPreview {
+  changes: PresetDiffEntry[];
+  unchanged: string[];
+  omittedEnv: string[];
+  omittedRestart: string[];
+  missing: string[];
+}
+
+function itemMap(items: ConfigItem[]) {
+  return new Map(items.map(item => [item.key, item]));
+}
+
 /**
- * Solo se envían cambios reales sobre claves dinámicas y no anuladas por entorno.
- * process.env gana en el gateway, así que esas claves se omiten con aviso.
+ * Separa lo que el preset cambiaría de lo que no puede tocar. El entorno
+ * siempre gana y las claves con reinicio no se pueden aplicar en vivo.
+ */
+export function presetPreview(preset: Preset, config: ConfigResponse): PresetPreview {
+  const preview: PresetPreview = { changes: [], unchanged: [], omittedEnv: [], omittedRestart: [], missing: [] };
+  const items = itemMap(config.items);
+  for (const [key, to] of Object.entries(preset.values)) {
+    const item = items.get(key);
+    if (!item) { preview.missing.push(key); continue; }
+    if (item.source === 'env') { preview.omittedEnv.push(key); continue; }
+    if (item.restartRequired) { preview.omittedRestart.push(key); continue; }
+    if (item.value === to) {
+      // El estado activo del preset ignora valores anulados por entorno: si no
+      // se pueden escribir, no cuentan. Aquí `env` ya salió en la rama previa.
+      preview.unchanged.push(key);
+      continue;
+    }
+    preview.changes.push({ key, from: item.value, to });
+  }
+  return preview;
+}
+
+/**
+ * Actualizaciones reales del preset, listas para PATCH. No incluye claves ya
+ * iguales, anuladas por entorno ni pendientes de reinicio.
  */
 export function updatesForPreset(preset: Preset, config: ConfigResponse) {
-  return Object.entries(preset.values).flatMap(([key, value]) => {
-    const item = config.items.find(candidate => candidate.key === key);
-    if (!item || item.restartRequired || item.source === 'env' || item.value === value) return [];
-    return [{ key, value }];
+  return presetPreview(preset, config).changes.map(change => ({ key: change.key, value: change.to }));
+}
+
+/**
+ * Combina el preset con el borrador local. En una clave compartida gana el
+ * valor manual. Las claves bloqueadas o sin cambio respecto al valor efectivo
+ * no se añaden.
+ */
+export function combinePresetWithDraft(
+  preview: PresetPreview,
+  draft: Record<string, ConfigValue>,
+  items: ConfigItem[]
+): PresetDiffEntry[] {
+  const byKey = itemMap(items);
+  const merged = new Map<string, ConfigValue>();
+  for (const change of preview.changes) merged.set(change.key, change.to);
+  for (const [key, value] of Object.entries(draft)) {
+    const item = byKey.get(key);
+    if (!item || isLocked(item) || item.value === value) continue;
+    merged.set(key, value);
+  }
+  return [...merged].flatMap(([key, to]) => {
+    const item = byKey.get(key);
+    if (!item || item.value === to) return [];
+    return [{ key, from: item.value, to }];
   });
+}
+
+/** Preset activo según los valores efectivos, nunca según el último clic. */
+export function matchingPresetId(items: ConfigItem[]): PresetId {
+  const byKey = itemMap(items);
+  for (const preset of PRESETS) {
+    if (preset.id === 'personalizado') continue;
+    const considered = Object.entries(preset.values).filter(([key]) => {
+      const item = byKey.get(key);
+      return item !== undefined && !isLocked(item) && item.source !== 'env';
+    });
+    if (considered.length > 0 && considered.every(([key, value]) => byKey.get(key)?.value === value)) {
+      return preset.id;
+    }
+  }
+  return 'personalizado';
 }
 
 export interface ConfigGroup {

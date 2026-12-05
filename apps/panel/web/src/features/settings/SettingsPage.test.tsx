@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App, { createAppQueryClient } from '../../app/App';
@@ -20,7 +20,7 @@ function item(key: string, value: number | boolean | string, source = 'tuning', 
 const config = {
   configVersion: 4,
   items: [
-    item('GATEWAY_AFK_PROB', 0.03),
+    item('GATEWAY_AFK_PROB', 0.05),
     item('GATEWAY_AFK_MIN_MS', 180000),
     item('GATEWAY_BUSY_PROB', 0.1, 'env'),
     item('GATEWAY_NORMAL_SHORT_MIN_MS', 5000),
@@ -45,56 +45,56 @@ function installApi(options: {
   conflictOnce?: boolean;
   refreshVersion?: number;
 } = {}) {
-  const calls: Array<{ path: string; method: string; body: unknown }> = [];
-  let getConfigCalls = 0;
-  let patchCalls = 0;
-  let currentVersion = config.configVersion;
-  let currentItems = config.items;
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input), 'http://panel.local');
-    const method = init?.method ?? 'GET';
-    const body = init?.body ? JSON.parse(String(init.body)) as { updates?: Array<{ key: string; value: unknown }> } : null;
-    calls.push({ path: url.pathname, method, body });
-    if (url.pathname === '/api/v1/session') {
-      return jsonResponse(options.canManage === false
-        ? { ...session, actor: { ...session.actor, capabilities: ['conversations:read'] } }
-        : session);
-    }
-    if (url.pathname === '/api/v1/config' && method === 'GET') {
-      getConfigCalls += 1;
-      const responseVersion = options.refreshVersion && getConfigCalls > 1
-        ? options.refreshVersion
-        : currentVersion;
-      return jsonResponse({ ...config, items: currentItems, configVersion: responseVersion });
-    }
-    if (url.pathname === '/api/v1/config' && method === 'PATCH') {
-      patchCalls += 1;
-      if (options.conflictOnce && patchCalls === 1) {
-        currentVersion = options.refreshVersion ?? config.configVersion + 1;
-        return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'Versión obsoleta.', requestId: 'req-1' } }, 409);
+    const calls: Array<{ path: string; method: string; body: unknown }> = [];
+    let getConfigCalls = 0;
+    let patchCalls = 0;
+    let currentVersion = config.configVersion;
+    let currentItems = config.items;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://panel.local');
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) as { updates?: Array<{ key: string; value: unknown }> } : null;
+      calls.push({ path: url.pathname, method, body });
+      if (url.pathname === '/api/v1/session') {
+        return jsonResponse(options.canManage === false
+          ? { ...session, actor: { ...session.actor, capabilities: ['conversations:read'] } }
+          : session);
       }
-      if (options.patchStatus && options.patchStatus !== 200) {
-        return jsonResponse({ error: { code: options.patchError ?? 'VALIDATION_ERROR', message: 'Rechazado', requestId: 'req-1' } }, options.patchStatus);
+      if (url.pathname === '/api/v1/config' && method === 'GET') {
+        getConfigCalls += 1;
+        const responseVersion = options.refreshVersion && getConfigCalls > 1
+          ? options.refreshVersion
+          : currentVersion;
+        return jsonResponse({ ...config, items: currentItems, configVersion: responseVersion });
       }
-      if (body?.updates) {
-        currentItems = currentItems.map(entry => {
-          const update = body.updates?.find(candidate => candidate.key === entry.key);
-          return update ? { ...entry, value: update.value as typeof entry.value, source: 'runtime' } : entry;
+      if (url.pathname === '/api/v1/config' && method === 'PATCH') {
+        patchCalls += 1;
+        if (options.conflictOnce && patchCalls === 1) {
+          currentVersion = options.refreshVersion ?? config.configVersion + 1;
+          return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'Versión obsoleta.', requestId: 'req-1' } }, 409);
+        }
+        if (options.patchStatus && options.patchStatus !== 200) {
+          return jsonResponse({ error: { code: options.patchError ?? 'VALIDATION_ERROR', message: 'Rechazado', requestId: 'req-1' } }, options.patchStatus);
+        }
+        if (body?.updates) {
+          currentItems = currentItems.map(entry => {
+            const update = body.updates?.find(candidate => candidate.key === entry.key);
+            return update ? { ...entry, value: update.value as typeof entry.value, source: 'runtime' } : entry;
+          });
+        }
+        currentVersion += 1;
+        return jsonResponse({
+          ...config,
+          items: currentItems,
+          configVersion: currentVersion,
+          ...(options.envShadow ? { envOverrides: [{ key: 'GATEWAY_BUSY_PROB', value: 0.1, source: 'env' }] } : {})
         });
       }
-      currentVersion += 1;
-      return jsonResponse({
-        ...config,
-        items: currentItems,
-        configVersion: currentVersion,
-        ...(options.envShadow ? { envOverrides: [{ key: 'GATEWAY_BUSY_PROB', value: 0.1, source: 'env' }] } : {})
-      });
-    }
-    if (url.pathname === '/api/v1/config/audit') return jsonResponse({ items: [] });
-    return jsonResponse({ error: { code: 'NOT_FOUND', message: 'No encontrado', requestId: 'req-1' } }, 404);
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  return { calls, fetchMock };
+      if (url.pathname === '/api/v1/config/audit') return jsonResponse({ items: [] });
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'No encontrado', requestId: 'req-1' } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return { calls, fetchMock };
 }
 
 function renderSettings() {
@@ -126,6 +126,10 @@ describe('configuración en vivo (U2)', () => {
     expect(await screen.findByText('Configuración efectiva — versión 4')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Ágil/ }));
+    expect(screen.getByRole('dialog', { name: 'Preset Ágil' })).toBeInTheDocument();
+    expect(calls.some(call => call.method === 'PATCH')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Aplicar preset' }));
 
     const patch = calls.find(call => call.method === 'PATCH');
     expect(patch).toBeDefined();
@@ -137,7 +141,54 @@ describe('configuración en vivo (U2)', () => {
     expect(keys).not.toContain('GATEWAY_BUSY_PROB'); // process.env gana
     expect(keys).not.toContain('STT_TIMEOUT_MS'); // requiere reinicio
     expect(payload.updates.find(update => update.key === 'GATEWAY_AFK_PROB')?.value).toBe(0);
-    expect(await screen.findByText(/Se guardaron/)).toBeInTheDocument();
+    expect(await screen.findByText(/Se aplicó el preset Ágil/)).toBeInTheDocument();
+  });
+
+  it('derives the active preset from effective values and can undo it', async () => {
+    const user = userEvent.setup();
+    const calls: Array<{ path: string; method: string; body: unknown }> = [];
+    let version = 4;
+    let items = config.items;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://panel.local');
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) as { updates?: Array<{ key: string; value: unknown }> } : null;
+      calls.push({ path: url.pathname, method, body });
+      if (url.pathname === '/api/v1/session') return jsonResponse(session);
+      if (url.pathname === '/api/v1/config' && method === 'GET') {
+        return jsonResponse({ ...config, items, configVersion: version });
+      }
+      if (url.pathname === '/api/v1/config' && method === 'PATCH') {
+        items = items.map(entry => {
+          const update = body?.updates?.find(candidate => candidate.key === entry.key);
+          return update ? { ...entry, value: update.value as typeof entry.value, source: 'runtime' } : entry;
+        });
+        version += 1;
+        return jsonResponse({ ...config, items, configVersion: version });
+      }
+      if (url.pathname === '/api/v1/config/audit') return jsonResponse({ items: [] });
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'No encontrado', requestId: 'req-1' } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderSettings();
+    await screen.findByText('Configuración efectiva — versión 4');
+    expect(document.querySelector('.settings-preset.is-active')?.textContent).toContain('Natural');
+
+    await user.click(screen.getByRole('button', { name: /Ágil/ }));
+    await user.click(screen.getByRole('button', { name: 'Aplicar preset' }));
+    expect(await screen.findByText(/Se aplicó el preset Ágil/)).toBeInTheDocument();
+    expect(document.querySelector('.settings-preset.is-active')?.textContent).toContain('Ágil');
+
+    await user.click(screen.getByRole('button', { name: /Deshacer preset/ }));
+    const undo = calls.filter(call => call.method === 'PATCH')[1];
+    const payload = undo?.body as { expectedVersion: number; updates: Array<{ key: string; value: unknown }> };
+    expect(payload.expectedVersion).toBe(5);
+    expect(payload.updates).toEqual(expect.arrayContaining([
+      { key: 'GATEWAY_AFK_PROB', value: 0.05 },
+      { key: 'GATEWAY_NORMAL_SHORT_MIN_MS', value: 5000 },
+      { key: 'GATEWAY_BUBBLE_MAX_CHARS', value: 220 }
+    ]));
+    expect(await screen.findByText(/Se deshizo el preset Ágil/)).toBeInTheDocument();
   });
 
   it('saves a percentage in human units but sends the canonical fraction', async () => {
@@ -145,7 +196,7 @@ describe('configuración en vivo (U2)', () => {
     const { calls } = installApi();
     renderSettings();
     const input = await screen.findByLabelText('Probabilidad de pausa AFK') as HTMLInputElement;
-    expect(input.value).toBe('3');
+    expect(input.value).toBe('5');
     await user.clear(input);
     await user.type(input, '50');
     await user.click(screen.getByRole('button', { name: /Guardar 1 cambio/ }));
@@ -203,7 +254,7 @@ describe('configuración en vivo (U2)', () => {
     expect(input.value).toBe('');
     expect(screen.getByRole('button', { name: /Guardar 0 cambio/ })).toBeDisabled();
     fireEvent.blur(input);
-    expect(input.value).toBe('3');
+    expect(input.value).toBe('5');
     expect(calls.some(call => call.method === 'PATCH')).toBe(false);
   });
 
@@ -217,7 +268,7 @@ describe('configuración en vivo (U2)', () => {
     await user.clear(input);
     expect(input.value).toBe('');
     fireEvent.blur(input);
-    expect(input.value).toBe('3');
+    expect(input.value).toBe('5');
     expect(screen.getByRole('button', { name: /Guardar 0 cambio/ })).toBeDisabled();
     expect(calls.some(call => call.method === 'PATCH')).toBe(false);
   });
@@ -262,23 +313,49 @@ describe('configuración en vivo (U2)', () => {
     expect(screen.getByText('Configuración efectiva — versión 5')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Descartar y recargar/ }));
-    expect(input.value).toBe('3');
+    expect(input.value).toBe('5');
     expect(screen.getByRole('button', { name: /Guardar 0 cambio/ })).toBeDisabled();
   });
 
-  it('does not apply a preset without confirmation when there are unsaved changes', async () => {
+  it('combines unsaved changes with a preset only after confirmation', async () => {
     const user = userEvent.setup();
     const { calls } = installApi();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderSettings();
     const input = await screen.findByLabelText('Probabilidad de pausa AFK') as HTMLInputElement;
     await user.clear(input);
     await user.type(input, '50');
 
     await user.click(screen.getByRole('button', { name: /Ágil/ }));
-    expect(confirm).toHaveBeenCalledWith('Tienes cambios sin guardar. Al aplicar el preset se descartarán. ¿Continuar?');
+    expect(await screen.findByRole('dialog', { name: 'Preset Ágil' })).toBeInTheDocument();
     expect(calls.some(call => call.method === 'PATCH')).toBe(false);
     expect(input.value).toBe('50');
+    expect(screen.getByRole('radio', { name: /Combinar/ })).toBeChecked();
+
+    await user.click(screen.getByRole('button', { name: /Combinar y aplicar/ }));
+    const payload = calls.find(call => call.method === 'PATCH')?.body as {
+      expectedVersion: number; updates: Array<{ key: string; value: unknown }>;
+    };
+    expect(payload.expectedVersion).toBe(4);
+    expect(payload.updates).toEqual(expect.arrayContaining([
+      { key: 'GATEWAY_AFK_PROB', value: 0.5 },
+      { key: 'GATEWAY_BUBBLE_MAX_CHARS', value: 320 }
+    ]));
+  });
+
+  it('does not discard unsaved changes when applying a preset is cancelled', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    renderSettings();
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK') as HTMLInputElement;
+    await user.clear(input);
+    await user.type(input, '50');
+
+    await user.click(screen.getByRole('button', { name: /Ágil/ }));
+    expect(await screen.findByRole('dialog', { name: 'Preset Ágil' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(calls.some(call => call.method === 'PATCH')).toBe(false);
+    expect(input.value).toBe('50');
+    expect(screen.getByRole('button', { name: /Guardar 1 cambio/ })).toBeEnabled();
   });
 
   it('guards navigation while there are unsaved changes', async () => {
@@ -308,13 +385,17 @@ describe('configuración en vivo (U2)', () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
-  it('reports values shadowed by process.env', async () => {
+  it('reports values shadowed by process.env before applying a preset', async () => {
     const user = userEvent.setup();
     installApi({ envShadow: true });
     renderSettings();
     await screen.findByText('Configuración efectiva — versión 4');
     await user.click(screen.getByRole('button', { name: /Natural/ }));
-    expect(await screen.findByText(/Sin efecto por entorno: GATEWAY_BUSY_PROB/)).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Preset Natural' });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText('Anulados por entorno (1)')).toBeInTheDocument();
+    expect(within(dialog).getByText('GATEWAY_BUSY_PROB')).toBeInTheDocument();
+    expect(screen.queryByText(/Sin efecto por entorno:/)).not.toBeInTheDocument();
   });
 
   it('searches by label, key or description and clears the search', async () => {

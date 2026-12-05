@@ -2676,3 +2676,29 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Pendiente**: U3 preview de presets, U4 metadatos/validación en backend, U5
   auditoría/reset y U6 durabilidad. El plan vive en
   `docs/PLAN-MEJORA-AJUSTES-UI.md`.
+
+## Ajustes del panel — presets seguros (U3) — 2026-12-04
+
+- **Problema**: aplicar un preset era un `PATCH` inmediato de ~21 claves, sin
+  vista previa ni control del borrador; además el perfil activo dependía del
+  último clic.
+- **Vista previa**: `presetPreview` clasifica cada clave del preset en cambio
+  real, ya igual, anulada por entorno, pendiente de reinicio o inexistente.
+  `PresetPreviewDialog` muestra valor actual → propuesto, formato humano y las
+  omisiones, con foco inicial en cerrar, cierre por `Escape`/clic fuera y retorno
+  de foco a la tarjeta.
+- **Borrador**: si hay cambios sin guardar, el diálogo exige elegir `Combinar` o
+  `Descartar`. Al combinar gana el valor manual en las claves compartidas y el
+  preset completa el resto; al descartar se pierden solo los cambios del borrador
+  tras confirmación explícita en el diálogo. Cancelar nunca toca el borrador.
+- **Estado activo**: `matchingPresetId` compara los valores efectivos contra los
+  presets; los valores anulados por entorno se ignoran.
+- **Deshacer**: tras aplicar se conserva el inverso del diff y aparece
+  `Deshacer preset`, disponible solo si la versión no cambió y no hay borrador.
+  Un guardado manual posterior invalida ese deshacer.
+- **Evidencia**: `apps/panel` lint, typecheck, build y 115 tests de componente;
+  E2E de Ajustes 5/5 funcionales, teclado 1/1 y axe 4/4 en 390/1440 light/dark;
+  gateway 644/644. Live: perfil Natural, diálogo Ágil con 18 cambios y 0 `PATCH`
+  al cancelar. Solo se recreó `docker-panel-1`.
+- **Pendiente**: U4 metadatos/validación en backend, U5 auditoría/reset y U6
+  durabilidad. Plan en `docs/PLAN-MEJORA-AJUSTES-UI.md`.

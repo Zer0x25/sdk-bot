@@ -41,6 +41,11 @@ test('ajustes: preset Ágil aplica un PATCH y muestra la señal de entorno', asy
   await expect(page.getByText('1 min')).toBeVisible();
 
   await page.getByRole('button', { name: /Ágil/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Preset Ágil' });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByText('Anulados por entorno (1)')).toBeVisible();
+  expect(patchBody).toBeNull();
+  await page.getByRole('button', { name: 'Aplicar preset' }).click();
   await expect(page.getByText(/Sin efecto por entorno: GATEWAY_BUSY_PROB/)).toBeVisible();
   const payload = patchBody as { expectedVersion: number; updates: Array<{ key: string; value: unknown }> };
   expect(payload.expectedVersion).toBe(1);
@@ -49,6 +54,7 @@ test('ajustes: preset Ágil aplica un PATCH y muestra la señal de entorno', asy
   await expect(page.getByText('GATEWAY_TYPING_TTL_MS')).toBeVisible();
   await expect(page.getByText('Duración del estado «escribiendo»')).toBeVisible();
   await expect(page.locator('.settings-group h3', { hasText: 'Presencia y mensajes' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Deshacer preset/ })).toBeEnabled();
 });
 
 test('ajustes: un 409 conserva el borrador y permite reaplicarlo', async ({ page }) => {
@@ -147,6 +153,28 @@ test('ajustes: buscar, filtrar y distinguir solo lectura sin emitir PATCH', asyn
   await expect(page.locator('.settings-group-flag', { hasText: 'Solo lectura' }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Guardar 0 cambio' })).toBeDisabled();
   expect(patchCount).toBe(0);
+});
+
+test('ajustes: cancelar un preset conserva el borrador y no emite PATCH', async ({ page }) => {
+  await page.route('**/api/v1/session', route => route.fulfill({ json: {
+    actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+  } }));
+  await page.route('**/api/v1/config/audit', route => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/v1/config', route => route.fulfill({ json: { items: ITEMS, configVersion: 1 } }));
+
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/settings`, { waitUntil: 'domcontentloaded' });
+  const input = page.getByLabel('Probabilidad de pausa AFK', { exact: true });
+  await input.fill('50');
+  await page.getByRole('button', { name: /Ágil/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Preset Ágil' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Combinar y aplicar/ })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(input).toHaveValue('50');
+  await expect(page.getByRole('button', { name: /Guardar 1 cambio/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Ágil/ })).toBeFocused();
 });
 
 test('ajustes: búsqueda y filtros son operables con teclado', async ({ page }, testInfo) => {
