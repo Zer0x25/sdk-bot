@@ -33,6 +33,7 @@ RUN cc -O2 -std=c17 -Wall -Wextra -Werror /build/reset-wipe-linux.c -o /reset-wi
 FROM node:22-bookworm-slim AS runtime
 
 WORKDIR /app
+COPY packages/contracts /app/packages/contracts
 COPY apps/gateway apps/gateway
 COPY apps/panel apps/panel
 COPY --from=panel-build /app/apps/gateway/node_modules /app/apps/gateway/node_modules
