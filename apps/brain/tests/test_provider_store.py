@@ -382,6 +382,49 @@ def test_migrated_environment_secret_never_leaks_into_public_dto(monkeypatch, tm
     assert "env-secret" not in json.dumps(dto)
 
 
+def test_generation_verification_is_durable_and_does_not_bump_version(tmp_path):
+    active = _store(tmp_path)
+    created = active.create_provider({
+        "id": "custom-1", "kind": "openai_compatible", "name": "Custom",
+        "baseUrl": "https://93.184.216.34/v1", "auth": "none",
+        "modelIds": ["m1", "m2"], "timeoutMs": 25000, "enabled": True,
+        "allowPrivateNetwork": False,
+    }, "admin", "req-1")
+    version = created["configVersion"]
+
+    tested = active.record_verification("custom-1", "m1", True, None)
+    assert tested["configVersion"] == version
+    provider = next(item for item in tested["providers"] if item["id"] == "custom-1")
+    assert provider["models"][0]["state"] == "tested"
+    assert provider["models"][0]["lastTest"]
+    assert provider["models"][1] == {
+        "modelId": "m2", "state": "configured", "lastTest": None, "code": None,
+    }
+
+    restarted = _store(tmp_path)
+    persisted = next(item for item in restarted.config()["providers"] if item["id"] == "custom-1")
+    assert persisted["models"][0]["state"] == "tested"
+
+    failed = active.record_verification("custom-1", "m1", False, "HTTP_401_AUTH_REJECTED")
+    provider = next(item for item in failed["providers"] if item["id"] == "custom-1")
+    assert provider["models"][0]["state"] == "failed"
+    assert provider["models"][0]["code"] == "HTTP_401_AUTH_REJECTED"
+    assert failed["configVersion"] == version
+
+    with pytest.raises(ProviderConfigError, match="UNKNOWN_MODEL"):
+        active.record_verification("custom-1", "missing", True, None)
+
+    updated = active.update_provider("custom-1", {
+        "name": "Custom", "baseUrl": "https://93.184.216.34/v1", "auth": "none",
+        "modelIds": ["m2"],
+    }, version, "admin", "req-2")
+    provider = next(item for item in updated["providers"] if item["id"] == "custom-1")
+    assert [item["modelId"] for item in provider["models"]] == ["m2"]
+
+    deleted = active.delete_provider("custom-1", updated["configVersion"], "admin", "req-3")
+    assert all(item["id"] != "custom-1" for item in deleted["providers"])
+
+
 def test_mutations_return_the_same_contract_shape_as_reads(tmp_path):
     """Regresión: las mutaciones devolvían un DTO sin deadlineMs.
 

@@ -6,6 +6,7 @@ const PROVIDER = {
   baseUrl: 'https://example.invalid/v1', auth: 'bearer', enabled: true,
   source: 'runtime', secretConfigured: true, secretSource: 'runtime',
   modelIds: ['model-a'], timeoutMs: 25_000, allowPrivateNetwork: false,
+  models: [{ modelId: 'model-a', state: 'configured', lastTest: null, code: null }],
 };
 const FALLBACK_PROVIDER = {
   ...PROVIDER, id: 'fallback-1', name: 'Proveedor de reserva', modelIds: ['model-b'],

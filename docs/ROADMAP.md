@@ -570,3 +570,14 @@ intención ni se toman sus checkboxes como evidencia:
   [U4-IA-PROVEEDORES](U4-IA-PROVEEDORES.md). Los proveedores compatibles
   personalizados (p. ej. un Omnirouter local o en VPS) se configuran desde el
   panel cuando se necesiten; no hay tarea pendiente de código.
+
+## U-A — Asistente, proveedores y fallback
+
+Spec: [SPEC-ASISTENTE-PROVEEDORES-V1](SPEC-ASISTENTE-PROVEEDORES-V1.md).
+
+- [x] U-A1: resumen de perfil global, overrides y herencia en `/inbox/assistant`.
+- [x] U-A2: proveedores con estado durable por modelo, badges y verificación
+  acotada; deshabilitar/borrar un proveedor en cascada exige retirarlo primero.
+- [ ] U-A3: cascada explícita con orden confirmado, reemplazo de reserva e
+  impacto antes de guardar.
+- [ ] U-A4: cierre de contratos/API/persistencia y matriz de errores.

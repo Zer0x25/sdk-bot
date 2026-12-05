@@ -2484,6 +2484,21 @@
       "required": ["kind", "name"],
       "additionalProperties": false
     },
+    "AIModelVerificationState": {
+      "type": "string",
+      "enum": ["configured", "discovered", "tested", "failed"]
+    },
+    "AIModelVerification": {
+      "type": "object",
+      "properties": {
+        "modelId": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "state": { "$ref": "#/$defs/AIModelVerificationState" },
+        "lastTest": { "anyOf": [{ "type": "string", "format": "date-time" }, { "type": "null" }] },
+        "code": { "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }] }
+      },
+      "required": ["modelId", "state", "lastTest", "code"],
+      "additionalProperties": false
+    },
     "AIProvider": {
       "type": "object",
       "properties": {
@@ -2497,11 +2512,12 @@
         "secretConfigured": { "type": "boolean" },
         "secretSource": { "type": "string", "enum": ["runtime", "none"] },
         "modelIds": { "type": "array", "items": { "type": "string" }, "maxItems": 200 },
+        "models": { "type": "array", "items": { "$ref": "#/$defs/AIModelVerification" }, "maxItems": 200 },
         "timeoutMs": { "type": "integer", "minimum": 0 },
         "allowPrivateNetwork": { "type": "boolean" }
       },
       "required": ["id", "kind", "name", "auth", "enabled", "source", "secretConfigured",
-        "secretSource", "modelIds", "timeoutMs", "allowPrivateNetwork"],
+        "secretSource", "modelIds", "models", "timeoutMs", "allowPrivateNetwork"],
       "additionalProperties": false
     },
     "AIRoutingEntry": {

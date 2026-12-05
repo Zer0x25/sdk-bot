@@ -1566,6 +1566,8 @@
       "AISecret": { "$ref": "./schema.json#/$defs/AISecret" },
       "AIProviderInput": { "$ref": "./schema.json#/$defs/AIProviderInput" },
       "AIProviderTestProviderInput": { "$ref": "./schema.json#/$defs/AIProviderTestProviderInput" },
+      "AIModelVerificationState": { "$ref": "./schema.json#/$defs/AIModelVerificationState" },
+      "AIModelVerification": { "$ref": "./schema.json#/$defs/AIModelVerification" },
       "AIProvider": { "$ref": "./schema.json#/$defs/AIProvider" },
       "AIRoutingEntry": { "$ref": "./schema.json#/$defs/AIRoutingEntry" },
       "AIConfigResponse": { "$ref": "./schema.json#/$defs/AIConfigResponse" },

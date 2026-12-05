@@ -10,7 +10,9 @@ const CONFIG = {
     providers: [{
         id: 'custom-1', kind: 'openai_compatible', name: 'Fake', baseUrl: 'http://127.0.0.1:9/v1',
         auth: 'bearer', enabled: true, source: 'runtime', secretConfigured: true,
-        secretSource: 'runtime', modelIds: ['m1'], timeoutMs: 25000, allowPrivateNetwork: true,
+        secretSource: 'runtime', modelIds: ['m1'],
+        models: [{ modelId: 'm1', state: 'configured', lastTest: null, code: null }],
+        timeoutMs: 25000, allowPrivateNetwork: true,
     }],
     cascade: [{ providerId: 'custom-1', modelId: 'm1' }],
 };

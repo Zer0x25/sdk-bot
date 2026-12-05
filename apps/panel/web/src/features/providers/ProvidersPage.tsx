@@ -140,6 +140,19 @@ function describeKind(kind: AiProvider['kind']) {
   return PROVIDER_PRESETS.find(preset => preset.kind === kind)?.label ?? kind;
 }
 
+function verificationBadgeLabel(state: AiProvider['models'][number]['state']) {
+  return state === 'tested' ? 'Probado'
+    : state === 'failed' ? 'Fallido'
+      : state === 'discovered' ? 'Descubierto'
+        : 'Guardado';
+}
+
+function formatCheckedAt(value: string | null) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+}
+
 export function ProvidersPage() {
   const queryClient = useQueryClient();
   const setGuard = useDraftGuard();
@@ -225,6 +238,8 @@ export function ProvidersPage() {
       showFeedback(result.ok
         ? `Generación correcta: ${(result.text ?? '').slice(0, 80)}`
         : `Generación sin éxito (${result.code ?? 'sin código'}).`, !result.ok);
+      // A saved provider/model keeps a durable badge; refresh it after the probe.
+      void queryClient.invalidateQueries({ queryKey: ['ai', 'config'] });
     },
     onError: value => { showFeedback(value instanceof Error ? value.message : 'No se pudo probar la generación.', true); },
     onSettled: () => setDraft(current => ({ ...current, secret: '' }))
@@ -466,6 +481,12 @@ export function ProvidersPage() {
     if (needsSecret && !secretAvailable && draft.enabled) {
       showFeedback('Ingresa la clave API para este proveedor antes de guardarlo.', true); return;
     }
+    const usedInCascade = configQuery.data?.cascade.some(entry => entry.providerId === draft.id) === true;
+    if (draft.id && usedInCascade && !draft.enabled) {
+      // Deshabilitar un proveedor en cascada la rompería; exige retirarlo primero.
+      showProviderInUse(draft.id);
+      return;
+    }
     save.mutate();
   }
 
@@ -556,7 +577,7 @@ export function ProvidersPage() {
 
       {canManage && <>
         <section className="system-section" aria-labelledby="providers-list-title">
-          <div className="system-section-heading"><h2 id="providers-list-title">Proveedores configurados</h2>
+          <div className="system-section-heading"><h2 id="providers-list-title">Proveedores guardados</h2>
             <button className="system-secondary-button" type="button" onClick={() => void configQuery.refetch()}>
               <RefreshCw aria-hidden="true" size={14} /> Actualizar
             </button>
@@ -574,6 +595,7 @@ export function ProvidersPage() {
                 {!provider.enabled && <p>Deshabilitado; actívalo desde Editar para usarlo.</p>}
                 {provider.enabled && !provider.secretConfigured && provider.auth !== 'none' && <p>Agrega una clave API para activar este proveedor.</p>}
                 <p>{routeIndex === 0 ? 'Principal actual' : routeIndex > 0 ? `Reserva · paso ${routeIndex + 1}` : 'Fuera de la cascada'}</p>
+                {routeIndex >= 0 && <p className="provider-impact">Impacto: este proveedor sostiene {config.cascade.filter(entry => entry.providerId === provider.id).length} paso(s) de la cascada. Deshabilitarlo o cambiar su modelo exige retirarlo de la cascada primero.{' '}<Link to="/assistant/routing" onClick={guardLink}>Ver cascada</Link></p>}
                 {providerInUseId === provider.id && <p ref={providerInUseNoticeRef} tabIndex={-1}
                   className="system-feedback is-error" role="alert">
                   Este proveedor aparece en la cascada. Primero retira todas sus filas (modelo principal y reservas),
@@ -588,6 +610,17 @@ export function ProvidersPage() {
                     {provider.modelIds.map(model => <option key={model} value={model}>{model}</option>)}
                   </select>
                 </label>}
+                <ul className="provider-model-list" aria-label={`Estado de modelos de ${provider.name}`}>
+                  {provider.models.map(item => {
+                    const checkedAt = formatCheckedAt(item.lastTest);
+                    return <li key={item.modelId} className={`provider-model-item is-${item.state}`}>
+                      <code>{item.modelId}</code>
+                      <span className="provider-model-badge">{verificationBadgeLabel(item.state)}</span>
+                      {checkedAt && <span className="provider-model-time">Última prueba: {checkedAt}</span>}
+                      {item.code && <span className="provider-model-code">{item.code}</span>}
+                    </li>;
+                  })}
+                </ul>
                 <ul className="provider-audio-list" aria-label={`Capacidad de audio de ${provider.name}`}>
                   {provider.modelIds.map(model => {
                     const status = audioStatus(provider.id, model);
@@ -702,18 +735,24 @@ export function ProvidersPage() {
               <button className="system-primary-button" type="submit" disabled={save.isPending || discover.isPending}>
                 <Save aria-hidden="true" size={14} /> {save.isPending ? 'Guardando…' : 'Guardar proveedor'}
               </button>
-              <button className="system-secondary-button" type="button" disabled={discover.isPending || test.isPending}
-                onClick={() => discoverDraft(0)}>{discover.isPending ? 'Buscando…' : 'Buscar modelos'}</button>
-              <button className="system-secondary-button" type="button" disabled={test.isPending}
-                onClick={() => test.mutate()}>Probar generación sintética (primer ID)</button>
               {draft.id && <button className="system-secondary-button" type="button"
                 onClick={() => loadDraft(emptyDraft())}>Nuevo</button>}
+            </div>
+            <div className="provider-verification" aria-labelledby="provider-verify-title">
+              <h3 id="provider-verify-title">Verificación</h3>
+              <p className="system-help">Probar un borrador no lo guarda; guardar no activa el modelo. La prueba de un proveedor guardado conserva su resultado.</p>
+              <div className="system-card-actions">
+                <button className="system-secondary-button" type="button" disabled={discover.isPending || test.isPending}
+                  onClick={() => discoverDraft(0)}>{discover.isPending ? 'Buscando…' : 'Buscar modelos'}</button>
+                <button className="system-secondary-button" type="button" disabled={test.isPending}
+                  onClick={() => test.mutate()}>Probar generación sintética (primer ID)</button>
+              </div>
             </div>
           </form>
         </section>
 
         {catalog && <section className="system-section" aria-labelledby="models-title">
-          <div className="system-section-heading"><h2 id="models-title">IDs publicados · {catalogProviderName} (desde {catalog.offset})</h2>
+          <div className="system-section-heading"><h2 id="models-title">Descubrir modelos · {catalogProviderName} (desde {catalog.offset})</h2>
             <span className="system-permission">{catalog.total} resultado(s)</span>
           </div>
           <p className="system-help">
@@ -722,6 +761,7 @@ export function ProvidersPage() {
               : `Este proveedor no publicó un catálogo${catalog.code ? ` (${catalog.code})` : ''}. Puedes ingresar un ID manualmente.`}
             {catalog.cached ? ' Resultado en caché.' : ''}
           </p>
+          {catalog.available && <p className="system-help"><span className="provider-model-badge is-discovered">Descubierto</span> Los IDs del catálogo no implican compatibilidad de generación.</p>}
           {catalogRequest && <form className="settings-grid provider-catalog-search" onSubmit={event => {
             event.preventDefault();
             requestCatalog({ ...catalogRequest, query: modelQuery, offset: 0, refresh: false });

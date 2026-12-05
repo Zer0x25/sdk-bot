@@ -599,6 +599,14 @@ export interface components {
             offset: number;
             total: number;
         };
+        AIModelVerification: {
+            code: string | null;
+            lastTest: string | null;
+            modelId: string;
+            state: components["schemas"]["AIModelVerificationState"];
+        };
+        /** @enum {string} */
+        AIModelVerificationState: "configured" | "discovered" | "tested" | "failed";
         AIProvider: {
             allowPrivateNetwork: boolean;
             /** @enum {string} */
@@ -608,6 +616,7 @@ export interface components {
             id: string;
             kind: components["schemas"]["AIProviderKind"];
             modelIds: string[];
+            models: components["schemas"]["AIModelVerification"][];
             name: string;
             secretConfigured: boolean;
             /** @enum {string} */

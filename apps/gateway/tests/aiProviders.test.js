@@ -12,7 +12,9 @@ const readOnly = { id: randomUUID(), capabilities: ['conversations:read'] };
 const provider = {
     id: 'fake-1', kind: 'openai_compatible', name: 'Fake', baseUrl: 'http://127.0.0.1:9/v1',
     auth: 'bearer', enabled: true, source: 'runtime', secretConfigured: true, secretSource: 'runtime',
-    modelIds: ['model-a'], timeoutMs: 5000, allowPrivateNetwork: true,
+    modelIds: ['model-a'],
+    models: [{ modelId: 'model-a', state: 'tested', lastTest: new Date().toISOString(), code: null }],
+    timeoutMs: 5000, allowPrivateNetwork: true,
 };
 const config = {
     schemaVersion: 1, configVersion: 1, source: 'runtime', deadlineMs: 85000,

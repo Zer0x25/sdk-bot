@@ -2,16 +2,18 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App, { createAppQueryClient } from '../../app/App';
+import type { AiProvider } from './api';
 
 const session = {
   actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
   policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
   snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
 };
-const provider = (id: string, name: string, kind = 'openai_compatible', modelIds = ['model-a']) => ({
+const provider = (id: string, name: string, kind: AiProvider['kind'] = 'openai_compatible', modelIds = ['model-a']): AiProvider => ({
   id, kind, name, baseUrl: kind === 'openai_compatible' ? 'https://example.invalid/v1' : null,
   auth: 'bearer', enabled: true, source: 'runtime', secretConfigured: true, secretSource: 'runtime',
   modelIds, timeoutMs: 25_000, allowPrivateNetwork: false,
+  models: modelIds.map(modelId => ({ modelId, state: 'configured', lastTest: null, code: null })),
 });
 const config = {
   schemaVersion: 1, configVersion: 3, source: 'runtime', deadlineMs: 85_000,
@@ -23,7 +25,10 @@ function jsonResponse(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 }
 
-function installApi(options: { canManage?: boolean; conflict?: boolean; providerInUse?: boolean; cascade?: typeof config.cascade } = {}) {
+function installApi(options: {
+  canManage?: boolean; conflict?: boolean; providerInUse?: boolean;
+  cascade?: typeof config.cascade; configOverride?: typeof config; testResult?: unknown;
+} = {}) {
   const calls: Array<{ path: string; method: string; body: unknown }> = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://panel.local');
@@ -34,13 +39,13 @@ function installApi(options: { canManage?: boolean; conflict?: boolean; provider
       return jsonResponse(options.canManage === false
         ? { ...session, actor: { ...session.actor, capabilities: [] } } : session);
     }
-    if (url.pathname === '/api/v1/ai/config') return jsonResponse({ ...config, cascade: options.cascade ?? config.cascade });
+    if (url.pathname === '/api/v1/ai/config') return jsonResponse({ ...(options.configOverride ?? config), cascade: options.cascade ?? config.cascade });
     if (url.pathname === '/api/v1/ai/providers' && method === 'POST') {
       if (options.conflict) return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'x', requestId: 'r' } }, 409);
       return jsonResponse({ ...config, configVersion: 4 });
     }
     if (url.pathname === '/api/v1/ai/provider-test') {
-      return jsonResponse({ ok: false, code: 'DISCOVERY_UNAVAILABLE', models: [] });
+      return jsonResponse(options.testResult ?? { ok: false, code: 'DISCOVERY_UNAVAILABLE', models: [] });
     }
     if (url.pathname === '/api/v1/ai/audit') return jsonResponse({ items: [] });
     if (url.pathname === '/api/v1/ai/audio-capabilities') {
@@ -267,5 +272,55 @@ describe('proveedores y cascada IA', () => {
     const probeButtons = screen.getAllByRole('button', { name: 'Probar audio' });
     await user.click(probeButtons[0]);
     await waitFor(() => expect(calls.some(call => call.path.endsWith('/audio-probe'))).toBe(true));
+  });
+
+  it('shows distinct saved, tested and failed model badges with bounded codes', async () => {
+    const testedAt = new Date().toISOString();
+    const override = {
+      ...config,
+      providers: config.providers.map((item, index) => ({
+        ...item,
+        models: item.modelIds.map((modelId, modelIndex) => ({
+          modelId,
+          state: (index === 0 && modelIndex === 0 ? 'tested'
+            : index === 0 && modelIndex === 1 ? 'failed' : 'configured') as 'tested' | 'failed' | 'configured',
+          lastTest: index === 0 && modelIndex < 2 ? testedAt : null,
+          code: index === 0 && modelIndex === 1 ? 'HTTP_401_AUTH_REJECTED' : null,
+        })),
+      })),
+    };
+    installApi({ configOverride: override });
+    renderAt('/assistant/providers');
+    expect(await screen.findAllByText('Probado')).not.toHaveLength(0);
+    expect(await screen.findAllByText('Fallido')).not.toHaveLength(0);
+    expect(await screen.findAllByText('Guardado')).not.toHaveLength(0);
+    expect(screen.getAllByText('HTTP_401_AUTH_REJECTED').length).toBeGreaterThan(0);
+  });
+
+  it('keeps the tested badge after a successful generation probe', async () => {
+    const user = userEvent.setup();
+    installApi({ testResult: { ok: true, code: null, text: 'OK' } });
+    renderAt('/assistant/providers');
+    await screen.findByText('Custom');
+    await user.click(screen.getByRole('button', { name: /Probar generación sintética/ }));
+    expect(await screen.findByText(/Generación correcta/)).toBeInTheDocument();
+    expect(await screen.findAllByText('Guardado')).not.toHaveLength(0);
+  });
+
+  it('blocks disabling a provider that is still referenced by the cascade', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    renderAt('/assistant/providers');
+    const card = (await screen.findByText('Custom')).closest('article');
+    expect(card).not.toBeNull();
+    expect(within(card!).getByText(/Impacto:/)).toBeInTheDocument();
+
+    await user.click(within(card!).getByRole('button', { name: 'Editar' }));
+    await user.click(screen.getByLabelText('Habilitado'));
+    await user.click(screen.getByRole('button', { name: /Guardar proveedor/ }));
+
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('Primero retira todas sus filas (modelo principal y reservas), guarda la cascada y vuelve a eliminarlo.');
+    expect(calls.some(call => call.method === 'PATCH' && call.path.includes('/providers/custom-1'))).toBe(false);
   });
 });

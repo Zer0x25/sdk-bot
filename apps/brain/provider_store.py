@@ -33,6 +33,7 @@ MAX_PROVIDERS = 20
 MAX_CASCADE = 10
 MAX_AUDIT = 500
 MAX_MODELS = 200
+MAX_VERIFICATIONS = 2000
 MAX_SECRET_LENGTH = 4096
 LEGACY_PROVIDER_ENV_NAMES = (
     "BRAIN_PRIMARY_MODEL", "GROQ_MODEL", "OPENROUTER_MODEL", "GEMINI_MODEL",
@@ -282,16 +283,30 @@ def resolve_secret(provider: dict) -> str | None:
     return reference
 
 
-def public_provider(provider: dict) -> dict:
+def public_provider(provider: dict, verifications: list[dict] | None = None) -> dict:
     reference = provider.get("apiKeyRef")
     source = "runtime" if reference else "none"
     configured = bool(resolve_secret(provider))
+    models = []
+    for model_id in provider["modelIds"]:
+        match = next((item for item in (verifications or [])
+                      if item["providerId"] == provider["id"] and item["modelId"] == model_id), None)
+        if match is None:
+            models.append({"modelId": model_id, "state": "configured", "lastTest": None, "code": None})
+        else:
+            models.append({
+                "modelId": model_id,
+                "state": "tested" if match["ok"] else "failed",
+                "lastTest": match["checkedAt"],
+                "code": match.get("code"),
+            })
     return {
         "id": provider["id"], "kind": provider["kind"], "name": provider["name"],
         "baseUrl": provider.get("baseUrl"), "auth": provider.get("auth", "bearer"),
         "enabled": provider["enabled"], "source": source,
         "secretConfigured": configured, "secretSource": source,
-        "modelIds": list(provider["modelIds"]), "timeoutMs": provider["timeoutMs"],
+        "modelIds": list(provider["modelIds"]), "models": models,
+        "timeoutMs": provider["timeoutMs"],
         "allowPrivateNetwork": provider.get("allowPrivateNetwork", False),
     }
 
@@ -305,12 +320,13 @@ def deadline_ms() -> int:
 
 
 def public_config(data: dict) -> dict:
+    verifications = data.get("verifications", [])
     return {
         "schemaVersion": data["schemaVersion"],
         "configVersion": data["configVersion"],
         "source": "runtime",
         "deadlineMs": deadline_ms(),
-        "providers": [public_provider(provider) for provider in data["providers"]],
+        "providers": [public_provider(provider, verifications) for provider in data["providers"]],
         "cascade": [dict(entry) for entry in data["cascade"]],
     }
 
@@ -376,6 +392,16 @@ class ProviderStore:
                 raise ValueError("collections")
             if not isinstance(data.get("audit"), list):
                 raise ValueError("audit")
+            verifications = data.get("verifications", [])
+            if not isinstance(verifications, list):
+                raise ValueError("verifications")
+            for item in verifications:
+                if (not isinstance(item, dict)
+                        or not isinstance(item.get("providerId"), str)
+                        or not isinstance(item.get("modelId"), str)
+                        or not isinstance(item.get("ok"), bool)
+                        or not isinstance(item.get("checkedAt"), str)):
+                    raise ValueError("verification")
         except (OSError, ValueError, TypeError) as error:
             raise ProviderConfigError("CONFIG_CORRUPT") from error
         self._cache = data
@@ -569,6 +595,10 @@ class ProviderStore:
             if updated == current:
                 return public_config(data)
             data["providers"][index] = updated
+            data["verifications"] = [
+                item for item in data.get("verifications", [])
+                if not (item["providerId"] == provider_id and item["modelId"] not in updated["modelIds"])
+            ]
             fields = [key for key in updated if updated[key] != current.get(key)]
             return self._commit(data, "provider.update", provider_id, fields, actor, request_id)
 
@@ -581,7 +611,43 @@ class ProviderStore:
             if any(entry["providerId"] == provider_id for entry in data["cascade"]):
                 raise ProviderInUse("PROVIDER_IN_USE")
             data["providers"] = [item for item in data["providers"] if item["id"] != provider_id]
+            data["verifications"] = [item for item in data.get("verifications", [])
+                                     if item["providerId"] != provider_id]
             return self._commit(data, "provider.delete", provider_id, ["id"], actor, request_id)
+
+    def record_verification(self, provider_id: str, model_id: str, ok: bool,
+                            code: str | None = None) -> dict:
+        """Persist a generation-test outcome without bumping the config version.
+
+        The result is durable per provider/model so the UI keeps its badge after a
+        reload. It never contains a secret and never changes the cascade.
+        """
+        if not isinstance(ok, bool):
+            raise ProviderConfigError("INVALID_VERIFICATION")
+        if not isinstance(model_id, str) or not model_id or len(model_id) > 256:
+            raise ProviderConfigError("INVALID_MODEL")
+        if code is not None and (not isinstance(code, str) or len(code) > 64):
+            raise ProviderConfigError("INVALID_VERIFICATION")
+        with self._lock:
+            data = self._load_runtime_unlocked()
+            provider = next((item for item in data["providers"] if item["id"] == provider_id), None)
+            if provider is None:
+                raise ProviderConfigError("UNKNOWN_PROVIDER")
+            if model_id not in provider["modelIds"]:
+                raise ProviderConfigError("UNKNOWN_MODEL")
+            entry = {
+                "providerId": provider_id, "modelId": model_id, "ok": ok,
+                "code": code,
+                "checkedAt": datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            }
+            entries = [item for item in data.get("verifications", [])
+                       if not (item["providerId"] == provider_id and item["modelId"] == model_id)]
+            entries.append(entry)
+            if len(entries) > MAX_VERIFICATIONS:
+                entries = entries[-MAX_VERIFICATIONS:]
+            data["verifications"] = entries
+            self._write_unlocked(data)
+            return public_config(data)
 
     def set_routing(self, cascade: object, expected: int, actor: str, request_id: str) -> dict:
         with self._lock:

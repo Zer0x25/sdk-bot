@@ -2841,3 +2841,22 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   herencia; el editor Markdown y las guardas de borrador se conservan.
 - Evidencia: contratos 19/19; `cd apps/gateway && npm run check` con 127 panel y
   658 gateway; verificación live solo lectura sin mutaciones. No se desplegó.
+
+## U-A2 — Proveedores: alta y verificación — 2026-12-05
+
+- Contrato: `AIProvider.models[]` añade estado por modelo
+  (`configured|discovered|tested|failed`), `lastTest` acotado y `code`; no expone
+  secretos. Esquema/OpenAPI/tipos generados sincronizados.
+- Persistencia durable en `ai_providers.json`: `ProviderStore.record_verification`
+  guarda el resultado de la prueba de generación por proveedor/modelo sin bump de
+  `configVersion`; actualizar el proveedor poda modelos retirados y eliminar lo
+  borra. Falla cerrado si el archivo es corrupto.
+- `/inbox/assistant/providers` distingue proveedores guardados, editor,
+  descubrimiento (paginado), verificación e impacto. Badges `Guardado`,
+  `Descubierto`, `Probado` y `Fallido` con código acotado; la prueba de un
+  proveedor guardado conserva el resultado tras recargar.
+- Deshabilitar o borrar un proveedor en cascada se bloquea con aviso y enlace a
+  Cascada; el alta válida no toca la cascada y la clave sigue write-only.
+- Evidencia: contratos 19/19; `cd apps/gateway && npm run check` con 130 panel y
+  658 gateway; Brain Ruff y 56 pruebas focales (store/registry/audio). No se
+  desplegó ni se mutó configuración real.

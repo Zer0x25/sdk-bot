@@ -830,6 +830,7 @@ async def ai_provider_test(request: Request):
     if mode not in ("models", "generation"):
         raise HTTPException(status_code=422, detail={"code": "INVALID_TEST_MODE"})
     draft = body.get("provider")
+    existing = None
     try:
         query, offset, limit = _ai_body_pagination(body) if mode == "models" else ("", 0, 50)
         if isinstance(draft, dict):
@@ -850,7 +851,12 @@ async def ai_provider_test(request: Request):
                 return {"ok": False, "code": failure["code"], "models": [], "total": 0,
                         "offset": offset, "nextOffset": None, "cached": False,
                         "available": False, "message": "Provider discovery exceeded its deadline."}
-        return await test_provider(provider, mode, AI_STORE)
+        result = await test_provider(provider, mode, AI_STORE)
+        if existing is not None:
+            # Only a saved provider/model gets a durable badge; drafts never mutate.
+            AI_STORE.record_verification(provider["id"], provider["modelIds"][0],
+                                         result["ok"], result.get("code"))
+        return result
     except ProviderConfigError as error:
         raise _ai_http_error(error) from None
 
