@@ -1,7 +1,7 @@
 # Plan de mejora — Ajustes (`/inbox/settings`)
 
 Fecha: 2026-12-04
-Estado: U1, U2 y U3 implementadas; U4–U6 pendientes
+Estado: U1–U6 implementadas; pendiente despliegue autorizado
 Alcance: UI/UX y robustez de la configuración en vivo del panel React.
 
 ## 1. Resumen ejecutivo
@@ -320,6 +320,8 @@ Aceptación:
 - El fragmento copiado es válido y no incluye secretos.
 
 ### U6 — Durabilidad y verificación (P2)
+
+Estado: implementada; ver ADR-007. Overrides y auditoría efímeros, explícitos en UI.
 
 Objetivo: decidir si los cambios deben sobrevivir al reinicio y cerrar la
 verificación end-to-end.

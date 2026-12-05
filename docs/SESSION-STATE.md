@@ -2796,3 +2796,14 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Evidencia**: check raíz de contratos y check integrado `apps/gateway`
   (126 pruebas panel, 654 gateway). Sin despliegue ni cambios de
   configuración real.
+
+## Ajustes del panel — U6 durabilidad y verificación — 2026-12-05
+
+- **ADR-007** (`docs/adr/007-durabilidad-configuracion.md`): overrides y
+  auditoría efímeros por ahora; persistencia solo con ADR nueva (store durable,
+  precedencia, factoryReset, retención). Claves con reinicio siguen solo
+  lectura.
+- **Verificación final**: E2E Ajustes + axe 40/40 (9 skipped por proyecto),
+  check integrado gateway/panel y contratos verdes. Falta el despliegue del
+  gateway y panel para activar en producción los metadatos U4/U5, que requiere
+  autorización explícita por el reinicio del Gateway.
