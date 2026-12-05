@@ -2936,3 +2936,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Live en `127.0.0.1:5201/inbox/assistant`: herencia `200` con 4 overrides
   abiertos, enlace «Editar el perfil… en Contactos», **0 mutaciones** y
   **0 errores de página**.
+
+## ADR-009 — Efectos externos y equipos — 2026-12-05
+
+- Cierra el único punto abierto del roadmap F10. Default deny: ningún efecto
+  externo se habilita por disponibilidad ni por cascada IA.
+- Exige capacidad separada, ledger/outbox con idempotencia y `delivery_unknown`
+  conciliable, confirmación humana para efectos irreversibles, allowlist por
+  cuenta/contacto, timeouts 4xx vs transitorio, auditoría sin secretos y dueño
+  único por canal (ADR-003).
+- Condiciones de activación: solicitud explícita, addendum, contratos y pruebas.
+  No se habilita CRM, calendarios, mensajes externos ni cambios de SDK/proveedores.
+- También se corrigieron referencias obsoletas que daban BUG-050 como abierto; está
+  cerrado en F5.6. Solo se editó documentación; no se desplegó ni mutó runtime.

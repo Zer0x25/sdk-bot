@@ -151,7 +151,7 @@ legacy de BUG-008 se cerró después con identidad completa y rechazo de parcial
 ver [evidencia](BUG-008-RESOLUCION-IDENTIDAD-LEGACY.md). F2D cierra BUG-045 para captura→handler. F2E.1 cierra
 BUG-052/053/054 para respuestas aceptadas/eco; F2E.2 cierra BUG-055 y acota el log
 reciente; F3 debe detectar cursores expirados; BUG-046 ya está cerrado en F2C.3.
-BUG-043 está cerrado; BUG-050 sigue P1/F5; BUG-051 es puerta antes de migrar
+BUG-043 está cerrado; BUG-050 está cerrado en F5.6; BUG-051 es puerta antes de migrar
 un archivo preexistente. BUG-010 quedó cerrado después con deadlines para las
 salidas legacy Telegram; ver [evidencia](BUG-010-TIMEOUTS-SALIDA-TELEGRAM.md).
 F2B.3 conserva BUG-033/034/036/037 cerrados; BUG-037 valida cancelación HTTP local,

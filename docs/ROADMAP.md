@@ -51,7 +51,7 @@ lista e historial reales. F4.3 añade conexión SSE, actualización paginada sin
 huecos, ancla de scroll, contador de novedades, reconexión y resync. Evidencia:
 [F4.3](F4.3-STREAM-INBOX.md); BUG-070 cerrado.
 BUG-043 quedó cerrado con una guarda de reintento ligada a la cuenta Telegram de
-origen. BUG-050 conserva salidas ambiguas. BUG-051 ya ofrece un informe y revisión
+origen. BUG-050 conserva salidas ambiguas y se cerró en F5.6. BUG-051 ya ofrece un informe y revisión
 offline; completar esa revisión sigue siendo puerta antes de migrar un archivo
 preexistente real. La atribución IA/operador queda en F5 junto a su outbox. Sin
 canales reales ni migración.
@@ -532,9 +532,10 @@ comprensible si el archivo expiró o no está disponible.
 - [x] Contratos de herramientas: schemas, permisos, timeout, auditoría, idempotencia
   y separación read/write. Gateway ejecuta; brain solicita sin acceder a canales.
   [Evidencia F10.2](F10.2-HERRAMIENTAS-IA.md).
-- [ ] ADR para efectos externos/equipos si se solicitan; no activar automáticamente
+- [x] ADR para efectos externos/equipos si se solicitan; no activar automáticamente
   CRM, calendarios, mensajes externos ni cambiar SDK/proveedores por disponibilidad.
-  Condicional: no hay efectos externos solicitados; nada se habilita en F10.2.
+  [ADR-009](adr/009-efectos-externos-equipos.md). Condicional: no hay efectos
+  externos solicitados; nada se habilita en F10.2 y la activación exige addendum.
 - [x] Evaluaciones con conversaciones sintéticas: no enviar en human, no confundir
   notas con mensajes entregados, no usar datos de otra cuenta y reconocer límites.
   [Evidencia F10.4](F10.4-EVALUACIONES-SINTETICAS.md).
