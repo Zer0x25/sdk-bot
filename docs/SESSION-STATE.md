@@ -2996,3 +2996,39 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Live en `127.0.0.1:5201/inbox/assistant/routing` (solo lectura, sin guardar):
   el `<select>` de modelo cambió `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite`
   y el valor quedó aplicado (`applied=true`), **0 PUT**, **0 errores de página**.
+
+## Terminal de comandos — auditoría y mejoras U1–U4 — 2026-12-05
+
+- Auditoría: 22 comandos canónicos y 75 aliases sin colisiones, pero tres
+  fuentes de verdad ya derivadas (registro, `COMMAND_USAGE`/`buildMenu` y
+  `TELEGRAM_MENU_COMMANDS`); `info`/`estado` no coincidían con su función y el
+  menú de Telegram omitía 7 comandos. Hallazgos y límites en
+  [TERMINAL-COMANDOS.md](TERMINAL-COMANDOS.md).
+- U1: `handlers/commandCatalog.js` es la fuente única (clave, categoría,
+  descripción, uso, ejemplos, aliases, `destructive`, superficies). Derivan
+  `COMMAND_USAGE`/`usageOf`/`syntaxError`, el menú de `/e` (agrupado y con
+  aliases), el menú de Telegram y el catálogo del endpoint. Los módulos usan
+  `def(key, run)`; el despachador tiene guarda anti-duplicados y sugerencia por
+  typo (`findClosest`). No se quitó ningún alias.
+- U3: `buscar` ya no devuelve toda la agenda ante consultas sin dígitos;
+  `exportar` tolera registros sin `estado`; `listas` usa `*negrita*` válida;
+  `/reset` avisa de que no es `/reset-clean`; `info`/`estado` corregidos.
+- U4: `GET /commands` en el bus interno, proxyado como `/api/commands`.
+- U2: consola del panel con historial `↑`/`↓`, sugerencias con `Tab`/clic,
+  chips rápidos, copiar comando/respuesta, limpiar salida, confirmación de
+  comandos destructivos y badge de categoría. `/reset-clean` por consola
+  redirige a Mantenimiento (la doble confirmación solo existe en self-chat).
+- Validación: `cd apps/gateway && npm run check` (lint, typecheck, panel
+  lint/typecheck/140 Vitest/build y **670 pruebas Node**) en Node 24.19.0/Linux.
+  Nuevas pruebas: `tests/commandCatalog.test.js` y `GET /commands` en
+  `tests/internalBus.test.js`; `SystemPage.test.tsx` cubre sugerencias y
+  confirmación destructiva.
+- Archivos: `apps/gateway/handlers/{commandCatalog.js,commandHandler.js,
+  commandHelpers.js,commands/*}`, `apps/gateway/services/{internalBus,
+  adminCommandRunner,telegramService}.js`, `apps/panel/web/src/features/system/
+  {api.ts,SystemPage.tsx,SystemPage.test.tsx}`, `apps/panel/web/src/styles/
+  global.css`, `docs/TERMINAL-COMANDOS.md`.
+- Pendientes/límites: reset de fábrica sigue `FACTORY_RESET_DISABLED=true`; el
+  rate limit de la consola comparte bucket por `ADMIN_JID`; la salida no
+  persiste entre recargas. La identidad por operador y el endpoint firmado
+  `/api/commands` con contrato v1 quedan para F5/roles.

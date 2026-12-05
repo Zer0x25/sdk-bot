@@ -50,6 +50,17 @@ test('GET /status reutiliza las métricas del statusServer', async () => {
     assert.ok(data.broadcast, 'métrica de broadcast');
 });
 
+test('GET /commands expone el catálogo único de comandos', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/commands`);
+    assert.strictEqual(res.status, 200);
+    const data = await res.json();
+    assert.ok(Array.isArray(data.commands) && data.commands.length >= 20);
+    const reset = data.commands.find(command => command.key === 'reset-clean');
+    assert.ok(reset, 'reset-clean en el catálogo');
+    assert.strictEqual(reset.destructive, true);
+    assert.ok(reset.aliases.includes('/reset-clean'));
+});
+
 test('POST /command ejecuta un comando admin con sock virtual', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/command`, {
         method: 'POST',

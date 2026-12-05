@@ -6,6 +6,7 @@ const { resolveContactKeyByDigits } = require('../../services/contactsRepository
 const { clearAIMemory } = require('../../services/brainService');
 const { setNumberState, releaseControl, getControlService } = require('../../services/stateService');
 const { resolveTarget, syntaxError, whatsappTargetContext } = require('../commandHelpers');
+const { def } = require('../commandCatalog');
 
 function automationStatusMessage(result) {
     const target = `\`${result.target}\``;
@@ -56,9 +57,14 @@ async function runHumano({ queryParam, targetAdapter }) {
     return `🤝 *Atención Humana activada para:*\n\`${res.target}\`. La IA seguirá en silencio hasta que uses \`/ia ${res.target}\`.${ignoredAccessMessage(res)}`;
 }
 
-async function runLimpiar({ queryParam, targetAdapter }) {
+async function runLimpiar({ queryParam, targetAdapter, command }) {
     const t = resolveTarget(queryParam, 'limpiar');
     if (!t.ok) return t.error;
+    // `/reset` es alias histórico de `/limpiar`; se aclara para no confundirlo
+    // con `/reset-clean` (reset de fábrica), que es destructivo.
+    const aliasNote = command === '/reset'
+        ? '\n\nℹ️ Nota: `/reset` reinicia la memoria de IA. Para un reset de fábrica usa `/reset-clean`.'
+        : '';
     const targetId = t.targetId;
     const db = getContactsDB();
     const resolution = resolveContactKeyByDigits(targetId);
@@ -74,20 +80,20 @@ async function runLimpiar({ queryParam, targetAdapter }) {
         try {
             await controlService.clearContextForLegacyTarget({ targetId,
                 channel: context.channel, accountId: context.accountId });
-            return `🧹 *Contexto de IA reiniciado para:*\n${record ? (record.savedName || record.pushName || targetId) : targetId}. El archivo conversacional se conserva; la IA usará solo los mensajes posteriores a este punto.`;
+            return `🧹 *Contexto de IA reiniciado para:*\n${record ? (record.savedName || record.pushName || targetId) : targetId}. El archivo conversacional se conserva; la IA usará solo los mensajes posteriores a este punto.${aliasNote}`;
         } catch (error) {
             return syntaxError('limpiar', `No pude invalidar el contexto para *${targetId}*: ${error?.code || error?.message || 'conflicto de control'}.`);
         }
     }
     const success = await clearAIMemory(targetJid);
     if (success) {
-        return `🧹 *Memoria de IA borrada con éxito para:*\n${record ? (record.savedName || record.pushName || targetId) : targetId}. El historial conversacional ha sido reiniciado.`;
+        return `🧹 *Memoria de IA borrada con éxito para:*\n${record ? (record.savedName || record.pushName || targetId) : targetId}. El historial conversacional ha sido reiniciado.${aliasNote}`;
     }
     return syntaxError('limpiar', `No pude limpiar la memoria para *${targetId}* (¿existe el contacto?).`);
 }
 
 module.exports = [
-    { aliases: ['/ia', '/a', '/auto', '/unpause'], run: runIa },
-    { aliases: ['/humano', '/h', '/handoff'], run: runHumano },
-    { aliases: ['/limpiar', '/c', '/reset'], run: runLimpiar }
+    def('ia', runIa),
+    def('humano', runHumano),
+    def('limpiar', runLimpiar)
 ];

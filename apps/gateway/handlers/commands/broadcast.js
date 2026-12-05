@@ -14,6 +14,7 @@ const {
     DAILY_LIMIT
 } = require('../../services/broadcastService');
 const { usageOf, syntaxError } = require('../commandHelpers');
+const { def } = require('../commandCatalog');
 
 /**
  * 🛡️ Guarda compartidas de broadcast/programar: el broadcast debe estar
@@ -84,6 +85,6 @@ function runProgramar({ queryParam }) {
 }
 
 module.exports = [
-    { aliases: ['/broadcast', '/difundir', '/masivo', '/bd'], run: runBroadcast },
-    { aliases: ['/programar', '/agendar', '/schedule'], run: runProgramar }
+    def('broadcast', runBroadcast),
+    def('programar', runProgramar)
 ];

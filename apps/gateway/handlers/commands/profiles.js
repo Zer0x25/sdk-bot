@@ -7,6 +7,7 @@ const { downloadMediaMessage } = require('@whiskeysockets/baileys');
 const { setCurrentProfile, setContactProfile } = require('../../services/stateService');
 const { getAvailableProfiles, getProfileDetail, exportProfileFile, importProfileFile, deleteProfileFile } = require('../../services/brainService');
 const { usageOf, syntaxError, extractPhoneFromQuoted, whatsappTargetContext } = require('../commandHelpers');
+const { def } = require('../commandCatalog');
 
 const log = cat("COMANDO");
 const logError = cat("ERROR");
@@ -180,8 +181,8 @@ async function runUpdate({ adapter, remoteJid, rawMsg }) {
 }
 
 module.exports = [
-    { aliases: ['/perfil', '/pf', '/profile'], run: runPerfil },
-    { aliases: ['/update', '/upd', '/import'], run: runUpdate }
+    def('perfil', runPerfil),
+    def('update', runUpdate)
 ];
 
 module.exports.handleProfileUpload = handleProfileUpload;

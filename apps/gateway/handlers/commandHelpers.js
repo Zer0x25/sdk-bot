@@ -1,11 +1,15 @@
 // @ts-check
 const { state } = require('../config');
 const { getSettingsDB } = require('../services/db');
+const { COMMAND_USAGE, buildMenu } = require('./commandCatalog');
 
 /**
  * 🧹 Helpers compartidos de comandos admin: sanitización, parseo de targets,
  * ayuda contextual (COMMAND_USAGE / usageOf / syntaxError) y particionado
  * de respuestas largas. Sin dependencias circulares.
+ *
+ * El catálogo de comandos (descripciones, menú, aliases) vive en
+ * `commandCatalog.js`; aquí solo se re-exporta para no romper imports.
  */
 
 /**
@@ -46,34 +50,7 @@ function isValidTargetId(targetId) {
     return targetId === '*' || /^\d{7,}$/.test(targetId);
 }
 
-/**
- * 📖 Help por comando canónico: sintaxis + ejemplos. Un solo lugar para mantener.
- * En cualquier error de sintaxis, el bot responde con el Uso del comando.
- */
-const COMMAND_USAGE = {
-    ia:      '/ia <numero_o_lid> — o responde (cita) un mensaje del cliente.\n\n*Ejemplo copiable:*\n```/a +56 9 4252 3669```',
-    humano:  '/humano <numero_o_lid> — pausa la IA por 24h (vuelve a neutro automáticamente) o responde (cita) un mensaje del cliente.\n\n*Ejemplo copiable:*\n```/h +56 9 4252 3669```',
-    limpiar: '/limpiar <numero_o_lid> — o responde (cita) un mensaje del cliente.\n\n*Ejemplo copiable:*\n```/c +56 9 4252 3669```',
-    ignorar: '/ignorar <num|agenda|*> —\n\n*Ejemplos copiables:*\n```/i +56 9 4252 3669```\n```/i agenda```\n```/i *```',
-    permitir: '/permitir <numero_o_lid|*> —\n\n*Ejemplos copiables:*\n```/p +56 9 4252 3669```\n```/p *```',
-    quitar:  '/quitar <numero_o_lid|*> —\n\n*Ejemplo copiable:*\n```/q +56 9 4252 3669```',
-    buscar:  '/buscar <nombre_tel_o_lid> —\n\n*Ejemplos copiables:*\n```/s Pedro```\n```/s +56 9 4252 3669```',
-    nombre:  '/nombre <numero_o_lid> <nombre_agenda> —\n\n*Ejemplo copiable:*\n```/n +56 9 4252 3669 Pedro Pizzería```',
-    update:  'cita un archivo `.md` y escribe `/update` (o envíalo con caption `/update`).\n\n*Exportar un perfil para editar:* `/perfil exportar <key>`',
-    'reset-clean': '/reset-clean — reset limpio (fábrica): borra TODO el estado (sesión, agenda, configuración, colas, memoria y logs) y reinicia; la app queda recién instalada (perfiles SOUL se conservan). Confirma escribiendo la palabra mágica tras el timer de lectura.',
-    broadcast: '/broadcast <texto> — envía un mensaje a la agenda (excepto ignorados/handoff).\n• `/broadcast on` activa • `/broadcast off` desactiva • `/broadcast cancelar` • `/broadcast estado`',
-    programar: '/programar <HH:MM> <texto> — programa un broadcast (ej: `/programar 20:30 Recordatorio de mañana`). Requiere `/broadcast on`.',
-    perfil:  '/perfil <key> (global) | /perfil <key> <num> (contacto) | /perfil ver <key> | /perfil exportar <key> | /perfil eliminar <key>',
-    sincronizar: '/sincronizar — re-lee la agenda de WhatsApp y actualiza la base de contactos (delta, con caché 24h).',
-    contactos: '/contactos — muestra el total de contactos registrados, en agenda y en handoff.',
-    listas:  '/listas — muestra el Modo Global y las listas de Ignorados/Permitidos.',
-    pausar:  '/pausar — pausa la IA para TODOS los clientes ( kill-switch global). Usa /reanudar para volver.',
-    reanudar: '/reanudar — reanuda la IA para todos los clientes (tras /pausar).',
-    info:    '/info — muestra el estado del gateway, canales y métricas.',
-    estado:  '/estado — resumen de canales, listas y modo global.',
-    init:    '/init — guía rápida de inicio para el admin.',
-    exportar: '/exportar — exporta la libreta de contactos (estado por contacto).'
-};
+// 📖 COMMAND_USAGE se deriva del catálogo único (commandCatalog.js).
 
 /**
  * 📖 Formatea el help de un comando ("⚠️ *Uso:* ...").
@@ -190,19 +167,7 @@ function summarizeListCounts(db) {
     return { ignored, allowed, handoff, total: all.length };
 }
 
-/**
- * 📋 Construye el menú de comandos del admin a partir de COMMAND_USAGE.
- * Una sola fuente de verdad: si se añade un comando a COMMAND_USAGE, aparece
- * aquí automáticamente (evita el menú hand-rolled que se desincronizaba).
- * @param {string[]} [only] filtrar a estas claves (ej. ['ia','humano'])
- */
-function buildMenu(only) {
-    const keys = only || Object.keys(COMMAND_USAGE);
-    return keys
-        .filter(k => COMMAND_USAGE[k])
-        .map(k => `• \`/${k}\` -> ${COMMAND_USAGE[k].split('\n')[0]}`)
-        .join('\n');
-}
+// 📋 buildMenu se deriva del catálogo único (commandCatalog.js).
 
 module.exports = {
     sanitizeMarkdown,

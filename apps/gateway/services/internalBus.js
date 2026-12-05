@@ -18,6 +18,7 @@
  *   GET  /qr       → SSE estado del QR (data URL PNG o null) + sesión
  *   GET  /logs     → SSE stream del log del gateway (y /logs?component=brain)
  *   GET  /status   → JSON buildStatus()
+ *   GET  /commands → catálogo único de comandos admin (para la consola)
  *   POST /pairing  → body {phone} → pide código de enlace o abre ventana QR
  *   POST /command  → body {command} → ejecuta comando admin (sock virtual)
  *   POST /reset    → body {confirm,clean} → borra sesión / reset limpio
@@ -52,6 +53,7 @@ const {
 const { getContactsDB, getSettingsDB, saveSettingsDB } = require('./db');
 const { requestJson: telegramRequest, failure: telegramFailure } = require('./telegramHttp');
 const { runAdminCommand } = require('./adminCommandRunner');
+const { listCommandCatalog } = require('../handlers/commandCatalog');
 const { findKeyByDigits } = require('./contactsRepository');
 const { setNumberState, setContactProfile } = require('./stateService');
 const { num } = require('../tuning');
@@ -983,9 +985,12 @@ async function routeApi(req, res, pathname, params, requestBody, effects) {
         }).finally(() => { res.removeListener('close', closed); });
     }
 
+    if (pathname === '/commands' && req.method === 'GET') {
+        return sendJson(res, 200, { commands: listCommandCatalog() });
+    }
     if (pathname === '/command' && req.method === 'POST') {
         return readBody(requestBody).then((b) => runAdminCommand(b.command,
-            { channel: 'whatsapp', accountId: activeSock?.accountId || null }).then((r) => sendJson(res, 200, r)));
+            { channel: 'whatsapp', accountId: activeSock?.accountId || null, surface: 'panel' }).then((r) => sendJson(res, 200, r)));
     }
     if (pathname === '/notify' && req.method === 'POST') {
         return readBody(requestBody).then(async (b) => {

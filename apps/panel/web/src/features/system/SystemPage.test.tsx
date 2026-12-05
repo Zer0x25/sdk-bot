@@ -46,6 +46,11 @@ function installSystemApi(options: { canManage?: boolean; commandOk?: boolean; r
         phase: 'purging', resetId: 'recovery-fixture', purged: null } } : {})
     });
     if (url.pathname === '/api/status') return jsonResponse(status);
+    if (url.pathname === '/api/commands') return jsonResponse({ commands: [
+      { key: 'estado', category: 'system', categoryLabel: 'Sistema', description: 'Resumen del bot, listas y menú', usage: '/estado', aliases: ['/estado', '/e'], examples: [], destructive: false, surfaces: ['whatsapp', 'telegram', 'panel'] },
+      { key: 'pausar', category: 'system', categoryLabel: 'Sistema', description: 'Pausar la IA para todos los chats', usage: '/pausar', aliases: ['/pausar', '/pg'], examples: [], destructive: false, surfaces: ['whatsapp', 'telegram', 'panel'] },
+      { key: 'reset-clean', category: 'system', categoryLabel: 'Sistema', description: 'Reset limpio de fábrica (destructivo)', usage: '/reset-clean', aliases: ['/reset-clean', '/fclean'], examples: [], destructive: true, surfaces: ['whatsapp', 'telegram', 'panel'] }
+    ] });
     if (url.pathname === '/api/command') return jsonResponse({
       ok: options.commandOk !== false,
       replies: [{ type: 'text', text: options.commandOk === false ? 'Comando rechazado' : 'Comando recibido' }]
@@ -146,13 +151,42 @@ describe('system operations', () => {
     const { calls } = installSystemApi({ canManage: true });
     renderSystem();
 
-    const command = await screen.findByRole('textbox', { name: 'Comando administrativo' });
+    const command = await screen.findByRole('combobox', { name: 'Comando administrativo' });
     await user.type(command, '/estado');
     await user.click(screen.getByRole('button', { name: 'Ejecutar' }));
 
     expect(await screen.findByText('Comando recibido')).toBeInTheDocument();
     expect(calls.filter(call => call.path === '/api/command')).toHaveLength(1);
     expect(calls.find(call => call.path === '/api/command')?.body).toEqual({ command: '/estado' });
+  });
+
+  it('suggests commands and completes the input with Tab', async () => {
+    const user = userEvent.setup();
+    installSystemApi({ canManage: true });
+    renderSystem();
+
+    const command = await screen.findByRole('combobox', { name: 'Comando administrativo' });
+    await user.type(command, '/pau');
+    expect(await screen.findByRole('option', { name: /\/pausar/ })).toBeVisible();
+    await user.keyboard('{Tab}');
+    expect(command).toHaveValue('/pausar');
+  });
+
+  it('asks for confirmation before executing a destructive command', async () => {
+    const user = userEvent.setup();
+    const { calls } = installSystemApi({ canManage: true });
+    renderSystem();
+
+    const command = await screen.findByRole('combobox', { name: 'Comando administrativo' });
+    await user.type(command, '/reset-clean');
+    await user.click(screen.getByRole('button', { name: 'Ejecutar' }));
+
+    expect(await screen.findByText(/es un comando destructivo/)).toBeInTheDocument();
+    expect(calls.some(call => call.path === '/api/command')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    expect(await screen.findByText('Comando recibido')).toBeInTheDocument();
+    expect(calls.filter(call => call.path === '/api/command')).toHaveLength(1);
   });
 
   it('streams bounded logs, filters levels, pauses, resumes, and closes the SSE on unmount', async () => {

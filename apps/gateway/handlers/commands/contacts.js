@@ -6,18 +6,22 @@ const { contactStore, isJunkJid, cleanContactsDB, upsertContactMetadata, bulkUps
     resolveContactKeyByDigits, contactIdentityFromRaw } = require('../../services/contactsRepository');
 const { getCountryFromPhone } = require('../../services/metadataService');
 const { parsePhoneOrLid, isValidTargetId, usageOf, syntaxError, sanitizeMarkdown } = require('../commandHelpers');
+const { def } = require('../commandCatalog');
 
 function runBuscar({ queryParam }) {
     if (!queryParam) return usageOf('buscar');
 
     const db = getContactsDB();
     const cleanQuery = queryParam.toLowerCase().replace(/[^a-z0-9]/g, '');
-    
+    const needle = queryParam.trim().toLowerCase();
+
     const matches = Object.values(db).filter(item => {
-        const savedMatch = item.savedName && item.savedName.toLowerCase().includes(queryParam.toLowerCase());
-        const pushMatch = item.pushName && item.pushName.toLowerCase().includes(queryParam.toLowerCase());
-        const phoneMatch = item.phone && item.phone.includes(cleanQuery);
-        const lidMatch = item.lid && item.lid.includes(cleanQuery);
+        const savedMatch = item.savedName && item.savedName.toLowerCase().includes(needle);
+        const pushMatch = item.pushName && item.pushName.toLowerCase().includes(needle);
+        // Solo buscar por teléfono/LID si la consulta tiene dígitos: una consulta
+        // vacía (p. ej. "???") hacía `includes('')` y devolvía toda la agenda.
+        const phoneMatch = cleanQuery && item.phone && item.phone.includes(cleanQuery);
+        const lidMatch = cleanQuery && item.lid && item.lid.includes(cleanQuery);
         return savedMatch || pushMatch || phoneMatch || lidMatch;
     });
 
@@ -141,15 +145,15 @@ function runSincronizar() {
 function runExportar() {
     const dbExport = getContactsDB();
     const exportList = Object.values(dbExport).map(c => 
-        `• ${sanitizeMarkdown(c.savedName ? `[Agenda] ${c.savedName}` : (c.pushName || 'Desconocido'))} -> Tel: \`${c.phone || 'N/A'}\` | LID: \`${c.lid || 'N/A'}\` [${c.estado.toUpperCase()}]`
+        `• ${sanitizeMarkdown(c.savedName ? `[Agenda] ${c.savedName}` : (c.pushName || 'Desconocido'))} -> Tel: \`${c.phone || 'N/A'}\` | LID: \`${c.lid || 'N/A'}\` [${(c.estado || 'neutro').toUpperCase()}]`
     );
     return `📤 *Exportación de Libreta (${exportList.length}):*\n\n` + exportList.join('\n');
 }
 
 module.exports = [
-    { aliases: ['/buscar', '/s', '/search'], run: runBuscar },
-    { aliases: ['/nombre', '/n', '/name', '/alias'], run: runNombre },
-    { aliases: ['/contactos', '/lc', '/contacts'], run: runContactos },
-    { aliases: ['/sincronizar', '/sync', '/resync'], run: runSincronizar },
-    { aliases: ['/exportar', '/export'], run: runExportar }
+    def('buscar', runBuscar),
+    def('nombre', runNombre),
+    def('contactos', runContactos),
+    def('sincronizar', runSincronizar),
+    def('exportar', runExportar)
 ];

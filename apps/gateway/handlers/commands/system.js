@@ -7,6 +7,7 @@ const { getCountryFromPhone } = require('../../services/metadataService');
 const { requestCleanReset } = require('../../services/resetCleanFlow');
 const { cat, safeErrorLabel } = require('../../services/logger');
 const { syntaxError, summarizeListCounts, buildMenu } = require('../commandHelpers');
+const { def } = require('../commandCatalog');
 const logError = cat('ERROR');
 
 function runPausar() {
@@ -52,6 +53,12 @@ function runEstado() {
  */
 function runResetClean(ctx) {
     if (ctx.queryParam) return syntaxError('reset-clean', 'Este comando no acepta argumentos.');
+    // La confirmación por palabra mágica solo se intercepta en el self-chat.
+    // Desde la consola del panel no se puede completar: se dirige al bloque
+    // de Mantenimiento (que además puede estar deshabilitado por seguridad).
+    if (ctx.surface === 'panel') {
+        return 'ℹ️ El reset limpio de fábrica se solicita desde el bloque *Mantenimiento* del panel (o desde el self-chat con `/reset-clean`). La consola no puede completar la doble confirmación por palabra. Si el botón está deshabilitado, no se borrará ningún dato.';
+    }
     return requestCleanReset(ctx.adapter, ctx.remoteJid);
 }
 
@@ -75,10 +82,10 @@ function runInit() {
 }
 
 module.exports = [
-    { aliases: ['/pausar', '/pg', '/pause', '/stop'], run: runPausar },
-    { aliases: ['/reanudar', '/ag', '/resume', '/start', '/run'], run: runReanudar },
-    { aliases: ['/info', '/whoami'], run: runInfo },
-    { aliases: ['/estado', '/e', '/menu', '/status', '/help', '/admin'], run: runEstado },
-    { aliases: ['/init', '/startguide', '/guia'], run: runInit },
-    { aliases: ['/reset-clean', '/fclean'], run: runResetClean }
+    def('pausar', runPausar),
+    def('reanudar', runReanudar),
+    def('info', runInfo),
+    def('estado', runEstado),
+    def('init', runInit),
+    def('reset-clean', runResetClean)
 ];

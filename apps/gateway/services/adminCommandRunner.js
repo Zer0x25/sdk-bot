@@ -51,7 +51,7 @@ async function runAdminCommand(input, context = {}) {
     const replies = [];
     const commandLine = text.startsWith('/') ? text : `/${text}`;
     try {
-        await handleAdminCommand(commandLine, ADMIN_JID, makeVirtualSock(replies, context), /** @type {any} */ ({}));
+        await handleAdminCommand(commandLine, ADMIN_JID, makeVirtualSock(replies, context), /** @type {any} */ ({}), null, null, context.surface);
         return { ok: true, replies };
     } catch (e) {
         const { errMsg } = require('./logger');

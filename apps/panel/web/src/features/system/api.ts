@@ -17,6 +17,20 @@ export interface AdminCommandResult {
   replies: AdminCommandReply[];
 }
 
+export type CommandCategory = 'control' | 'access' | 'contacts' | 'profiles' | 'broadcast' | 'system';
+
+export interface AdminCommandCatalogEntry {
+  key: string;
+  category: CommandCategory;
+  categoryLabel: string;
+  description: string;
+  usage: string;
+  aliases: string[];
+  examples: string[];
+  destructive: boolean;
+  surfaces: string[];
+}
+
 export interface SystemActionResult {
   success: boolean;
   message: string;
@@ -77,6 +91,28 @@ function parseActionResult(payload: Record<string, unknown>): SystemActionResult
 
 export async function getSystemStatus(signal?: AbortSignal): Promise<SystemStatus> {
   return requestJson('/status', {}, signal);
+}
+
+function parseCatalog(payload: Record<string, unknown>): AdminCommandCatalogEntry[] {
+  if (!Array.isArray(payload.commands)) return [];
+  return payload.commands.flatMap((value): AdminCommandCatalogEntry[] => {
+    if (!isRecord(value) || typeof value.key !== 'string' || typeof value.description !== 'string') return [];
+    return [{
+      key: value.key,
+      category: (typeof value.category === 'string' ? value.category : 'system') as CommandCategory,
+      categoryLabel: typeof value.categoryLabel === 'string' ? value.categoryLabel : '',
+      description: value.description,
+      usage: typeof value.usage === 'string' ? value.usage : '',
+      aliases: Array.isArray(value.aliases) ? value.aliases.filter((alias): alias is string => typeof alias === 'string') : [],
+      examples: Array.isArray(value.examples) ? value.examples.filter((example): example is string => typeof example === 'string') : [],
+      destructive: value.destructive === true,
+      surfaces: Array.isArray(value.surfaces) ? value.surfaces.filter((surface): surface is string => typeof surface === 'string') : []
+    }];
+  });
+}
+
+export async function getCommands(signal?: AbortSignal): Promise<AdminCommandCatalogEntry[]> {
+  return parseCatalog(await requestJson('/commands', {}, signal));
 }
 
 export async function sendAdminCommand(command: string): Promise<AdminCommandResult> {

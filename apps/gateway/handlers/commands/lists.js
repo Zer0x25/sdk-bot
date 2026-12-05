@@ -4,6 +4,7 @@
 const { getContactsDB } = require('../../services/db');
 const { setNumberState, ignoreAllAgendaContacts } = require('../../services/stateService');
 const { resolveTarget, syntaxError, getGlobalMode, summarizeListCounts, whatsappTargetContext } = require('../commandHelpers');
+const { def } = require('../commandCatalog');
 
 async function runIgnorar({ queryParam, targetAdapter }) {
     if (!queryParam) return resolveTarget(null, 'ignorar').error;
@@ -81,15 +82,15 @@ function runListas() {
     }).join('\n') : "Ninguno";
 
     return `📋 *ESTADO DE LISTAS DE ATENCIÓN*\n━━━━━━━━━━━━━━━━━━━━━━\n` +
-        `⚙️ **Modo Global:** ${modeStr}\n\n` +
-        `🚫 **Lista de Ignorados (${ignored}):**\n${ignoredText}\n\n` +
-        `✅ **Lista de Permitidos Explícitos (${allowed}):**\n${allowedText}\n━━━━━━━━━━━━━━━━━━━━━━\n` +
+        `⚙️ *Modo Global:* ${modeStr}\n\n` +
+        `🚫 *Lista de Ignorados (${ignored}):*\n${ignoredText}\n\n` +
+        `✅ *Lista de Permitidos Explícitos (${allowed}):*\n${allowedText}\n━━━━━━━━━━━━━━━━━━━━━━\n` +
         `💡 *Usa \`/i <num|agenda|*>\`, \`/p <num|*>\` o \`/q <num|*>\`.*`;
 }
 
 module.exports = [
-    { aliases: ['/ignorar', '/i', '/b', '/ignore'], run: runIgnorar },
-    { aliases: ['/permitir', '/p', '/allow'], run: runPermitir },
-    { aliases: ['/quitar', '/q', '/remove', '/rem'], run: runQuitar },
-    { aliases: ['/listas', '/lista', '/l', '/list'], run: runListas }
+    def('ignorar', runIgnorar),
+    def('permitir', runPermitir),
+    def('quitar', runQuitar),
+    def('listas', runListas)
 ];

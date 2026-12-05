@@ -50,27 +50,12 @@ async function sendTelegramMessage(message, overrideToken = null, overrideChatId
 }
 
 /**
- * Menú de comandos del bot (única fuente de verdad).
+ * Menú de comandos del bot (derivado del catálogo único).
  * El adaptador de Telegram lo reutiliza para que el menú que ve el usuario
  * en la app no dependa de qué proceso registró setMyCommands al final.
  */
-const TELEGRAM_MENU_COMMANDS = [
-    { command: "estado", description: "Ver estado y panel principal" },
-    { command: "ia", description: "Dar el control del chat a la IA" },
-    { command: "humano", description: "Tomar control manual (Pausar IA)" },
-    { command: "limpiar", description: "Borrar la memoria de este chat" },
-    { command: "contactos", description: "Ver agenda de contactos" },
-    { command: "buscar", description: "Buscar un contacto" },
-    { command: "nombre", description: "Renombrar un contacto" },
-    { command: "ignorar", description: "Ignorar (bloquear) un contacto" },
-    { command: "permitir", description: "Permitir a un contacto hablar con la IA" },
-    { command: "quitar", description: "Borrar contacto de listas" },
-    { command: "listas", description: "Ver listas de control de acceso" },
-    { command: "perfil", description: "Asignar un perfil de IA distinto" },
-    { command: "broadcast", description: "Enviar mensaje masivo" },
-    { command: "pausar", description: "Apagar globalmente el bot" },
-    { command: "reanudar", description: "Encender globalmente el bot" }
-];
+const { telegramMenuCommands } = require('../handlers/commandCatalog');
+const TELEGRAM_MENU_COMMANDS = telegramMenuCommands();
 
 /** Clasifica la respuesta de getUpdates para decidir reacción y backoff. */
 function classifyPollResponse(payload) {

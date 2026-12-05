@@ -1,5 +1,5 @@
 import { usePanelSession } from '../../app/usePanelSession';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity, Database, Download, HardDrive, Pause, Play, Power, RefreshCw,
@@ -7,12 +7,14 @@ import {
 } from 'lucide-react';
 import {
   clearSystemLogs,
+  getCommands,
   getSystemStatus,
   resetFactory,
   resetWhatsAppSession,
   restartGateway,
   sendAdminCommand,
   startBrain,
+  type AdminCommandCatalogEntry,
   type AdminCommandReply,
   type SystemComponent,
   SystemApiError
@@ -41,6 +43,9 @@ type FactoryStep = 'closed' | 'reading' | 'writing' | 'submitting' | 'uncertain'
 const MAX_COMMAND_LENGTH = 4000;
 const MAX_LOG_LINES = 800;
 const MAX_DOCUMENT_BASE64_LENGTH = 8_000_000;
+const MAX_TERMINAL_ENTRIES = 30;
+const MAX_COMMAND_HISTORY = 50;
+const QUICK_COMMAND_KEYS = ['estado', 'listas', 'contactos', 'pausar', 'reanudar'];
 
 function asRecord(value: unknown): RecordValue {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as RecordValue : {};
@@ -142,6 +147,12 @@ export function SystemPage() {
   const [commandError, setCommandError] = useState<string | null>(null);
   const [terminalEntries, setTerminalEntries] = useState<TerminalEntry[]>([]);
   const terminalSequence = useRef(0);
+  const [commandHistory, setCommandHistory] = useState<string[]>([]);
+  const historyIndex = useRef(-1);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(0);
+  const [pendingDestructive, setPendingDestructive] = useState<string | null>(null);
+  const commandInput = useRef<HTMLInputElement>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState(false);
   const [factoryStep, setFactoryStep] = useState<FactoryStep>('closed');
@@ -159,10 +170,19 @@ export function SystemPage() {
     staleTime: 5_000
   });
 
+  const commandsQuery = useQuery({
+    queryKey: ['system', 'commands'],
+    queryFn: ({ signal }) => getCommands(signal),
+    enabled: canManage,
+    staleTime: Infinity,
+    retry: false
+  });
+  const catalog = commandsQuery.data ?? [];
+
   const commandMutation = useMutation({
     mutationFn: sendAdminCommand,
     onSuccess: async (result, command) => {
-      setTerminalEntries(current => [{ id: ++terminalSequence.current, command, replies: result.replies, failed: !result.ok }, ...current].slice(0, 30));
+      setTerminalEntries(current => [{ id: ++terminalSequence.current, command, replies: result.replies, failed: !result.ok }, ...current].slice(0, MAX_TERMINAL_ENTRIES));
       setCommandText('');
       setCommandError(null);
       await queryClient.invalidateQueries({ queryKey: ['system', 'status'] });
@@ -336,6 +356,83 @@ export function SystemPage() {
   const cleanConfirmationMatches = factoryWord.trim().toUpperCase() === 'BORRAR-TODO';
   const visibleLogs = logs.filter(line => levelAccepted(line.level, logLevel));
 
+  const suggestions = useMemo(() => {
+    const text = commandText.trimStart().toLowerCase();
+    if (!text.startsWith('/') || text.length < 2) return [] as Array<{ entry: AdminCommandCatalogEntry; value: string }>;
+    const exact = catalog.some(entry => `/${entry.key}` === text || entry.aliases.includes(text));
+    if (exact) return [] as Array<{ entry: AdminCommandCatalogEntry; value: string }>;
+    /** @type {Array<{ entry: AdminCommandCatalogEntry; value: string }>} */
+    const matches = [];
+    for (const entry of catalog) {
+      const alias = entry.aliases.find(candidate => candidate.startsWith(text));
+      if (alias) matches.push({ entry, value: alias });
+      else if (`/${entry.key}`.startsWith(text)) matches.push({ entry, value: `/${entry.key}` });
+    }
+    return matches.slice(0, 8);
+  }, [commandText, catalog]);
+
+  const quickCommands = useMemo(
+    () => QUICK_COMMAND_KEYS
+      .map(key => catalog.find(entry => entry.key === key))
+      .filter((entry): entry is AdminCommandCatalogEntry => entry !== undefined),
+    [catalog]
+  );
+
+  const matchedEntry = useMemo(() => {
+    const text = commandText.trim().toLowerCase();
+    if (!text.startsWith('/')) return null;
+    return catalog.find(entry => `/${entry.key}` === text || entry.aliases.includes(text)) || null;
+  }, [commandText, catalog]);
+
+  function pushHistory(command: string) {
+    setCommandHistory(current =>
+      [command, ...current.filter((item, index) => index !== 0 || item !== command)].slice(0, MAX_COMMAND_HISTORY));
+    historyIndex.current = -1;
+  }
+
+  function executeCommand(command: string) {
+    pushHistory(command);
+    setCommandError(null);
+    setSuggestionsOpen(false);
+    setPendingDestructive(null);
+    commandMutation.mutate(command);
+  }
+
+  function navigateHistory(direction: 'older' | 'newer') {
+    if (!commandHistory.length) return;
+    const next = direction === 'older'
+      ? (historyIndex.current < 0 ? 0 : Math.min(commandHistory.length - 1, historyIndex.current + 1))
+      : (historyIndex.current <= 0 ? -1 : historyIndex.current - 1);
+    historyIndex.current = next;
+    setCommandText(next < 0 ? '' : commandHistory[next]);
+    setSuggestionsOpen(false);
+    setPendingDestructive(null);
+  }
+
+  function applySuggestion(value: string) {
+    setCommandText(value);
+    setSuggestionsOpen(false);
+    setActiveSuggestion(0);
+    setPendingDestructive(null);
+    commandInput.current?.focus();
+  }
+
+  function onCommandKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown') {
+      if (suggestionsOpen && suggestions.length) {
+        event.preventDefault(); setActiveSuggestion(index => (index + 1) % suggestions.length);
+      } else if (!suggestionsOpen) { event.preventDefault(); navigateHistory('newer'); }
+    } else if (event.key === 'ArrowUp') {
+      if (suggestionsOpen && suggestions.length) {
+        event.preventDefault(); setActiveSuggestion(index => (index - 1 + suggestions.length) % suggestions.length);
+      } else if (!suggestionsOpen) { event.preventDefault(); navigateHistory('older'); }
+    } else if (event.key === 'Escape') {
+      setSuggestionsOpen(false); setPendingDestructive(null);
+    } else if (event.key === 'Tab' && suggestionsOpen && suggestions[activeSuggestion]) {
+      event.preventDefault(); applySuggestion(suggestions[activeSuggestion].value);
+    }
+  }
+
   function runCommand(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const command = commandText.trim();
@@ -344,8 +441,28 @@ export function SystemPage() {
       setCommandError(`El comando supera el límite de ${MAX_COMMAND_LENGTH} caracteres.`);
       return;
     }
-    setCommandError(null);
-    commandMutation.mutate(command);
+    if (suggestionsOpen && suggestions[activeSuggestion]) {
+      applySuggestion(suggestions[activeSuggestion].value);
+      return;
+    }
+    const normalized = command.toLowerCase();
+    const entry = catalog.find(candidate => `/${candidate.key}` === normalized || candidate.aliases.includes(normalized));
+    if (entry?.destructive) {
+      setPendingDestructive(command);
+      setSuggestionsOpen(false);
+      return;
+    }
+    executeCommand(command);
+  }
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback('Copiado al portapapeles.');
+      setFeedbackError(false);
+    } catch {
+      setCommandError('No se pudo copiar al portapapeles.');
+    }
   }
 
   function toggleBot() {
@@ -511,26 +628,92 @@ export function SystemPage() {
             <div className="system-section-heading">
               <div><p className="eyebrow"><Terminal aria-hidden="true" size={13} /> Comandos</p><h2 id="system-terminal-title">Consola administrativa</h2></div>
             </div>
-            <p className="system-help">Ejecuta los comandos del chat administrativo mediante el mismo manejador. No es una shell del sistema operativo.</p>
-            <form className="system-terminal-form" onSubmit={runCommand}>
-              <label className="visually-hidden" htmlFor="system-command-input">Comando administrativo</label>
-              <input id="system-command-input" value={commandText} onChange={event => setCommandText(event.currentTarget.value)}
-                maxLength={MAX_COMMAND_LENGTH} autoComplete="off" placeholder="Ej.: /estado o /pausar" disabled={commandMutation.isPending || botToggleMutation.isPending} />
-              <button className="system-primary-button" type="submit" disabled={commandMutation.isPending || botToggleMutation.isPending || !commandText.trim()}>
-                <Terminal aria-hidden="true" size={14} /> {commandMutation.isPending ? 'Ejecutando…' : 'Ejecutar'}
-              </button>
-            </form>
-            <p className="system-character-count">{commandText.length} / {MAX_COMMAND_LENGTH} caracteres</p>
+            <p className="system-help">Ejecuta los comandos del chat administrativo mediante el mismo manejador. No es una shell del sistema operativo. Usa <code>↑</code>/<code>↓</code> para el historial y <code>Tab</code> para completar.</p>
+            {quickCommands.length > 0 && (
+              <div className="system-command-chips" aria-label="Comandos rápidos">
+                {quickCommands.map(entry => (
+                  <button className="system-chip" type="button" key={entry.key} onClick={() => applySuggestion(`/${entry.key}`)}>
+                    {`/${entry.key}`}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="system-terminal-composer">
+              <form className="system-terminal-form" onSubmit={runCommand}>
+                <label className="visually-hidden" htmlFor="system-command-input">Comando administrativo</label>
+                <input ref={commandInput} id="system-command-input" value={commandText}
+                  onChange={event => {
+                    setCommandText(event.currentTarget.value);
+                    setSuggestionsOpen(true);
+                    setActiveSuggestion(0);
+                    setPendingDestructive(null);
+                  }}
+                  onKeyDown={onCommandKeyDown} onFocus={() => setSuggestionsOpen(true)}
+                  maxLength={MAX_COMMAND_LENGTH} autoComplete="off" placeholder="Ej.: /estado o /pausar"
+                  role="combobox" aria-expanded={suggestionsOpen && suggestions.length > 0}
+                  aria-controls="system-command-suggestions" aria-autocomplete="list"
+                  disabled={commandMutation.isPending || botToggleMutation.isPending} />
+                <button className="system-primary-button" type="submit" disabled={commandMutation.isPending || botToggleMutation.isPending || !commandText.trim()}>
+                  <Terminal aria-hidden="true" size={14} /> {commandMutation.isPending ? 'Ejecutando…' : 'Ejecutar'}
+                </button>
+              </form>
+              {suggestionsOpen && suggestions.length > 0 && (
+                <ul className="system-suggestions" id="system-command-suggestions" role="listbox" aria-label="Sugerencias de comandos">
+                  {suggestions.map((suggestion, index) => (
+                    <li key={suggestion.entry.key} role="option" aria-selected={index === activeSuggestion}
+                      className={index === activeSuggestion ? 'is-active' : ''}>
+                      <button className="system-suggestion" type="button" tabIndex={-1}
+                        onMouseDown={event => event.preventDefault()}
+                        onMouseEnter={() => setActiveSuggestion(index)}
+                        onClick={() => applySuggestion(suggestion.value)}>
+                        <code>{suggestion.value}</code>
+                        <span>{suggestion.entry.description}{suggestion.entry.destructive ? ' ⚠️' : ''}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {pendingDestructive && (
+              <div className="system-destructive-confirm" role="alert">
+                <p>⚠️ <code>{pendingDestructive}</code> es un comando destructivo. Confirma solo si sabes lo que hace.</p>
+                <div className="system-destructive-actions">
+                  <button className="system-danger-button" type="button" disabled={commandMutation.isPending}
+                    onClick={() => executeCommand(pendingDestructive)}>
+                    <Trash2 aria-hidden="true" size={14} /> Confirmar
+                  </button>
+                  <button className="system-secondary-button" type="button" onClick={() => setPendingDestructive(null)}>Cancelar</button>
+                </div>
+              </div>
+            )}
+            <div className="system-terminal-meta">
+              <span className="system-character-count">{commandText.length} / {MAX_COMMAND_LENGTH} caracteres</span>
+              {matchedEntry && <span className={`system-command-badge${matchedEntry.destructive ? ' is-destructive' : ''}`}>
+                /{matchedEntry.key} · {matchedEntry.categoryLabel}{matchedEntry.destructive ? ' · destructivo' : ''}
+              </span>}
+              {terminalEntries.length > 0 && (
+                <button className="system-secondary-button system-terminal-clear" type="button"
+                  onClick={() => { setTerminalEntries([]); setCommandError(null); }} disabled={commandMutation.isPending}>
+                  <Trash2 aria-hidden="true" size={14} /> Limpiar salida
+                </button>
+              )}
+            </div>
             {commandError && <p className="system-inline-error" role="alert">{commandError}</p>}
             {terminalEntries.length > 0 ? <div className="system-terminal-output" aria-label="Historial de comandos">
               {terminalEntries.map(entry => <article className={`system-terminal-entry${entry.failed ? ' is-error' : ''}`} key={entry.id}>
-                <code className="system-terminal-command">$ {entry.command}</code>
+                <div className="system-terminal-entry-head">
+                  <code className="system-terminal-command">$ {entry.command}</code>
+                  <button className="system-terminal-copy" type="button" onClick={() => void copyText(entry.command)}>Copiar</button>
+                </div>
                 {entry.replies.length === 0 ? <p className="system-terminal-empty">(sin respuesta)</p> : entry.replies.map((reply, index) => (
                   <div className="system-terminal-reply" key={`${entry.id}-${index}`}>
                     {reply.type === 'document' ? <>
                       <button className="system-download-button" type="button" onClick={() => downloadReply(reply)}><Download aria-hidden="true" size={14} /> Descargar {reply.fileName || 'archivo'}</button>
                       {reply.caption && <p>{reply.caption.slice(0, 1000)}</p>}
-                    </> : <pre>{(reply.text || JSON.stringify(reply)).slice(0, 20_000)}</pre>}
+                    </> : <>
+                      <pre>{(reply.text || JSON.stringify(reply)).slice(0, 20_000)}</pre>
+                      <button className="system-terminal-copy" type="button" onClick={() => void copyText(reply.text || '')}>Copiar</button>
+                    </>}
                   </div>
                 ))}
               </article>)}

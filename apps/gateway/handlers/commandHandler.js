@@ -5,13 +5,15 @@ const log = cat("COMANDO");
 const logError = cat("ERROR");
 const { createRateLimiter } = require('../services/rateLimit');
 const { extractPhoneFromQuoted, chunkAdminText } = require('./commandHelpers');
+const { findClosest } = require('./commandCatalog');
 const { getEffectiveSnapshot } = require('../services/configRegistry');
 
 /**
  * 🧩 Definición de un comando admin en la tabla de registro
  * @typedef {Object} CommandDef
+ * @property {string} key
  * @property {string[]} aliases
- * @property {(ctx: {adapter: any, targetAdapter?: any, remoteJid: string, queryParam: string, rawMsg: any}) => (string|null) | Promise<string|null>} run
+ * @property {(ctx: {adapter: any, targetAdapter?: any, remoteJid: string, queryParam: string, rawMsg: any, command?: string, key?: string, surface?: string}) => (string|null) | Promise<string|null>} run
  */
 
 /** @type {CommandDef[]} */
@@ -24,8 +26,7 @@ const contactsCommands = /** @type {CommandDef[]} */ (require('./commands/contac
 const systemCommands = /** @type {CommandDef[]} */ (require('./commands/system'));
 /** @type {CommandDef[]} */
 const broadcastCommands = /** @type {CommandDef[]} */ (require('./commands/broadcast'));
-/** @type {CommandDef[] & {handleProfileUpload: (ctx: any) => Promise<any>}} */
-const profilesModule = /** @type {CommandDef[] & {handleProfileUpload: (ctx: any) => Promise<any>}} */ (require('./commands/profiles'));
+const profilesModule = /** @type {any} */ (require('./commands/profiles'));
 
 // -------------------------------------------------------------
 // 📋 TABLA DE REGISTRO DE COMANDOS (aliases -> handler)
@@ -41,7 +42,12 @@ const COMMANDS = [
 
 const commandRegistry = new Map();
 for (const def of COMMANDS) {
+    if (!def.key) throw new Error('Comando sin clave canónica en el catálogo.');
     for (const alias of def.aliases) {
+        // Guarda de desarrollo: un alias duplicado sobrescribiría en silencio.
+        if (commandRegistry.has(alias)) {
+            throw new Error(`Alias de comando duplicado: ${alias} (${def.key}).`);
+        }
         commandRegistry.set(alias, def);
     }
 }
@@ -69,8 +75,9 @@ function getCommandStats() {
  * @param {import('../services/metadataService.js').UserMetadata} metadata
  * @param {any} [rawMsg]
  * @param {any} [targetAdapter]
+ * @param {'panel'|'whatsapp'|'telegram'|undefined} [surface]
  */
-async function handleAdminCommand(textMessage, remoteJid, adapter, metadata, rawMsg = null, targetAdapter = null) {
+async function handleAdminCommand(textMessage, remoteJid, adapter, metadata, rawMsg = null, targetAdapter = null, surface = undefined) {
     commandStats.adminCommands += 1;
     commandStats.lastCommandAt = new Date().toISOString();
     const snap = getEffectiveSnapshot();
@@ -104,9 +111,11 @@ async function handleAdminCommand(textMessage, remoteJid, adapter, metadata, raw
         const whatsappAdapter = targetAdapter?.channelName === 'whatsapp' || targetAdapter?.channel === 'whatsapp'
             ? targetAdapter
             : adapter?.channelName === 'whatsapp' || adapter?.channel === 'whatsapp' ? adapter : null;
-        adminResponse = await def.run({ adapter, targetAdapter: whatsappAdapter, remoteJid, queryParam, rawMsg });
+        adminResponse = await def.run({ adapter, targetAdapter: whatsappAdapter, remoteJid, queryParam, rawMsg,
+            command, key: def.key, surface });
     } else {
-        adminResponse = `⚠️ Comando no reconocido: *${command}*. Usa \`/e\` o \`/estado\` para ver el menú.`;
+        const suggestion = findClosest(command);
+        adminResponse = `⚠️ Comando no reconocido: *${command}*.${suggestion ? ` ¿Quisiste decir *${suggestion}*?` : ''} Usa \`/e\` o \`/estado\` para ver el menú.`;
     }
 
     // ✂️ Enviar por partes si la respuesta es demasiado larga (WhatsApp rechaza >~4096 chars)
