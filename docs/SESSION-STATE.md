@@ -2928,3 +2928,11 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `/api/profiles/inheritance` (el bus la leía como clave «inheritance» → 404).
   Ahora usa `/v1/profiles/inheritance`; la prueba del asistente verifica override
   y contador reales. Ver BACKLOG.
+
+## Despliegue del cierre U-A — 2026-12-05
+
+- Reconstrucción y recreación única de `panel` y `gateway`; WhatsApp cerró con
+  `statusCode=405 loggedOut=false` y reconectó. Contenedores healthy.
+- Live en `127.0.0.1:5201/inbox/assistant`: herencia `200` con 4 overrides
+  abiertos, enlace «Editar el perfil… en Contactos», **0 mutaciones** y
+  **0 errores de página**.
