@@ -1111,15 +1111,35 @@ async function routeApi(req, res, pathname, params, requestBody, effects) {
                 .catch(e => sendJson(res, 500, { error: errMsg(e) }));
         }
         if (req.method === 'DELETE') {
-            return deleteProfileFile(key)
-                .then(result => {
-                    if (!result) return sendJson(res, 502, { success: false, message: 'Brain sin respuesta' });
-                    if (result.success !== true) {
-                        return sendJson(res, 400, { success: false, message: result.detail || result.message || 'Perfil no eliminado' });
-                    }
-                    sendJson(res, 200, result);
-                })
-                .catch(e => sendJson(res, 500, { error: errMsg(e) }));
+            let globalKey = 'default';
+            try { globalKey = getGlobalPolicy()?.globalProfileKey || 'default'; } catch { /* settings aún no listas */ }
+            if (key === globalKey) {
+                return sendJson(res, 409, {
+                    success: false, code: 'PROFILE_IN_USE',
+                    message: `El perfil «${key}» es el perfil global. Cambia el perfil global antes de eliminarlo.`
+                });
+            }
+            const checkUsage = effects.profileUsageCount
+                ? effects.profileUsageCount(key).catch(() => { throw new BoundaryError(503, 'SERVICE_UNAVAILABLE', 'No se pudo comprobar el uso del perfil.'); })
+                : Promise.resolve(0);
+            return checkUsage.then(count => {
+                if (count > 0) {
+                    return sendJson(res, 409, {
+                        success: false, code: 'PROFILE_IN_USE', count,
+                        message: `El perfil «${key}» está asignado a ${count} conversación(es). Reasígnalas antes de eliminarlo.`
+                    });
+                }
+                return deleteProfileFile(key)
+                    .then(result => {
+                        if (!result) return sendJson(res, 502, { success: false, message: 'Brain sin respuesta' });
+                        if (result.success !== true) {
+                            return sendJson(res, 400, { success: false, message: result.detail || result.message || 'Perfil no eliminado' });
+                        }
+                        sendJson(res, 200, result);
+                    })
+                    .catch(e => sendJson(res, 500, { error: errMsg(e) }));
+            }).catch(e => sendJson(res, e instanceof BoundaryError ? 503 : 500,
+                { success: false, message: errMsg(e) }));
         }
     }
 
@@ -1150,7 +1170,11 @@ function startInternalBus(opts = {}) {
     const effects = {
         ...createLegacyProcessEffects(lifecycle, opts.processEffectDeps),
         requestFactoryReset: opts.requestFactoryReset || requestCoordinatedFactoryReset,
-        scheduleResetRestart: opts.scheduleResetRestart || scheduleResetRestart
+        scheduleResetRestart: opts.scheduleResetRestart || scheduleResetRestart,
+        profileUsageCount: opts.profileUsageCount || (async key => {
+            if (!opts.archive?.countConversationsByProfile) return 0;
+            return await opts.archive.countConversationsByProfile({ profileKey: key });
+        })
     };
     const server = http.createServer(async (req, res) => {
         let u;

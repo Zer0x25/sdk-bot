@@ -14,7 +14,7 @@ function jsonResponse(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 }
 
-function installAssistantApi(options: { canManage?: boolean; failSave?: boolean } = {}) {
+function installAssistantApi(options: { canManage?: boolean; failSave?: boolean; globalProfileKey?: string } = {}) {
   const profiles = new Map([['ventas', initialProfile], ['default', secondProfile]]);
   const calls: Array<{ path: string; method: string; body: unknown }> = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -28,7 +28,7 @@ function installAssistantApi(options: { canManage?: boolean; failSave?: boolean 
         id: actorId, displayName: 'Operador',
         capabilities: options.canManage ? ['conversations:read', 'admin:write'] : ['conversations:read']
       },
-      policy: { globalMode: 'ignored_all', globalPaused: false, globalProfileKey: 'default', policyVersion: '1' }, snapshot
+      policy: { globalMode: 'ignored_all', globalPaused: false, globalProfileKey: options.globalProfileKey ?? 'default', policyVersion: '1' }, snapshot
     });
     if (url.pathname === '/api/v1/profiles') return jsonResponse({ items: [
       { key: 'default', name: 'Predeterminado', description: 'Perfil base', usage: 'global' },
@@ -251,5 +251,22 @@ describe('assistant profile management', () => {
 
     await waitFor(() => expect(calls.some(call => call.path === '/api/profiles/ventas' && call.method === 'DELETE')).toBe(true));
     expect(await screen.findByText('Perfil «ventas» eliminado.')).toBeInTheDocument();
+  });
+
+  it('blocks deleting the global profile and links to Contacts', async () => {
+    const user = userEvent.setup();
+    const { calls } = installAssistantApi({ canManage: true, globalProfileKey: 'ventas' });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderAssistant();
+
+    await screen.findByRole('option', { name: /Ventas/ });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Perfil seleccionado' }), 'ventas');
+    await screen.findByRole('textbox', { name: 'Archivo Markdown' });
+    await user.click(screen.getByRole('button', { name: 'Eliminar' }));
+
+    expect(await screen.findByText(/es el perfil global/)).toBeInTheDocument();
+    expect(calls.some(call => call.path === '/api/profiles/ventas' && call.method === 'DELETE')).toBe(false);
+    expect(screen.getByRole('link', { name: /Editar el perfil de una conversación en Contactos/ }))
+      .toHaveAttribute('href', '/inbox/contacts');
   });
 });

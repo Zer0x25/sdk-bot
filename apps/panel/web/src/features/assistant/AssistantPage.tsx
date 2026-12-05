@@ -274,8 +274,16 @@ export function AssistantPage() {
   }
 
   function removeProfile() {
-    if (!selectedKey || selectedKey === 'default' || deleteMutation.isPending || !confirmDiscard()) return;
-    if (!window.confirm(`¿Eliminar el perfil «${selectedKey}»? Los contactos asignados pasarán al perfil predeterminado.`)) return;
+    if (!selectedKey || deleteMutation.isPending || !confirmDiscard()) return;
+    if (selectedKey === 'default') {
+      setMessage('El perfil «default» es el perfil base del bot y no se puede eliminar.');
+      return;
+    }
+    if (selectedKey === globalProfileKey) {
+      setMessage(`El perfil «${selectedKey}» es el perfil global. Cambia el perfil global antes de eliminarlo.`);
+      return;
+    }
+    if (!window.confirm(`¿Eliminar el perfil «${selectedKey}»? Si está asignado a conversaciones, la operación se rechazará; reasígnalas primero.`)) return;
     setMessage(null);
     setError(null);
     deleteMutation.mutate(selectedKey);
@@ -338,7 +346,7 @@ export function AssistantPage() {
           <div><p className="eyebrow">Comportamiento global</p><h2 id="assistant-summary-title">Perfil global</h2>
             <p>Clave <code>{globalProfileKey}</code>. Las conversaciones sin override heredan este perfil.</p></div>
           <div><p className="eyebrow">Herencia</p><h2>Overrides activos</h2>
-            <p>{overrideCount} conversación(es) con perfil asignado.</p></div>
+            <p>{overrideCount} conversación(es) abierta(s) con perfil asignado.</p></div>
           {inheritanceQuery.isError && <p className="assistant-field-hint">No se pudo cargar la herencia de perfiles.</p>}
           {inheritanceItems.length > 0 && <ul className="assistant-inheritance-list">
             {inheritanceItems.slice(0, 20).map(item => <li key={item.conversationId}>
@@ -347,6 +355,7 @@ export function AssistantPage() {
             </li>)}
           </ul>}
           {inheritanceItems.length > 20 && <p className="assistant-field-hint">Se muestran los primeros 20 resultados; la lista completa está paginada en la API.</p>}
+          <p className="assistant-field-hint"><Link to="/contacts" onClick={guardAssistantLink}>Editar el perfil de una conversación en Contactos</Link></p>
         </section>
       )}
 

@@ -886,7 +886,8 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                     if (!candidate || !validate('Id', candidate.id).valid) throw invalid('Cursor inválido.');
                     position = candidate;
                 }
-                const rows = await archive.conversationRows({ before: position, limit: limit + 1 });
+                // El resumen de herencia es accionable: solo conversaciones abiertas.
+                const rows = await archive.conversationRows({ before: position, limit: limit + 1, lifecycle: 'open' });
                 const hasMore = rows.length > limit;
                 const pageRows = hasMore ? rows.slice(0, limit) : rows;
                 const items = pageRows.map(row => ({

@@ -257,13 +257,14 @@ Criterios globales:
 - Cerrar con commit local y actualizar ROADMAP/SESSION-STATE/BACKLOG; publicar
   es acción separada.
 
-## 8. Preguntas abiertas para aprobación
+## 8. Decisiones cerradas (2026-12-05)
 
-1. ¿El resumen de herencia debe mostrar todas las conversaciones con override o
-   solo las abiertas/no resueltas?
-2. Al eliminar un perfil global, ¿preferimos bloquear hasta reasignar o exigir
-   elegir `default` en la misma confirmación?
-3. El resultado de la prueba de generación es durable por proveedor/modelo.
-   ¿Debe expirar (por ejemplo, 30 días) o conservarse hasta una nueva prueba?
-4. ¿Queremos incluir en esta spec la edición del perfil por conversación desde
-   `/inbox/contacts`, o mantenerla como enlace a Contactos?
+1. **Herencia**: el resumen muestra solo conversaciones abiertas/no resueltas
+   (`lifecycle=open`); el total de overrides se expone como contexto.
+2. **Borrado de perfil en uso**: se bloquea hasta reasignar. Si el perfil es el
+   global o está asignado a conversaciones, `DELETE /profiles/{key}` responde
+   `409 PROFILE_IN_USE` con el contador; nunca se sustituye silenciosamente.
+3. **`lastTest`**: no expira; se conserva hasta una nueva prueba y la UI muestra
+   la antigüedad.
+4. **Perfil por conversación**: se mantiene en `/inbox/contacts`; el asistente
+   enlaza a Contactos en lugar de duplicar la edición.

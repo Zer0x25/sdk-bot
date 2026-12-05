@@ -23,7 +23,7 @@ const READ_ONLY_METHODS = new Set(['snapshot','telegramCursor','pendingLegacyDis
     'controlPolicy','controlOperation','pendingControlOperations','controlTargets','controlByIdentity',
     'pendingResumeMessages','shouldProcessArchivedInbound',
     'outboundIntent','outboundIntents','outboundIntentMatchesPayload',
-    'conversation','conversations','conversationRows','conversationView','conversationAddress','accounts','messages','messagePage','searchMessages','messageByProviderId','aiContext',
+    'conversation','conversations','conversationRows','conversationView','conversationAddress','countConversationsByProfile','accounts','messages','messagePage','searchMessages','messageByProviderId','aiContext',
     'events','eventsPage','diagnostics','recoveryCheckpoint','summary','attachmentTarget','attachment','attachmentRegistry','pendingAttachmentDeletions',
     'assistantToolInvocation','assistantToolInvocations','pauseMaintenance','close']);
 function fail(code) { throw Object.assign(new Error(code), { code }); }
@@ -2351,16 +2351,26 @@ function conversationPage(input = {}) {
     }
     return all('SELECT * FROM conversations ORDER BY last_activity_at DESC,id DESC LIMIT ?', limit);
 }
+function countConversationsByProfile(input = {}) {
+    if (typeof input.profileKey !== 'string' || !/^[A-Za-z0-9_.-]{1,80}$/.test(input.profileKey)) fail('INVALID_PROFILE_KEY');
+    const row = one('SELECT COUNT(*) AS n FROM conversations WHERE profile_key=?', input.profileKey);
+    return row?.n ?? 0;
+}
 function conversationRows(input = {}) {
     if (input.actorId !== undefined) assertValid('Id', input.actorId);
     if (input.accountId !== undefined && input.accountId !== null) assertValid('Id', input.accountId);
     if (input.channel !== undefined && input.channel !== null && !['whatsapp', 'telegram'].includes(input.channel)) fail('INVALID_CHANNEL');
+    if (input.lifecycle !== undefined && input.lifecycle !== null && !['open', 'resolved'].includes(input.lifecycle)) fail('INVALID_LIFECYCLE');
+    if (input.profileKey !== undefined && input.profileKey !== null
+        && (typeof input.profileKey !== 'string' || !/^[A-Za-z0-9_.-]{1,80}$/.test(input.profileKey))) fail('INVALID_PROFILE_KEY');
     const limit = input.limit ?? 250;
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) fail('INVALID_LIMIT');
     const params = [input.actorId ?? ''];
     let where = [];
     if (input.accountId) { where.push('c.account_id=?'); params.push(input.accountId); }
     if (input.channel) { where.push('a.channel=?'); params.push(input.channel); }
+    if (input.lifecycle) { where.push('c.lifecycle=?'); params.push(input.lifecycle); }
+    if (input.profileKey) { where.push('c.profile_key=?'); params.push(input.profileKey); }
     if (input.before) {
         assertValid('Id', input.before.id);
         if (input.before.lastActivityAt === null) {
@@ -2794,6 +2804,7 @@ function dispatch(method, input) {
         case 'conversation': assertValid('Id', input); return one('SELECT * FROM conversations WHERE id=?', input) ?? null;
         case 'conversations': return conversationPage(input);
         case 'conversationRows': return conversationRows(input);
+        case 'countConversationsByProfile': return countConversationsByProfile(input);
         case 'conversationView': return conversationView(input);
         case 'conversationAddress': return conversationAddress(input);
         case 'accounts': return listAccounts();

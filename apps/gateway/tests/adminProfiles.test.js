@@ -54,6 +54,14 @@ test('DELETE /profiles/<key> → 400/502 si el brain rechaza o no responde', asy
     assert.strictEqual(d.success, false);
 });
 
+test('DELETE /profiles/default → 409 PROFILE_IN_USE (perfil global/base)', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/profiles/default`, { method: 'DELETE' });
+    assert.strictEqual(res.status, 409);
+    const d = await res.json();
+    assert.strictEqual(d.success, false);
+    assert.strictEqual(d.code, 'PROFILE_IN_USE');
+});
+
 test('POST /profiles/import valida key y content (400 sin body)', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/profiles/import`, {
         method: 'POST',

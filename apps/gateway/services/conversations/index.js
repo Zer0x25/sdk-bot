@@ -128,6 +128,7 @@ function createArchive(options = {}) {
         conversation: id => call('conversation', id),
         conversations: (input = {}) => call('conversations', input),
         conversationRows: (input = {}) => call('conversationRows', input),
+        countConversationsByProfile: (input = {}) => call('countConversationsByProfile', input),
         conversationView: input => call('conversationView', input),
         conversationAddress: input => call('conversationAddress', input),
         accounts: () => call('accounts'),

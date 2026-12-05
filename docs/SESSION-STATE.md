@@ -2909,3 +2909,18 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `FALLBACK_PROVIDER.models` queda coherente con su `modelIds`.
 - Verificación contra el panel desplegado en `127.0.0.1:5201` con API mockeada;
   sin mutaciones reales ni contacto con WhatsApp.
+
+## Cierre de preguntas abiertas U-A — 2026-12-05
+
+- §8 de la spec convertida en decisiones cerradas:
+  1. Herencia: solo conversaciones abiertas (`lifecycle=open`).
+  2. Borrado de perfil en uso: bloqueado con `409 PROFILE_IN_USE` y contador;
+     el perfil global tampoco se borra.
+  3. `lastTest`: sin expiración; se conserva hasta una nueva prueba.
+  4. Perfil por conversación: sigue en `/inbox/contacts`; el asistente enlaza.
+- Implementación: `conversationRows` acepta `lifecycle`/`profileKey`; nuevo
+  `countConversationsByProfile`; `DELETE /profiles/{key}` consulta uso en el bus;
+  UI del asistente bloquea el perfil global y enlaza a Contactos.
+- Evidencia: contratos **20/20**; `cd apps/gateway && npm run check` con 137 panel
+  y 664 gateway; pruebas nuevas `profileInheritance` y `adminProfilesInUse`.
+  No se desplegó ni se mutó runtime.
