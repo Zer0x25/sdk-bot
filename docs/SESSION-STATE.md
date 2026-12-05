@@ -2988,3 +2988,11 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Evidencia: nueva prueba de regresión en `ProvidersPage.test.tsx` (cambia el
   modelo del paso 2 y verifica el `PUT /v1/ai/routing`); Panel **138/138**,
   Gateway **664/664**, lint/typecheck/build verdes. Solo panel; no se desplegó.
+
+## Despliegue BUG-099 — 2026-12-05
+
+- Reconstrucción y recreación única de `panel` (gateway/brain/stt intactos).
+  Panel `healthy`; sin reconexión de WhatsApp.
+- Live en `127.0.0.1:5201/inbox/assistant/routing` (solo lectura, sin guardar):
+  el `<select>` de modelo cambió `gemini-3.1-flash-lite` → `gemini-3.5-flash-lite`
+  y el valor quedó aplicado (`applied=true`), **0 PUT**, **0 errores de página**.
