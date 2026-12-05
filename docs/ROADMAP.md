@@ -580,4 +580,5 @@ Spec: [SPEC-ASISTENTE-PROVEEDORES-V1](SPEC-ASISTENTE-PROVEEDORES-V1.md).
   acotada; deshabilitar/borrar un proveedor en cascada exige retirarlo primero.
 - [x] U-A3: cascada explícita con principal destacado, reservas ordenadas,
   reemplazo confirmado al llegar a 10 e impacto/validación antes de guardar.
-- [ ] U-A4: cierre de contratos/API/persistencia y matriz de errores.
+- [x] U-A4: cierre de contratos/API/persistencia; errores acotados, sin secretos
+  en DTO/auditoría y fallo cerrado ante configuración corrupta.

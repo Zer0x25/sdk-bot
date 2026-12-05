@@ -2875,3 +2875,17 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   ajenos. La auditoría muestra acción, actor, campos, versión y hora.
 - Evidencia: contratos 19/19; `cd apps/gateway && npm run check` con 136 panel y
   658 gateway; `git diff --check` limpio. No se desplegó ni se mutó runtime.
+
+## U-A4 — Cierre de contratos, API y persistencia — 2026-12-05
+
+- Contrato de proveedor cerrado: `AIProvider.models[]` con estado por modelo y
+  `lastTest`; se rechazan claves/tokens y campos extra. Test de contrato dedicado.
+- Errores acotados verificados en la frontera: 404 de proveedor, 503 sin servicio
+  y 422 de cascada malformada; 409 de versión y 403 de solo lectura ya cubiertos.
+- Sin secretos en DTO/auditoría: la config no expone `apiKeyRef`/`secret` y la
+  auditoría no contiene valores; el error de proveedor es solo código.
+- Persistencia tras reinicio y fallo cerrado ante archivo corrupto ya cubiertos por
+  las pruebas de `provider_store`; overrides siguen en control SQLite.
+- Evidencia: contratos **20/20**; `cd apps/gateway && npm run check` con 136 panel
+  y 659 gateway; Brain Ruff y 111 pruebas. Spec marcada implementada. No se
+  desplegó ni se mutó runtime.

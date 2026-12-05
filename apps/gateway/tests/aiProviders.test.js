@@ -155,6 +155,18 @@ test('audit and routing routes stay within their contracts', async () => {
     assert.equal(removed.status, 404);
 });
 
+test('provider boundary maps 404/503 and rejects malformed routing with 422', async () => {
+    const { api, service } = route();
+    service.getAiModels = async () => { throw Object.assign(new Error('missing'), { status: 404, code: 'UNKNOWN_PROVIDER' }); };
+    const missing = await call(api, 'GET', '/v1/ai/providers/nope/models', admin);
+    assert.equal(missing.status, 404);
+    service.getAiConfig = async () => { throw Object.assign(new Error('down'), { status: 503, code: 'SERVICE_UNAVAILABLE' }); };
+    const down = await call(api, 'GET', '/v1/ai/config', admin);
+    assert.equal(down.status, 503);
+    const malformed = await call(api, 'PUT', '/v1/ai/routing', admin, { cascade: [] });
+    assert.equal(malformed.status, 422);
+});
+
 test('proxy maps every AI route to a contract', () => {
     assert.equal(responseContract('GET', '/v1/ai/config', 200), 'AIConfigResponse');
     assert.equal(responseContract('POST', '/v1/ai/providers', 200), 'AIConfigResponse');

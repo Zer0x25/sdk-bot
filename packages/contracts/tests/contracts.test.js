@@ -325,3 +325,20 @@ test('media captions preserve attachment type and accept existing markers withou
   reject('MessageContent', { ...stored, type: 'unsupported' });
   assert.equal(api.paths['/attachments/{attachmentId}'].get.responses['200'].content['application/octet-stream'].schema.format, 'binary');
 });
+
+test('AI provider DTO exposes per-model verification without secrets', () => {
+  const provider = {
+    id: 'p1', kind: 'openai_compatible', name: 'Fake', baseUrl: 'https://example.invalid/v1',
+    auth: 'bearer', enabled: true, source: 'runtime', secretConfigured: true, secretSource: 'runtime',
+    modelIds: ['m1'], models: [{ modelId: 'm1', state: 'tested', lastTest: now, code: null }],
+    timeoutMs: 25000, allowPrivateNetwork: false,
+  };
+  accept('AIProvider', provider);
+  accept('AIModelVerification', provider.models[0]);
+  reject('AIProvider', { ...provider, apiKeyRef: 'secret' });
+  reject('AIProvider', { ...provider, secret: 'secret' });
+  reject('AIProvider', { ...provider, models: [{ modelId: 'm1', state: 'bogus', lastTest: null, code: null }] });
+  reject('AIProvider', { ...provider, models: [{ modelId: 'm1', state: 'tested', lastTest: now }] });
+  const { models, ...withoutModels } = provider;
+  reject('AIProvider', withoutModels);
+});

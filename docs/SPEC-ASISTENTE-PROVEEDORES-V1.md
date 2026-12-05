@@ -1,6 +1,6 @@
 # SPEC-ASISTENTE-PROVEEDORES-V1 — Asistente, proveedores y fallback
 
-Estado: propuesta para revisión (2026-12-05).
+Estado: implementada (U-A1..U-A4, 2026-12-05).
 Alcance: `/inbox/assistant`, `/inbox/assistant/providers` y
 `/inbox/assistant/routing`.
 No implementa cambios ni autoriza llamadas a proveedores, guardados o
