@@ -25,6 +25,27 @@ const ctx = () => ({ actorId: adminActor.id, requestId: randomUUID() });
 
 test.beforeEach(() => { _reset(); });
 
+test('GET /config publishes authoritative constraints without exposing environment values as defaults', () => {
+    const items = getConfig().items;
+    const probability = items.find(item => item.key === 'GATEWAY_AFK_PROB');
+    assert.equal(probability.defaultValue, 0.05);
+    assert.equal(probability.min, 0);
+    assert.equal(probability.max, 1);
+    assert.equal(items.find(item => item.key === 'GATEWAY_BUBBLE_MAX_CHARS').integer, true);
+    assert.deepEqual(items.find(item => item.key === 'GATEWAY_PRELOAD_SOURCE').enum, ['baileys', 'brain']);
+    assert.equal(validate('ConfigResponse', getConfig()).valid, true);
+    for (const def of SUPPORTED_KEYS) {
+        const item = items.find(entry => entry.key === def.key);
+        assert.equal(item.defaultValue, def.default);
+        assert.equal(item.min, def.min);
+        assert.equal(item.max, def.max);
+    }
+    assert.equal(validate('ConfigResponse', {
+        configVersion: 1,
+        items: [{ key: 'GATEWAY_AFK_PROB', value: 0.05, source: 'default', restartRequired: false }],
+    }).valid, true);
+});
+
 test('GET /config returns the 48 supported keys with source and version', () => {
     const config = getConfig();
     assert.equal(config.configVersion, 1);

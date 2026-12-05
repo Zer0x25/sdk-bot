@@ -2255,7 +2255,12 @@
         "key": { "type": "string", "pattern": "^(GATEWAY|STT)_[A-Z0-9_]+$", "maxLength": 128 },
         "value": { "$ref": "#/$defs/ConfigValue" },
         "source": { "$ref": "#/$defs/ConfigSource" },
-        "restartRequired": { "type": "boolean" }
+        "restartRequired": { "type": "boolean" },
+        "defaultValue": { "$ref": "#/$defs/ConfigValue" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "integer": { "type": "boolean" },
+        "enum": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true }
       },
       "required": ["key", "value", "source", "restartRequired"],
       "additionalProperties": false

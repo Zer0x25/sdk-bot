@@ -2714,3 +2714,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   reiniciaron servicios.
 - **U4 sigue pendiente**: metadatos en contrato/API, validación y errores por
   campo en el panel, detalles `422` y pruebas de integración correspondientes.
+
+### U4 parcial — restricciones en el contrato
+
+- `ConfigItem` admite `defaultValue`, `min`, `max`, `integer` y `enum`
+  opcionales; el gateway los publica desde su registro de validación. El
+  contrato nuevo sigue aceptando respuestas antiguas, pero los consumidores
+  con el esquema antiguo estricto deben actualizarse antes que el gateway.
+- Evidencia: check de contratos raíz, check integrado del gateway (648
+  pruebas) y test específico del registro (31 pruebas); se reinstalaron las
+  dependencias independientes del gateway y panel tras regenerar contratos.
+- Pendientes: metadatos humanos y su consumo, validación local, detalles `422`
+  por campo y pruebas de integración. No se desplegó ni se cambió la
+  configuración operativa.

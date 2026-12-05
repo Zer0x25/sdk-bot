@@ -728,7 +728,12 @@ export interface components {
             items: components["schemas"]["ConfigAuditEntry"][];
         };
         ConfigItem: {
+            defaultValue?: components["schemas"]["ConfigValue"];
+            enum?: string[];
+            integer?: boolean;
             key: string;
+            max?: number;
+            min?: number;
             restartRequired: boolean;
             source: components["schemas"]["ConfigSource"];
             value: components["schemas"]["ConfigValue"];

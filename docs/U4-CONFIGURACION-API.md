@@ -21,6 +21,14 @@ secretos ni escribe `.env`, `.env.tuning` ni ningún archivo.
 
 ## GET /api/v1/config
 
+Cada elemento incluye además `defaultValue` y, cuando corresponde, `min`,
+`max`, `integer` o `enum`, obtenidos del mismo registro que valida el PATCH.
+Estos campos son opcionales en el contrato nuevo, por lo que acepta respuestas
+de gateways anteriores. Los consumidores con validadores antiguos estrictos
+(`additionalProperties: false`) deben actualizarse antes que el gateway: no
+aceptarán campos adicionales. El catálogo de presentación y la validación del
+panel aún no consumen estos metadatos.
+
 ```bash
 curl -s -b 'sdkbot_session=<cookie>' http://127.0.0.1:5201/api/v1/config
 ```

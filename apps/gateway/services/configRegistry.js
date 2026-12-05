@@ -179,6 +179,11 @@ function getConfig() {
             value,
             source,
             restartRequired: def.restartRequired,
+            defaultValue: def.default,
+            ...(def.min === undefined ? {} : { min: def.min }),
+            ...(def.max === undefined ? {} : { max: def.max }),
+            ...(INTEGER_KEYS.has(def.key) ? { integer: true } : {}),
+            ...(def.key === 'GATEWAY_PRELOAD_SOURCE' ? { enum: ['baileys', 'brain'] } : {}),
         };
     });
     return {
