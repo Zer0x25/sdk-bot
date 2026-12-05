@@ -2924,3 +2924,7 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Evidencia: contratos **20/20**; `cd apps/gateway && npm run check` con 137 panel
   y 664 gateway; pruebas nuevas `profileInheritance` y `adminProfilesInUse`.
   No se desplegó ni se mutó runtime.
+- BUG-098 cerrado: el resumen de herencia usaba la ruta legacy
+  `/api/profiles/inheritance` (el bus la leía como clave «inheritance» → 404).
+  Ahora usa `/v1/profiles/inheritance`; la prueba del asistente verifica override
+  y contador reales. Ver BACKLOG.

@@ -92,6 +92,8 @@ describe('assistant profile management', () => {
 
     expect(await screen.findByText('Perfil global')).toBeInTheDocument();
     expect(await screen.findByText(/Overrides activos/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 conversación\(es\) abierta\(s\) con perfil asignado/)).toBeInTheDocument();
+    expect(await screen.findByText(/Override · ventas/)).toBeInTheDocument();
   });
 
   it('shows only v1 profile names to read-only sessions', async () => {

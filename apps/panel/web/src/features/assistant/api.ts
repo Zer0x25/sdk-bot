@@ -94,7 +94,7 @@ export async function getEditableProfiles(signal?: AbortSignal): Promise<Profile
 }
 
 export async function getProfileInheritance(signal?: AbortSignal): Promise<ProfileInheritanceResponse> {
-  const payload = await requestJson('/profiles/inheritance?limit=100', {}, signal);
+  const payload = await requestJson('/v1/profiles/inheritance?limit=100', {}, signal);
   if (!isRecord(payload) || !Array.isArray(payload.items)) throw new AssistantApiError(502, 'La herencia de perfiles tiene un formato inválido.');
   return payload as ProfileInheritanceResponse;
 }
