@@ -10,6 +10,14 @@ export interface ConfigItem {
   min?: number;
   max?: number;
   integer?: boolean;
+  atMostKey?: string;
+  label?: string;
+  description?: string;
+  group?: import('./configCatalog').ConfigGroupId;
+  kind?: import('./configCatalog').ConfigKind;
+  unit?: string;
+  hint?: string;
+  options?: Array<{ value: string; label: string }>;
   enum?: string[];
 }
 

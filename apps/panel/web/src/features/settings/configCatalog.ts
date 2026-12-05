@@ -369,6 +369,19 @@ export function catalogFor(key: string): ConfigCatalogEntry {
   return CONFIG_CATALOG[key] ?? { ...FALLBACK_ENTRY, label: key };
 }
 
+export function catalogForItem(item: ConfigItem): ConfigCatalogEntry {
+  const fallback = catalogFor(item.key);
+  return {
+    label: item.label ?? fallback.label,
+    description: item.description ?? fallback.description,
+    group: item.group ?? fallback.group,
+    kind: item.kind ?? fallback.kind,
+    unit: item.unit ?? fallback.unit,
+    hint: item.hint ?? fallback.hint,
+    options: item.options ?? fallback.options
+  };
+}
+
 export function isLocked(item: ConfigItem): boolean {
   return item.restartRequired || item.source === 'env';
 }

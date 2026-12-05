@@ -5,6 +5,7 @@ import {
   CONFIG_CATALOG,
   CONFIG_GROUPS,
   catalogFor,
+  catalogForItem,
   defaultByteUnit,
   defaultDurationUnit,
   formatBytes,
@@ -28,6 +29,17 @@ const registryKeys = [...registrySource.matchAll(/key: '((?:GATEWAY|STT)_[A-Z0-9
   .map(match => match[1]);
 
 describe('catálogo de ajustes', () => {
+  it('prefiere metadatos de la API y conserva fallback compatible', () => {
+    const item = { key: 'GATEWAY_AFK_PROB', value: 0.05, source: 'default' as const, restartRequired: false };
+    expect(catalogForItem({ ...item, label: 'Etiqueta del servidor', group: 'audio' }).label).toBe('Etiqueta del servidor');
+    expect(catalogForItem({ ...item, group: 'audio' }).group).toBe('audio');
+    expect(catalogForItem(item)).toEqual(catalogFor(item.key));
+  });
+
+  it('mantiene el fallback sincronizado con los metadatos del gateway', () => {
+    const catalog = JSON.parse(readFileSync(resolve(registryPath!, '../../../../packages/contracts/config-catalog.json'), 'utf8'));
+    expect(catalog).toEqual(CONFIG_CATALOG);
+  });
   it('cubre exactamente todas las claves de la lista blanca del gateway', () => {
     expect(registryKeys).toHaveLength(48);
     expect(Object.keys(CONFIG_CATALOG).sort()).toEqual([...registryKeys].sort());

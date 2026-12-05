@@ -20,5 +20,17 @@ export function validateConfigUpdates(
       errors[key] = 'La opción no está permitida.';
     }
   }
+  const proposed = new Map(updates.map(update => [update.key, update.value]));
+  for (const item of items) {
+    if (!item.atMostKey || (!proposed.has(item.key) && !proposed.has(item.atMostKey))) continue;
+    const other = byKey.get(item.atMostKey);
+    if (!other) continue;
+    const min = item.source === 'env' ? item.value : proposed.get(item.key) ?? item.value;
+    const max = other.source === 'env' ? other.value : proposed.get(other.key) ?? other.value;
+    if (typeof min === 'number' && typeof max === 'number' && min > max) {
+      errors[item.key] = 'El mínimo no puede superar el máximo.';
+      errors[other.key] = 'El mínimo no puede superar el máximo.';
+    }
+  }
   return errors;
 }

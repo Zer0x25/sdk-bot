@@ -21,4 +21,14 @@ describe('validación previa de configuración', () => {
     const old: ConfigItem = { key: 'GATEWAY_OLD', value: 1, source: 'default', restartRequired: false };
     expect(validateConfigUpdates([old], [{ key: old.key, value: 1.5 }])).toEqual({});
   });
+
+  it('valida pares publicados sobre el estado efectivo y respeta entorno', () => {
+    const min: ConfigItem = { ...item, key: 'GATEWAY_MIN', value: 2, atMostKey: 'GATEWAY_MAX' };
+    const max: ConfigItem = { ...item, key: 'GATEWAY_MAX', value: 5, source: 'env' };
+    const errors = validateConfigUpdates([min, max], [
+      { key: min.key, value: 7 }, { key: max.key, value: 9 }
+    ]);
+    expect(Object.keys(errors)).toEqual(['GATEWAY_MIN', 'GATEWAY_MAX']);
+    expect(validateConfigUpdates([min, max], [{ key: min.key, value: 4 }])).toEqual({});
+  });
 });

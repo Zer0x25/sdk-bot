@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, LockKeyhole, X } from 'lucide-react';
 import type { ConfigItem, ConfigResponse, ConfigValue } from './api';
-import { catalogFor, formatConfigValue } from './configCatalog';
+import { catalogFor, catalogForItem, formatConfigValue, type ConfigCatalogEntry } from './configCatalog';
 import {
   combinePresetWithDraft,
   presetPreview,
@@ -29,12 +29,12 @@ function applyableDraft(draft: Record<string, ConfigValue>, items: ConfigItem[])
   });
 }
 
-function DiffRow({ change, manual, presetValue }: {
+function DiffRow({ change, manual, presetValue, entry }: {
   change: PresetDiffEntry;
   manual: boolean;
   presetValue?: ConfigValue;
+  entry: ConfigCatalogEntry;
 }) {
-  const entry = catalogFor(change.key);
   const overridden = manual && presetValue !== undefined && presetValue !== change.to;
   return (
     <li className="settings-preset-row">
@@ -67,8 +67,13 @@ export function PresetPreviewDialog({ preset, config, draft, pending, onCancel, 
   const updates = hasDraft && mode === 'combine' ? combined : preview.changes;
   const draftKeys = new Set(draftChanges.map(change => change.key));
   const presetByKey = new Map(preview.changes.map(change => [change.key, change]));
-  const omittedEnv = preview.omittedEnv.map(key => ({ key, entry: catalogFor(key) }));
-  const omittedRestart = preview.omittedRestart.map(key => ({ key, entry: catalogFor(key) }));
+  const configByKey = new Map(config.items.map(item => [item.key, item]));
+  const entryFor = (key: string) => {
+    const item = configByKey.get(key);
+    return item ? catalogForItem(item) : catalogFor(key);
+  };
+  const omittedEnv = preview.omittedEnv.map(key => ({ key, entry: entryFor(key) }));
+  const omittedRestart = preview.omittedRestart.map(key => ({ key, entry: entryFor(key) }));
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -113,6 +118,7 @@ export function PresetPreviewDialog({ preset, config, draft, pending, onCancel, 
             <ul className="settings-preset-list">
               {updates.map(change => (
                 <DiffRow key={change.key} change={change}
+                  entry={entryFor(change.key)}
                   manual={hasDraft && mode === 'combine' && draftKeys.has(change.key)}
                   presetValue={presetByKey.get(change.key)?.to} />
               ))}

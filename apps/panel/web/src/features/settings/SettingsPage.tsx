@@ -18,6 +18,7 @@ import { useDraftGuard } from '../../app/AppShell';
 import { ConfigApiError, getConfig, getConfigAudit, patchConfig, type ConfigItem, type ConfigResponse, type ConfigValue } from './api';
 import {
   catalogFor,
+  catalogForItem,
   formatConfigValue,
   isLocked,
   lockReason,
@@ -183,6 +184,10 @@ export function SettingsPage() {
   });
 
   const items = configQuery.data?.items ?? [];
+  const entryForKey = (key: string) => {
+    const item = items.find(candidate => candidate.key === key);
+    return item ? catalogForItem(item) : catalogFor(key);
+  };
   const version = configQuery.data?.configVersion ?? 0;
   const changes = Object.entries(draft).flatMap(([key, value]) => {
     const item = items.find(candidate => candidate.key === key);
@@ -197,7 +202,7 @@ export function SettingsPage() {
   const visibleItems = items.filter(item => {
     if (!matchesFilter(item, filter, draft)) return false;
     if (normalizedQuery === '') return true;
-    const entry = catalogFor(item.key);
+    const entry = catalogForItem(item);
     return normalizeText(`${entry.label} ${item.key} ${entry.description}`).includes(normalizedQuery);
   });
   const groups = groupConfigItems(visibleItems);
@@ -553,7 +558,7 @@ export function SettingsPage() {
                   </h3>
                   <div className="settings-grid">
                     {group.items.map(item => {
-                      const entry = catalogFor(item.key);
+                      const entry = catalogForItem(item);
                       const locked = isLocked(item);
                       const value = draft[item.key] ?? item.value;
                       const changed = Object.prototype.hasOwnProperty.call(draft, item.key) && item.value !== value;
@@ -631,7 +636,7 @@ export function SettingsPage() {
                 {auditQuery.data.items.slice().reverse().slice(0, 30).map((entry, index) => (
                   <li key={`${entry.requestId}-${index}`}>
                     <code>{entry.key}</code>
-                    <span>{formatConfigValue(catalogFor(entry.key), entry.oldValue)} → {formatConfigValue(catalogFor(entry.key), entry.newValue)}</span>
+                    <span>{formatConfigValue(entryForKey(entry.key), entry.oldValue)} → {formatConfigValue(entryForKey(entry.key), entry.newValue)}</span>
                     <time>{new Date(entry.timestamp).toLocaleString('es-CL')}</time>
                   </li>
                 ))}

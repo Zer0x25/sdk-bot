@@ -21,16 +21,19 @@ secretos ni escribe `.env`, `.env.tuning` ni ningún archivo.
 
 ## GET /api/v1/config
 
-Cada elemento incluye además `defaultValue` y, cuando corresponde, `min`,
-`max`, `integer` o `enum`, obtenidos del mismo registro que valida el PATCH.
+Cada elemento incluye metadatos de presentación desde
+`packages/contracts/config-catalog.json`, `defaultValue` y, cuando corresponde,
+`min`, `max`, `integer`, `enum` o `atMostKey`, procedentes del registro que
+valida el PATCH.
 Estos campos son opcionales en el contrato nuevo, por lo que acepta respuestas
 de gateways anteriores. Los consumidores con validadores antiguos estrictos
 (`additionalProperties: false`) deben actualizarse antes que el gateway: no
-aceptarán campos adicionales. El panel usa `min`, `max`, `integer` y `enum`
-para una validación previa orientativa antes de guardar, aplicar un preset o
-deshacer. Si faltan los metadatos, deja la comprobación al gateway. La validación
-local de pares mínimo/máximo y los metadatos de presentación siguen pendientes;
-el gateway continúa validando siempre.
+aceptarán campos adicionales. El panel utiliza los metadatos de presentación y
+valida `min`, `max`, `integer`, `enum` y los pares `atMostKey` antes de guardar,
+aplicar un preset o deshacer. Si faltan metadatos, usa el catálogo local de
+compatibilidad y delega las restricciones no disponibles al gateway. Una prueba
+comprueba que el catálogo de compatibilidad y el del gateway no diverjan. El
+gateway continúa validando siempre.
 
 ```bash
 curl -s -b 'sdkbot_session=<cookie>' http://127.0.0.1:5201/api/v1/config

@@ -465,6 +465,50 @@ test('proxy valida cada respuesta v1 con su contrato y no deja pasar rutas sin e
     assert.equal(responseContract('GET', '/v1/unknown', 200), null);
 });
 
+test('proxy transmite metadatos y errores por campo del gateway sin modificar configuración', async () => {
+    const { createSessionApi } = require('../services/sessionApi');
+    const registry = require('../services/configRegistry');
+    const admin = { ...actor, capabilities: ['admin:write'] };
+    const verify = createVerifier({ secret });
+    const route = createSessionApi(() => ({ globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' }), bootstrap);
+    registry._reset();
+    const upstream = http.createServer(async (req, res) => {
+        try {
+            const body = await readBytes(req);
+            const context = verify(req, body);
+            await route(req, res, context, req.url, body);
+        } catch (err) { sendError(res, err); }
+    });
+    const upstreamUrl = await listen(upstream);
+    const front = http.createServer((req, res) => proxy(req, res, req.url, {
+        internal: upstreamUrl, secret, actor: admin, requestId: crypto.randomUUID(), v1: true
+    }));
+    const frontUrl = await listen(front);
+    try {
+        const get = await fetch(`${frontUrl}/v1/config`);
+        assert.equal(get.status, 200);
+        const config = await get.json();
+        assert.equal(config.items.find(item => item.key === 'GATEWAY_AFK_MIN_MS').atMostKey, 'GATEWAY_AFK_MAX_MS');
+        assert.ok(config.items.find(item => item.key === 'GATEWAY_AFK_PROB').label);
+        const response = await fetch(`${frontUrl}/v1/config`, {
+            method: 'PATCH', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ expectedVersion: config.configVersion, updates: [
+                { key: 'GATEWAY_AFK_MIN_MS', value: 20000 },
+                { key: 'GATEWAY_AFK_MAX_MS', value: 10000 }
+            ] })
+        });
+        assert.equal(response.status, 422);
+        const body = await response.json();
+        assertValid('ErrorResponse', body);
+        assert.deepEqual(body.error.details.map(detail => detail.field), ['GATEWAY_AFK_MIN_MS', 'GATEWAY_AFK_MAX_MS']);
+        assert.equal(registry.getConfig().configVersion, config.configVersion);
+    } finally {
+        await new Promise(resolve => front.close(resolve));
+        await new Promise(resolve => upstream.close(resolve));
+        registry._reset();
+    }
+});
+
 test('proxy asigna deadlines especiales a envío humano y asistencia', () => {
     const path = '/v1/conversations/00000000-0000-4000-8000-000000000001/messages';
     assert.equal(upstreamTimeoutFor('POST', path, true), 20000);

@@ -269,6 +269,11 @@ Aceptación:
 
 ### U4 — Metadatos y validación única (P1)
 
+Estado: implementada y verificada en pruebas aisladas. El catálogo local se
+conserva únicamente como compatibilidad con gateways anteriores y tiene una
+prueba de igualdad con el catálogo publicado por el gateway. Los consumidores
+con el esquema anterior estricto deben actualizarse antes del gateway.
+
 Objetivo: dejar de duplicar metadatos en el frontend y validar igual en ambos
 lados.
 

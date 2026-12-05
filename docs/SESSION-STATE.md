@@ -2763,3 +2763,19 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   de configuración real.
 - U4 no está cerrada: faltan relaciones mínimo/máximo publicadas y validadas
   localmente, metadatos humanos y pruebas extremo a extremo del proxy.
+
+### U4 — metadatos, intervalos y proxy
+
+- El gateway publica `atMostKey` desde los pares de su registro y el panel usa
+  esa relación para validar el estado efectivo proyectado, también con valores
+  anulados por entorno. El servidor sigue siendo la autoridad de validación.
+- Los metadatos humanos de `packages/contracts/config-catalog.json` se incluyen
+  en la respuesta y el panel los prioriza. Para gateways anteriores conserva un
+  catálogo de compatibilidad, cuya igualdad con el del gateway comprueba un test.
+- Un test HTTP integra proxy firmado y gateway aislado: comprueba metadatos y
+  detalles `422` serializados sin modificar estado. Check raíz de contratos y
+  check integrado gateway: 124 pruebas panel y 651 gateway. E2E de Ajustes con
+  API simulada: 5 aprobados, 1 omitido por proyecto. Sin despliegue ni cambios
+  de configuración real.
+- El cliente nuevo acepta respuestas antiguas; por el esquema anterior estricto,
+  actualizar consumidores antes que el gateway que emite campos nuevos.

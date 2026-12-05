@@ -40,7 +40,9 @@ test('GET /config publishes authoritative constraints without exposing environme
         assert.equal(item.defaultValue, def.default);
         assert.equal(item.min, def.min);
         assert.equal(item.max, def.max);
+        assert.ok(item.label && item.description && item.kind && item.group);
     }
+    assert.equal(items.find(item => item.key === 'GATEWAY_AFK_MIN_MS').atMostKey, 'GATEWAY_AFK_MAX_MS');
     assert.equal(validate('ConfigResponse', {
         configVersion: 1,
         items: [{ key: 'GATEWAY_AFK_PROB', value: 0.05, source: 'default', restartRequired: false }],

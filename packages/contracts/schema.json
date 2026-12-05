@@ -2260,6 +2260,16 @@
         "min": { "type": "number" },
         "max": { "type": "number" },
         "integer": { "type": "boolean" },
+        "atMostKey": { "type": "string", "pattern": "^(GATEWAY|STT)_[A-Z0-9_]+$", "maxLength": 128 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "group": { "enum": ["conversation", "presence", "operation", "audio", "advanced", "other"] },
+        "kind": { "enum": ["duration", "percent", "integer", "bytes", "boolean", "enum", "text", "ms_per_char", "seconds"] },
+        "unit": { "type": "string", "maxLength": 128 },
+        "hint": { "type": "string", "maxLength": 512 },
+        "options": { "type": "array", "maxItems": 100, "items": { "type": "object", "properties": {
+          "value": { "type": "string", "maxLength": 128 }, "label": { "type": "string", "maxLength": 128 }
+        }, "required": ["value", "label"], "additionalProperties": false } },
         "enum": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true }
       },
       "required": ["key", "value", "source", "restartRequired"],

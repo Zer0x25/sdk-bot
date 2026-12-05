@@ -1,5 +1,5 @@
 import type { ConfigItem, ConfigResponse, ConfigValue } from './api';
-import { CONFIG_GROUPS, catalogFor, isLocked, type ConfigGroupId } from './configCatalog';
+import { CONFIG_GROUPS, catalogForItem, isLocked, type ConfigGroupId } from './configCatalog';
 
 export type PresetId = 'natural' | 'agil' | 'personalizado';
 export type PresetSelectionId = Exclude<PresetId, 'personalizado'>;
@@ -173,7 +173,7 @@ export interface ConfigGroup {
 export function groupConfigItems(items: ConfigResponse['items']): ConfigGroup[] {
   const buckets = new Map<ConfigGroupId, ConfigItem[]>();
   for (const item of items) {
-    const group = catalogFor(item.key).group;
+    const group = catalogForItem(item).group;
     const bucket = buckets.get(group) ?? [];
     bucket.push(item);
     buckets.set(group, bucket);

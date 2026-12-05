@@ -45,7 +45,7 @@ function installApi(options: {
   envShadow?: boolean;
   conflictOnce?: boolean;
   refreshVersion?: number;
-  extraItems?: Array<{ key: string; min?: number; max?: number; integer?: boolean }>;
+  extraItems?: Array<{ key: string; min?: number; max?: number; integer?: boolean; atMostKey?: string; label?: string }>;
 } = {}) {
     const calls: Array<{ path: string; method: string; body: unknown }> = [];
     let getConfigCalls = 0;
@@ -124,6 +124,20 @@ describe('configuración en vivo (U2)', () => {
     expect(screen.getByText('Valor por debajo del mínimo.')).toBeInTheDocument();
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveValue(150);
+    expect(calls.some(call => call.method === 'PATCH')).toBe(false);
+  });
+
+  it('uses metadata from the API and rejects an inverted pair before PATCH', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi({ extraItems: [
+      { key: 'GATEWAY_AFK_MIN_MS', atMostKey: 'GATEWAY_NORMAL_SHORT_MIN_MS', label: 'Mínimo desde API' }
+    ] });
+    renderSettings();
+    const input = await screen.findByLabelText('Mínimo desde API');
+    await user.clear(input);
+    await user.type(input, '4');
+    await user.click(screen.getByRole('button', { name: /Guardar 1 cambio/ }));
+    expect(await screen.findAllByText('El mínimo no puede superar el máximo.')).toHaveLength(2);
     expect(calls.some(call => call.method === 'PATCH')).toBe(false);
   });
 

@@ -13,6 +13,7 @@
  */
 
 const { str: tuningStr } = require('../tuning');
+const configCatalog = require('../../../packages/contracts/config-catalog.json');
 
 // Un intervalo de limpieza de 0 (o de pocos ms) reprograma setTimeout en un
 // bucle caliente que recorre todas las presencias y buffers sin descanso.
@@ -182,15 +183,18 @@ class ConfigValidationError extends Error {
 function getConfig() {
     const items = SUPPORTED_KEYS.map(def => {
         const { value, source } = _getEffective(def.key);
+        const pair = ORDERED_PAIRS.find(([min]) => min === def.key);
         return {
             key: def.key,
             value,
             source,
             restartRequired: def.restartRequired,
+            ...configCatalog[def.key],
             defaultValue: def.default,
             ...(def.min === undefined ? {} : { min: def.min }),
             ...(def.max === undefined ? {} : { max: def.max }),
             ...(INTEGER_KEYS.has(def.key) ? { integer: true } : {}),
+            ...(pair ? { atMostKey: pair[1] } : {}),
             ...(def.key === 'GATEWAY_PRELOAD_SOURCE' ? { enum: ['baileys', 'brain'] } : {}),
         };
     });

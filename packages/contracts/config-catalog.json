@@ -1,0 +1,311 @@
+{
+  "GATEWAY_AFK_PROB": {
+    "label": "Probabilidad de pausa AFK",
+    "description": "Probabilidad de simular que el operador está ausente antes de responder.",
+    "group": "conversation",
+    "kind": "percent",
+    "hint": "Porcentaje de 0 a 100."
+  },
+  "GATEWAY_AFK_MIN_MS": {
+    "label": "Pausa AFK mínima",
+    "description": "Duración mínima cuando se simula una pausa AFK.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_AFK_MAX_MS": {
+    "label": "Pausa AFK máxima",
+    "description": "Duración máxima cuando se simula una pausa AFK.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_BUSY_PROB": {
+    "label": "Probabilidad de pausa por ocupado",
+    "description": "Probabilidad de simular que el operador está ocupado antes de responder.",
+    "group": "conversation",
+    "kind": "percent",
+    "hint": "Porcentaje de 0 a 100."
+  },
+  "GATEWAY_BUSY_MIN_MS": {
+    "label": "Pausa por ocupado mínima",
+    "description": "Duración mínima cuando se simula una pausa por estar ocupado.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_BUSY_MAX_MS": {
+    "label": "Pausa por ocupado máxima",
+    "description": "Duración máxima cuando se simula una pausa por estar ocupado.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_NORMAL_SHORT_MIN_MS": {
+    "label": "Espera mínima para mensajes cortos",
+    "description": "Tiempo mínimo de espera antes de responder a un mensaje corto.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_NORMAL_SHORT_MAX_MS": {
+    "label": "Espera máxima para mensajes cortos",
+    "description": "Tiempo máximo de espera antes de responder a un mensaje corto.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_NORMAL_SHORT_MAX_LEN": {
+    "label": "Longitud máxima de un mensaje corto",
+    "description": "Cantidad de caracteres a partir de la cual un mensaje deja de considerarse corto.",
+    "group": "conversation",
+    "kind": "integer",
+    "unit": "caracteres"
+  },
+  "GATEWAY_NORMAL_LONG_MIN_MS": {
+    "label": "Espera mínima para mensajes largos",
+    "description": "Tiempo mínimo de espera antes de responder a un mensaje largo.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_NORMAL_LONG_MAX_MS": {
+    "label": "Espera máxima para mensajes largos",
+    "description": "Tiempo máximo de espera antes de responder a un mensaje largo.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_BUBBLE_MAX_CHARS": {
+    "label": "Tamaño máximo de cada globo",
+    "description": "Cantidad máxima de caracteres que se envían en un mismo globo de texto.",
+    "group": "conversation",
+    "kind": "integer",
+    "unit": "caracteres"
+  },
+  "GATEWAY_PAUSE_BETWEEN_BUBBLES_MIN_MS": {
+    "label": "Pausa mínima entre globos",
+    "description": "Tiempo mínimo que se espera entre dos globos de una misma respuesta.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_PAUSE_BETWEEN_BUBBLES_MAX_MS": {
+    "label": "Pausa máxima entre globos",
+    "description": "Tiempo máximo que se espera entre dos globos de una misma respuesta.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_READ_DELAY_MIN_MS": {
+    "label": "Retardo de lectura mínimo",
+    "description": "Tiempo mínimo que se muestra el mensaje como leído antes de responder.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_READ_DELAY_MAX_MS": {
+    "label": "Retardo de lectura máximo",
+    "description": "Tiempo máximo que se muestra el mensaje como leído antes de responder.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_READ_DELAY_JITTER_MS": {
+    "label": "Variación del retardo de lectura",
+    "description": "Margen aleatorio que se suma al retardo de lectura.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_TYPING_MS_PER_CHAR_MIN": {
+    "label": "Velocidad de tecleo mínima",
+    "description": "Milisegundos por carácter en el extremo más rápido del tecleo simulado.",
+    "group": "conversation",
+    "kind": "ms_per_char"
+  },
+  "GATEWAY_TYPING_MS_PER_CHAR_MAX": {
+    "label": "Velocidad de tecleo máxima",
+    "description": "Milisegundos por carácter en el extremo más lento del tecleo simulado.",
+    "group": "conversation",
+    "kind": "ms_per_char"
+  },
+  "GATEWAY_TYPING_MIN_MS": {
+    "label": "Duración mínima del tecleo",
+    "description": "Tiempo mínimo que se muestra el estado «escribiendo».",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_TYPING_MAX_MS": {
+    "label": "Duración máxima del tecleo",
+    "description": "Tiempo máximo que se muestra el estado «escribiendo».",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_TYPING_JITTER_MS": {
+    "label": "Variación del tecleo",
+    "description": "Margen aleatorio que se suma a la duración del tecleo.",
+    "group": "conversation",
+    "kind": "duration"
+  },
+  "GATEWAY_TYPING_TTL_MS": {
+    "label": "Duración del estado «escribiendo»",
+    "description": "Tiempo que se conserva una presencia de tecleo antes de limpiarla.",
+    "group": "presence",
+    "kind": "duration"
+  },
+  "GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS": {
+    "label": "Frecuencia de limpieza de presencias",
+    "description": "Cada cuánto se revisan las presencias antiguas para liberar memoria.",
+    "group": "presence",
+    "kind": "duration",
+    "hint": "Mínimo 1 segundo."
+  },
+  "GATEWAY_PRESENCE_MAX_AGE_MS": {
+    "label": "Antigüedad máxima de una presencia",
+    "description": "Edad a partir de la cual una presencia se considera obsoleta.",
+    "group": "presence",
+    "kind": "duration"
+  },
+  "GATEWAY_BUFFER_MAX_AGE_MS": {
+    "label": "Antigüedad máxima de un buffer de mensajes",
+    "description": "Tiempo máximo que se agrupan mensajes antes de procesar el lote.",
+    "group": "presence",
+    "kind": "duration"
+  },
+  "GATEWAY_ADMIN_CMD_MAX_PER_MIN": {
+    "label": "Comandos de administración por minuto",
+    "description": "Límite de comandos administrativos aceptados por minuto.",
+    "group": "operation",
+    "kind": "integer",
+    "unit": "por minuto"
+  },
+  "GATEWAY_SAVE_DELAY_MS": {
+    "label": "Retardo de guardado en disco",
+    "description": "Tiempo que se agrupan cambios de contactos y ajustes antes de escribir.",
+    "group": "operation",
+    "kind": "duration"
+  },
+  "GATEWAY_TTL_ENRICHMENT_MS": {
+    "label": "Refresco de foto y bio de contactos",
+    "description": "Cada cuánto se vuelven a consultar la foto y la biografía de un contacto.",
+    "group": "operation",
+    "kind": "duration"
+  },
+  "GATEWAY_PROFILES_CACHE_TTL_MS": {
+    "label": "Caché de perfiles del Brain",
+    "description": "Tiempo que se mantienen en caché los perfiles del Brain.",
+    "group": "operation",
+    "kind": "duration"
+  },
+  "GATEWAY_BRAIN_ALERT_THROTTLE_MS": {
+    "label": "Throttle de alertas de Brain caído",
+    "description": "Tiempo mínimo entre alertas cuando el Brain no responde.",
+    "group": "operation",
+    "kind": "duration"
+  },
+  "GATEWAY_BROADCAST_CONFIRMATION_TTL_MS": {
+    "label": "Ventana para confirmar un broadcast",
+    "description": "Tiempo que hay para confirmar el envío de un broadcast.",
+    "group": "operation",
+    "kind": "duration"
+  },
+  "STT_TIMEOUT_MS": {
+    "label": "Timeout de transcripción",
+    "description": "Tiempo máximo que se espera la transcripción de un audio.",
+    "group": "audio",
+    "kind": "duration"
+  },
+  "STT_MAX_SECONDS": {
+    "label": "Duración máxima de audio",
+    "description": "Duración máxima de un audio que se acepta para transcribir.",
+    "group": "audio",
+    "kind": "seconds"
+  },
+  "STT_MAX_UPLOAD_BYTES": {
+    "label": "Tamaño máximo de subida",
+    "description": "Tamaño máximo del audio que se envía al servicio de transcripción.",
+    "group": "audio",
+    "kind": "bytes"
+  },
+  "GATEWAY_AI_MAX_CONCURRENCY": {
+    "label": "Llamadas simultáneas a la IA",
+    "description": "Cantidad máxima de trabajos de IA que pueden ejecutarse a la vez.",
+    "group": "advanced",
+    "kind": "integer",
+    "unit": "llamadas"
+  },
+  "GATEWAY_PRELOAD_ENABLED": {
+    "label": "Precarga de historial al escribir",
+    "description": "Precarga mensajes recientes para que el modelo responda con más contexto.",
+    "group": "advanced",
+    "kind": "boolean"
+  },
+  "GATEWAY_PRELOAD_TTL_MS": {
+    "label": "Duración de la precarga",
+    "description": "Tiempo que se conserva el historial precargado en memoria.",
+    "group": "advanced",
+    "kind": "duration"
+  },
+  "GATEWAY_PRELOAD_ONLY_DIRECT": {
+    "label": "Precargar solo chats 1 a 1",
+    "description": "Limita la precarga a conversaciones directas, sin grupos.",
+    "group": "advanced",
+    "kind": "boolean"
+  },
+  "GATEWAY_PRELOAD_SOURCE": {
+    "label": "Fuente de la precarga",
+    "description": "Origen de los mensajes que se usan para precargar el historial.",
+    "group": "advanced",
+    "kind": "enum",
+    "options": [
+      {
+        "value": "baileys",
+        "label": "Baileys"
+      },
+      {
+        "value": "brain",
+        "label": "Brain"
+      }
+    ]
+  },
+  "GATEWAY_PRELOAD_MAX_MESSAGES": {
+    "label": "Mensajes máximos precargados",
+    "description": "Cantidad total de mensajes que se precargan como máximo.",
+    "group": "advanced",
+    "kind": "integer",
+    "unit": "mensajes"
+  },
+  "GATEWAY_PRELOAD_MAX_TOKENS": {
+    "label": "Tokens máximos precargados",
+    "description": "Límite de tokens del historial precargado.",
+    "group": "advanced",
+    "kind": "integer",
+    "unit": "tokens",
+    "hint": "0 significa sin límite."
+  },
+  "GATEWAY_PRELOAD_MAX_PER_CHAT": {
+    "label": "Mensajes por chat en RAM",
+    "description": "Cantidad máxima de mensajes precargados que se conservan por chat.",
+    "group": "advanced",
+    "kind": "integer",
+    "unit": "mensajes"
+  },
+  "GATEWAY_PRELOAD_CHAT_TTL_MS": {
+    "label": "TTL del historial por chat",
+    "description": "Tiempo que se conserva en memoria el historial de cada chat.",
+    "group": "advanced",
+    "kind": "duration"
+  },
+  "GATEWAY_PRELOAD_CLEANUP_MS": {
+    "label": "Frecuencia de limpieza de precarga",
+    "description": "Cada cuánto se elimina el historial precargado que ya venció.",
+    "group": "advanced",
+    "kind": "duration"
+  },
+  "GATEWAY_QR_TTL_MS": {
+    "label": "Vigencia del QR",
+    "description": "Tiempo que permanece válido un código QR de vinculación.",
+    "group": "advanced",
+    "kind": "duration"
+  },
+  "GATEWAY_PAIRING_CODE_TTL_MS": {
+    "label": "Vigencia del código de enlace",
+    "description": "Tiempo que permanece válido el código manual de vinculación.",
+    "group": "advanced",
+    "kind": "duration"
+  },
+  "GATEWAY_PAIRING_CODE_TIMEOUT_MS": {
+    "label": "Tiempo máximo para pedir el código",
+    "description": "Tiempo máximo de espera para solicitar un código de enlace.",
+    "group": "advanced",
+    "kind": "duration"
+  }
+}

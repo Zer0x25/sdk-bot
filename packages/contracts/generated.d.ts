@@ -728,14 +728,27 @@ export interface components {
             items: components["schemas"]["ConfigAuditEntry"][];
         };
         ConfigItem: {
+            atMostKey?: string;
             defaultValue?: components["schemas"]["ConfigValue"];
+            description?: string;
             enum?: string[];
+            /** @enum {unknown} */
+            group?: "conversation" | "presence" | "operation" | "audio" | "advanced" | "other";
+            hint?: string;
             integer?: boolean;
             key: string;
+            /** @enum {unknown} */
+            kind?: "duration" | "percent" | "integer" | "bytes" | "boolean" | "enum" | "text" | "ms_per_char" | "seconds";
+            label?: string;
             max?: number;
             min?: number;
+            options?: {
+                label: string;
+                value: string;
+            }[];
             restartRequired: boolean;
             source: components["schemas"]["ConfigSource"];
+            unit?: string;
             value: components["schemas"]["ConfigValue"];
         };
         ConfigPatchRequest: {
