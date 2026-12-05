@@ -10,6 +10,7 @@ const PROVIDER = {
 };
 const FALLBACK_PROVIDER = {
   ...PROVIDER, id: 'fallback-1', name: 'Proveedor de reserva', modelIds: ['model-b'],
+  models: [{ modelId: 'model-b', state: 'configured', lastTest: null, code: null }],
 };
 const CONFIG = {
   schemaVersion: 1, configVersion: 2, source: 'runtime', deadlineMs: 85_000,
@@ -33,6 +34,7 @@ async function mockApi(page: import('@playwright/test').Page, { cascade = CONFIG
     calls.push({ url, method, body });
     if (url.includes('/provider-test')) return route.fulfill({ json: { ok: false, code: 'DISCOVERY_UNAVAILABLE' } });
     if (url.includes('/audit')) return route.fulfill({ json: { items: [] } });
+    if (url.includes('/audio-capabilities')) return route.fulfill({ json: { items: [] } });
     if (url.includes('/models')) {
       const offset = Number(new URL(url).searchParams.get('offset') ?? 0);
       return route.fulfill({ json: { items: [`model-${offset}`], total: 80, offset, nextOffset: offset + 1 < 80 ? offset + 1 : null,

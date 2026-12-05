@@ -2900,3 +2900,12 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `/inbox/assistant/routing` muestra principal, orden, impacto/validación y
   auditoría. **0 mutaciones**, **0 errores de página**.
 - No se hizo push. `main` sigue 4 commits por delante de `origin/main`.
+
+## E2E proveedores y cascada — 2026-12-05
+
+- `apps/panel/web/tests/e2e/providers.spec.ts`: **21/21** en los 7 proyectos
+  (390/1440 light/dark, 320/1440 system y teclado/reduced-motion).
+- Fixture corregido: `/audio-capabilities` devuelve `{items: []}` y
+  `FALLBACK_PROVIDER.models` queda coherente con su `modelIds`.
+- Verificación contra el panel desplegado en `127.0.0.1:5201` con API mockeada;
+  sin mutaciones reales ni contacto con WhatsApp.
