@@ -28,6 +28,7 @@ function jsonResponse(value: unknown, status = 200) {
 function installApi(options: {
   canManage?: boolean; conflict?: boolean; providerInUse?: boolean;
   cascade?: typeof config.cascade; configOverride?: typeof config; testResult?: unknown;
+  routingConflict?: boolean; auditItems?: unknown[];
 } = {}) {
   const calls: Array<{ path: string; method: string; body: unknown }> = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -39,7 +40,10 @@ function installApi(options: {
       return jsonResponse(options.canManage === false
         ? { ...session, actor: { ...session.actor, capabilities: [] } } : session);
     }
-    if (url.pathname === '/api/v1/ai/config') return jsonResponse({ ...(options.configOverride ?? config), cascade: options.cascade ?? config.cascade });
+    if (url.pathname === '/api/v1/ai/config') {
+      const base = options.configOverride ?? config;
+      return jsonResponse({ ...base, cascade: options.cascade ?? base.cascade });
+    }
     if (url.pathname === '/api/v1/ai/providers' && method === 'POST') {
       if (options.conflict) return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'x', requestId: 'r' } }, 409);
       return jsonResponse({ ...config, configVersion: 4 });
@@ -47,7 +51,7 @@ function installApi(options: {
     if (url.pathname === '/api/v1/ai/provider-test') {
       return jsonResponse(options.testResult ?? { ok: false, code: 'DISCOVERY_UNAVAILABLE', models: [] });
     }
-    if (url.pathname === '/api/v1/ai/audit') return jsonResponse({ items: [] });
+    if (url.pathname === '/api/v1/ai/audit') return jsonResponse({ items: options.auditItems ?? [] });
     if (url.pathname === '/api/v1/ai/audio-capabilities') {
       return jsonResponse({ items: [{ providerId: 'gemini', modelId: 'model-a', status: 'verified',
         checkedAt: new Date().toISOString(), code: null }] });
@@ -67,7 +71,12 @@ function installApi(options: {
       }
       return jsonResponse({ ...config, cascade: [], configVersion: 4 });
     }
-    if (url.pathname === '/api/v1/ai/routing') return jsonResponse({ ...config, configVersion: 4 });
+    if (url.pathname === '/api/v1/ai/routing') {
+      if (options.routingConflict) {
+        return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'x', requestId: 'r' } }, 409);
+      }
+      return jsonResponse({ ...config, configVersion: 4 });
+    }
     return jsonResponse({ error: { code: 'NOT_FOUND', message: 'x', requestId: 'r' } }, 404);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -322,5 +331,105 @@ describe('proveedores y cascada IA', () => {
     const notice = await screen.findByRole('alert');
     expect(notice).toHaveTextContent('Primero retira todas sus filas (modelo principal y reservas), guarda la cascada y vuelve a eliminarlo.');
     expect(calls.some(call => call.method === 'PATCH' && call.path.includes('/providers/custom-1'))).toBe(false);
+  });
+
+  it('adds a valid reserve and saves exactly the confirmed order', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi({ cascade: [{ providerId: 'gemini', modelId: 'model-a' }] });
+    renderAt('/assistant/routing');
+    await screen.findByText('Custom');
+
+    await user.selectOptions(screen.getByLabelText('Agregar reserva'), 'custom-1:model-b');
+    await user.click(screen.getByRole('button', { name: 'Agregar' }));
+    await user.click(screen.getByRole('button', { name: /Guardar cascada/ }));
+
+    await waitFor(() => {
+      const call = calls.find(item => item.method === 'PUT' && item.path === '/api/v1/ai/routing');
+      expect(call?.body).toEqual({
+        expectedVersion: 3,
+        cascade: [{ providerId: 'gemini', modelId: 'model-a' }, { providerId: 'custom-1', modelId: 'model-b' }],
+      });
+    });
+  });
+
+  it('does not offer disabled or keyless providers as reserves', async () => {
+    const disabled = { ...provider('gemini', 'Gemini', 'gemini'), enabled: false };
+    const keyless = { ...provider('custom-1', 'Custom', 'openai_compatible', ['model-a']), secretConfigured: false };
+    installApi({ configOverride: { ...config, providers: [disabled, keyless], cascade: [] } });
+    renderAt('/assistant/routing');
+    await screen.findByText('Versión 3');
+
+    const select = screen.getByLabelText('Agregar reserva') as HTMLSelectElement;
+    expect(select.options).toHaveLength(1);
+    expect(select.options[0].value).toBe('');
+  });
+
+  it('asks for confirmation before removing the principal', async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    installApi();
+    renderAt('/assistant/routing');
+    await screen.findByRole('button', { name: /Quitar gemini/ });
+
+    await user.click(screen.getByRole('button', { name: /Quitar gemini/ }));
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('será el nuevo principal'));
+    expect(screen.getByRole('button', { name: /Guardar cascada/ })).toBeDisabled();
+  });
+
+  it('requires choosing a replacement when the cascade is full and keeps the rest', async () => {
+    const user = userEvent.setup();
+    const models = Array.from({ length: 11 }, (_, index) => `m${index}`);
+    const full = {
+      ...config,
+      providers: [provider('custom-1', 'Custom', 'openai_compatible', models)],
+      cascade: models.slice(0, 10).map(modelId => ({ providerId: 'custom-1', modelId })),
+    };
+    const { calls } = installApi({ configOverride: full });
+    renderAt('/assistant/routing');
+    await screen.findByRole('option', { name: /Custom · m10/ });
+
+    await user.selectOptions(screen.getByLabelText('Agregar reserva'), 'custom-1:m10');
+    await user.click(screen.getByRole('button', { name: 'Agregar' }));
+    expect(await screen.findByRole('heading', { name: /Cascada llena/ })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Reserva que vas a reemplazar'), '1');
+    await user.click(screen.getByRole('button', { name: 'Confirmar reemplazo' }));
+    await user.click(screen.getByRole('button', { name: /Guardar cascada/ }));
+
+    await waitFor(() => {
+      const call = calls.find(item => item.method === 'PUT' && item.path === '/api/v1/ai/routing');
+      expect(call?.body).toEqual({
+        expectedVersion: 3,
+        cascade: [
+          { providerId: 'custom-1', modelId: 'm0' },
+          { providerId: 'custom-1', modelId: 'm10' },
+          ...models.slice(2, 10).map(modelId => ({ providerId: 'custom-1', modelId })),
+        ],
+      });
+    });
+  });
+
+  it('asks to reload after a routing version conflict', async () => {
+    const user = userEvent.setup();
+    installApi({ routingConflict: true });
+    renderAt('/assistant/routing');
+    await screen.findByRole('button', { name: /Bajar gemini/ });
+
+    await user.click(screen.getByRole('button', { name: /Bajar gemini/ }));
+    await user.click(screen.getByRole('button', { name: /Guardar cascada/ }));
+
+    expect(await screen.findByText(/La configuración cambió mientras editabas/)).toBeInTheDocument();
+  });
+
+  it('shows operational audit with actor, fields and version', async () => {
+    installApi({ auditItems: [{
+      actor: 'admin-1', action: 'routing.update', providerId: null, fields: ['cascade'],
+      version: 4, requestId: 'req-1', timestamp: new Date().toISOString(),
+    }] });
+    renderAt('/assistant/routing');
+    expect(await screen.findByText('admin-1')).toBeInTheDocument();
+    expect(screen.getByText('cascade')).toBeInTheDocument();
+    expect(screen.getByText(/v4/)).toBeInTheDocument();
   });
 });

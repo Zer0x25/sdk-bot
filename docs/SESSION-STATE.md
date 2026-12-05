@@ -2860,3 +2860,18 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Evidencia: contratos 19/19; `cd apps/gateway && npm run check` con 130 panel y
   658 gateway; Brain Ruff y 56 pruebas focales (store/registry/audio). No se
   desplegó ni se mutó configuración real.
+
+## U-A3 — Cascada y fallback explícito — 2026-12-05
+
+- `/inbox/assistant/routing` reorganizada: principal destacado, orden 1..N,
+  selector de pares válidos no presentes, impacto/validación y auditoría.
+- El selector de reserva excluye proveedores deshabilitados, sin clave o con
+  modelo no guardado; los errores de validación bloquean el guardado.
+- Quitar el principal pide confirmación con el nuevo principal; mover el
+  principal actualiza la vista previa del orden resultante.
+- Al llegar a 10 pasos se elige y confirma la reserva a reemplazar; el principal
+  y las demás reservas se conservan, sin poda automática.
+- Guardar exige `expectedVersion`; un 409 muestra recarga y no sobrescribe cambios
+  ajenos. La auditoría muestra acción, actor, campos, versión y hora.
+- Evidencia: contratos 19/19; `cd apps/gateway && npm run check` con 136 panel y
+  658 gateway; `git diff --check` limpio. No se desplegó ni se mutó runtime.

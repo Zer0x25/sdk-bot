@@ -1,11 +1,26 @@
 import { usePanelSession } from '../../app/usePanelSession';
-import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Bot, RefreshCw, Save, ShieldAlert, Trash2 } from 'lucide-react';
 import { useDraftGuard } from '../../app/AppShell';
 import * as api from './api';
-import type { AiConfig } from './api';
+import type { AiConfig, AiProvider } from './api';
+
+interface Candidate {
+  providerId: string;
+  modelId: string;
+}
+
+const MAX_CASCADE = 10;
+
+function pairKey(entry: Candidate) {
+  return `${entry.providerId}:${entry.modelId}`;
+}
+
+function providerName(provider: AiProvider | undefined, providerId: string) {
+  return provider?.name ?? providerId;
+}
 
 export function RoutingPage() {
   const queryClient = useQueryClient();
@@ -19,10 +34,47 @@ export function RoutingPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [candidate, setCandidate] = useState('');
+  const [pendingReplace, setPendingReplace] = useState<Candidate | null>(null);
+  const [replaceIndex, setReplaceIndex] = useState('');
 
   useEffect(() => {
     if (configQuery.data) setCascade(configQuery.data.cascade);
   }, [configQuery.data]);
+
+  const config = configQuery.data;
+  const providers = config?.providers ?? [];
+  const providerById = useMemo(() => new Map(providers.map(provider => [provider.id, provider])), [providers]);
+
+  const errors = useMemo(() => {
+    const list: string[] = [];
+    const seen = new Set<string>();
+    cascade.forEach((entry, index) => {
+      const label = `Paso ${index + 1}`;
+      const provider = providerById.get(entry.providerId);
+      if (!entry.modelId) { list.push(`${label}: falta el modelo.`); return; }
+      if (!provider) { list.push(`${label}: el proveedor ya no existe.`); return; }
+      if (!provider.enabled) list.push(`${label}: ${provider.name} está deshabilitado.`);
+      if (provider.auth !== 'none' && !provider.secretConfigured) {
+        list.push(`${label}: ${provider.name} no tiene clave configurada.`);
+      }
+      if (!provider.modelIds.includes(entry.modelId)) {
+        list.push(`${label}: ${provider.name} no tiene guardado el modelo ${entry.modelId}.`);
+      }
+      const key = pairKey(entry);
+      if (seen.has(key)) list.push(`${label}: par duplicado (${provider.name} · ${entry.modelId}).`);
+      seen.add(key);
+    });
+    return list;
+  }, [cascade, providerById]);
+
+  const availableCandidates = useMemo(() => {
+    const used = new Set(cascade.map(pairKey));
+    return providers
+      .filter(provider => provider.enabled && (provider.secretConfigured || provider.auth === 'none'))
+      .flatMap(provider => provider.modelIds.map(modelId => ({ providerId: provider.id, modelId })))
+      .filter(entry => !used.has(pairKey(entry)));
+  }, [cascade, providers]);
 
   const apply = async (result: AiConfig) => {
     queryClient.setQueryData(['ai', 'config'], result);
@@ -33,28 +85,20 @@ export function RoutingPage() {
   const save = useMutation({
     mutationFn: () => api.setAiRouting(configQuery.data?.configVersion ?? 1, cascade),
     onSuccess: async result => { await apply(result); setFeedback('Cascada guardada.'); setError(false); },
-    onError: value => { setFeedback(value instanceof Error ? value.message : 'No se pudo guardar la cascada.'); setError(true); }
+    onError: async value => {
+      if (value instanceof api.AiApiError && value.status === 409) {
+        setFeedback('La configuración cambió mientras editabas. Recarga antes de guardar.');
+        setError(true);
+        await configQuery.refetch();
+        return;
+      }
+      setFeedback(value instanceof Error ? value.message : 'No se pudo guardar la cascada.');
+      setError(true);
+    }
   });
-  function move(index: number, delta: number) {
-    setCascade(current => {
-      const next = [...current];
-      const target = index + delta;
-      if (target < 0 || target >= next.length) return current;
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
-    });
-  }
 
-  function addFallback() {
-    const used = new Set(cascade.map(entry => `${entry.providerId}:${entry.modelId}`));
-    const candidate = (configQuery.data?.providers ?? []).flatMap(provider =>
-      provider.modelIds.map(modelId => ({ providerId: provider.id, modelId })))
-      .find(entry => !used.has(`${entry.providerId}:${entry.modelId}`));
-    if (!candidate) { setFeedback('No quedan pares proveedor/modelo disponibles.'); setError(true); return; }
-    setCascade(current => [...current, candidate]);
-  }
-
-  const dirty = JSON.stringify(cascade) !== JSON.stringify(configQuery.data?.cascade ?? []);
+  const dirty = JSON.stringify(cascade) !== JSON.stringify(config?.cascade ?? []);
+  const canSave = dirty && errors.length === 0 && cascade.length > 0 && !save.isPending;
 
   useEffect(() => {
     setGuard(dirty);
@@ -81,6 +125,49 @@ export function RoutingPage() {
     if (!discardGuard()) event.preventDefault();
   }
 
+  function move(index: number, delta: number) {
+    setCascade(current => {
+      const target = index + delta;
+      if (target < 0 || target >= current.length) return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+
+  function removeAt(index: number) {
+    if (index === 0) {
+      const next = cascade[1];
+      const message = next
+        ? `El paso 1 es el principal. Al quitarlo, ${providerName(providerById.get(next.providerId), next.providerId)} · ${next.modelId} será el nuevo principal. ¿Continuar?`
+        : 'La cascada quedará sin pasos. ¿Continuar?';
+      if (!window.confirm(message)) return;
+    }
+    setCascade(current => current.filter((_, i) => i !== index));
+  }
+
+  function addCandidate() {
+    const entry = availableCandidates.find(item => pairKey(item) === candidate);
+    if (!entry) return;
+    if (cascade.length >= MAX_CASCADE) {
+      setPendingReplace(entry);
+      setReplaceIndex('');
+      return;
+    }
+    setCascade(current => [...current, entry]);
+    setCandidate('');
+  }
+
+  function confirmReplace() {
+    if (!pendingReplace || !replaceIndex) return;
+    const index = Number(replaceIndex);
+    if (!Number.isInteger(index) || index < 1 || index >= cascade.length) return;
+    setCascade(current => current.map((item, i) => (i === index ? pendingReplace : item)));
+    setPendingReplace(null);
+    setReplaceIndex('');
+    setCandidate('');
+  }
+
   function audioStatus(providerId: string, modelId: string): 'unproven' | 'verified' | 'unsupported' | 'error' {
     return audioCapsQuery.data?.items.find(item => item.providerId === providerId && item.modelId === modelId)?.status ?? 'unproven';
   }
@@ -91,6 +178,11 @@ export function RoutingPage() {
         : status === 'error' ? 'Audio nativo: error en probe'
           : 'Audio nativo: sin probar';
   }
+
+  const principal = cascade[0];
+  const preview = cascade.length
+    ? cascade.map((entry, index) => `${index + 1}. ${providerName(providerById.get(entry.providerId), entry.providerId)} · ${entry.modelId || '—'}`).join(' → ')
+    : 'cascada vacía';
 
   return (
     <section className="system-page settings-page" aria-labelledby="routing-title">
@@ -105,7 +197,7 @@ export function RoutingPage() {
             <span aria-current="page">Cascada</span>
           </nav>
         </div>
-        {canManage ? <span className="system-permission">Versión {configQuery.data?.configVersion ?? '—'}</span>
+        {canManage ? <span className="system-permission">Versión {config?.configVersion ?? '—'}</span>
           : <span className="system-permission">Solo administración</span>}
       </header>
 
@@ -117,15 +209,28 @@ export function RoutingPage() {
       )}
 
       {canManage && <>
-        <section className="system-section" aria-labelledby="routing-list-title">
-          <div className="system-section-heading"><h2 id="routing-list-title">Orden de intento</h2>
+        <section className="system-section" aria-labelledby="routing-principal-title">
+          <div className="system-section-heading"><h2 id="routing-principal-title">Principal</h2>
             <button className="system-secondary-button" type="button" onClick={() => void configQuery.refetch()}>
               <RefreshCw aria-hidden="true" size={14} /> Recargar
             </button>
           </div>
+          {principal?.modelId ? <article className="system-maintenance-card routing-principal">
+            <h3>{providerName(providerById.get(principal.providerId), principal.providerId)} · {principal.modelId}</h3>
+            <p>Paso 1 de {cascade.length}. Es el primer intento de cada generación.</p>
+            <span className={`provider-audio-badge is-${audioStatus(principal.providerId, principal.modelId)}`}
+              title="Capacidad de audio nativo confirmada por un probe real">
+              {audioLabel(audioStatus(principal.providerId, principal.modelId))}
+            </span>
+          </article> : <p className="system-help">Todavía no hay un modelo principal.</p>}
+        </section>
+
+        <section className="system-section" aria-labelledby="routing-list-title">
+          <div className="system-section-heading"><h2 id="routing-list-title">Orden de intento</h2></div>
           <ol className="routing-list">
             {cascade.map((entry, index) => (
               <li key={`${entry.providerId}:${entry.modelId}`} draggable
+                className={index === 0 ? 'routing-step is-principal' : 'routing-step'}
                 aria-label={`Paso ${index + 1}: ${entry.providerId}`}
                 onDragStart={() => setDragIndex(index)}
                 onDragOver={event => event.preventDefault()}
@@ -141,11 +246,12 @@ export function RoutingPage() {
                   setDragIndex(null);
                 }}>
                 <span className="routing-index" aria-hidden="true">{index + 1}</span>
+                {index === 0 && <span className="provider-model-badge is-tested">Principal</span>}
                 <label>
                   Proveedor
                   <select value={entry.providerId} onChange={event => setCascade(current => current.map((item, i) =>
                     i === index ? { ...item, providerId: event.currentTarget.value, modelId: '' } : item))}>
-                    {(configQuery.data?.providers ?? []).filter(provider => provider.enabled).map(provider => (
+                    {providers.filter(provider => provider.enabled).map(provider => (
                       <option key={provider.id} value={provider.id}>{provider.name}</option>
                     ))}
                   </select>
@@ -155,7 +261,7 @@ export function RoutingPage() {
                   <select value={entry.modelId} onChange={event => setCascade(current => current.map((item, i) =>
                     i === index ? { ...item, modelId: event.currentTarget.value } : item))}>
                     <option value="">Selecciona…</option>
-                    {(configQuery.data?.providers.find(provider => provider.id === entry.providerId)?.modelIds ?? []).map(model => (
+                    {(providerById.get(entry.providerId)?.modelIds ?? []).map(model => (
                       <option key={model} value={model}>{model}</option>
                     ))}
                   </select>
@@ -165,28 +271,77 @@ export function RoutingPage() {
                   {audioLabel(audioStatus(entry.providerId, entry.modelId))}
                 </span>}
                 <button className="system-icon-button" type="button" aria-label={`Subir ${entry.providerId}`}
-                  onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" size={15} /></button>
+                  disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" size={15} /></button>
                 <button className="system-icon-button" type="button" aria-label={`Bajar ${entry.providerId}`}
-                  onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" size={15} /></button>
+                  disabled={index === cascade.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" size={15} /></button>
                 <button className="system-icon-button" type="button" aria-label={`Quitar ${entry.providerId}`}
-                  onClick={() => setCascade(current => current.filter((_, i) => i !== index))}><Trash2 aria-hidden="true" size={15} /></button>
+                  onClick={() => removeAt(index)}><Trash2 aria-hidden="true" size={15} /></button>
               </li>
             ))}
           </ol>
+          {cascade.length === 0 && <p className="system-help">La cascada está vacía. Agrega una reserva para empezar.</p>}
           <div className="system-card-actions">
-            <button className="system-secondary-button" type="button" onClick={addFallback}>Agregar fallback</button>
-            <button className="system-primary-button" type="button" disabled={!dirty || cascade.some(entry => !entry.modelId) || save.isPending}
+            <label>Agregar reserva
+              <select aria-label="Agregar reserva" value={candidate} onChange={event => setCandidate(event.currentTarget.value)}>
+                <option value="">— Par disponible —</option>
+                {availableCandidates.map(entry => (
+                  <option key={pairKey(entry)} value={pairKey(entry)}>
+                    {providerName(providerById.get(entry.providerId), entry.providerId)} · {entry.modelId}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button className="system-secondary-button" type="button" disabled={!candidate}
+              onClick={addCandidate}>Agregar</button>
+            <button className="system-primary-button" type="button" disabled={!canSave}
               onClick={() => save.mutate()}><Save aria-hidden="true" size={14} /> {save.isPending ? 'Guardando…' : 'Guardar cascada'}</button>
           </div>
         </section>
 
+        {pendingReplace && <section className="system-section" aria-labelledby="routing-replace-title">
+          <h2 id="routing-replace-title">Cascada llena: elige qué reserva reemplazar</h2>
+          <p className="system-help">La cascada ya tiene {MAX_CASCADE} pasos. El principal y las reservas que no elijas se conservan; no se poda nada automáticamente.</p>
+          <div className="settings-grid">
+            <label>Reserva que vas a reemplazar
+              <select aria-label="Reserva que vas a reemplazar" value={replaceIndex} onChange={event => setReplaceIndex(event.currentTarget.value)}>
+                <option value="">— Elegir reserva —</option>
+                {cascade.slice(1).map((entry, index) => (
+                  <option key={pairKey(entry)} value={String(index + 1)}>
+                    Paso {index + 2} · {providerName(providerById.get(entry.providerId), entry.providerId)} · {entry.modelId}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="system-card-actions">
+              <button className="system-primary-button" type="button" disabled={!replaceIndex}
+                onClick={confirmReplace}>Confirmar reemplazo</button>
+              <button className="system-secondary-button" type="button"
+                onClick={() => { setPendingReplace(null); setReplaceIndex(''); }}>Cancelar</button>
+            </div>
+          </div>
+        </section>}
+
+        <section className="system-section" aria-labelledby="routing-impact-title">
+          <h2 id="routing-impact-title">Impacto y validación</h2>
+          <p className="system-help">El cambio afecta a todas las conversaciones que usan IA y se aplica a la siguiente generación; el snapshot en vuelo no cambia.</p>
+          {errors.length > 0
+            ? <ul className="routing-errors" role="alert">
+              {errors.map(item => <li key={item}>{item}</li>)}
+            </ul>
+            : <p className="system-help">Sin errores de validación.</p>}
+          {dirty && <p className="routing-preview">Vista previa: {preview}</p>}
+          {!dirty && <p className="system-help">La cascada guardada coincide con el orden mostrado.</p>}
+        </section>
+
         <section className="system-section" aria-labelledby="routing-audit-title">
-          <h2 id="routing-audit-title">Auditoría reciente</h2>
+          <h2 id="routing-audit-title">Auditoría operativa</h2>
           {auditQuery.isPending && <div className="system-state" role="status">Cargando auditoría…</div>}
           {auditQuery.data?.items.length ? <ul className="settings-audit">
             {auditQuery.data.items.slice().reverse().slice(0, 30).map((item, index) => (
               <li key={`${item.requestId}-${index}`}><code>{item.action}</code>
                 <span>{item.providerId ?? 'cascada'} · v{item.version}</span>
+                <span>{item.actor}</span>
+                <span>{item.fields.join(', ')}</span>
                 <time>{new Date(item.timestamp).toLocaleString('es-CL')}</time>
               </li>
             ))}

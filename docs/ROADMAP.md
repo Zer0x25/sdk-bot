@@ -578,6 +578,6 @@ Spec: [SPEC-ASISTENTE-PROVEEDORES-V1](SPEC-ASISTENTE-PROVEEDORES-V1.md).
 - [x] U-A1: resumen de perfil global, overrides y herencia en `/inbox/assistant`.
 - [x] U-A2: proveedores con estado durable por modelo, badges y verificación
   acotada; deshabilitar/borrar un proveedor en cascada exige retirarlo primero.
-- [ ] U-A3: cascada explícita con orden confirmado, reemplazo de reserva e
-  impacto antes de guardar.
+- [x] U-A3: cascada explícita con principal destacado, reservas ordenadas,
+  reemplazo confirmado al llegar a 10 e impacto/validación antes de guardar.
 - [ ] U-A4: cierre de contratos/API/persistencia y matriz de errores.
