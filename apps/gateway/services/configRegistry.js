@@ -19,6 +19,26 @@ const { str: tuningStr } = require('../tuning');
 // 1 s es el mínimo que evita la saturación y permite ajustes agresivos.
 const MIN_PRESENCE_CLEANUP_INTERVAL_MS = 1000;
 
+// Los contadores no admiten fracciones; las probabilidades y duraciones
+// conservan su semántica numérica anterior.
+const INTEGER_KEYS = new Set([
+    'GATEWAY_NORMAL_SHORT_MAX_LEN', 'GATEWAY_BUBBLE_MAX_CHARS',
+    'GATEWAY_AI_MAX_CONCURRENCY', 'GATEWAY_PRELOAD_MAX_MESSAGES',
+    'GATEWAY_PRELOAD_MAX_TOKENS', 'GATEWAY_PRELOAD_MAX_PER_CHAT',
+    'GATEWAY_ADMIN_CMD_MAX_PER_MIN', 'STT_MAX_SECONDS', 'STT_MAX_UPLOAD_BYTES',
+]);
+
+const ORDERED_PAIRS = [
+    ['GATEWAY_AFK_MIN_MS', 'GATEWAY_AFK_MAX_MS'],
+    ['GATEWAY_BUSY_MIN_MS', 'GATEWAY_BUSY_MAX_MS'],
+    ['GATEWAY_NORMAL_SHORT_MIN_MS', 'GATEWAY_NORMAL_SHORT_MAX_MS'],
+    ['GATEWAY_NORMAL_LONG_MIN_MS', 'GATEWAY_NORMAL_LONG_MAX_MS'],
+    ['GATEWAY_PAUSE_BETWEEN_BUBBLES_MIN_MS', 'GATEWAY_PAUSE_BETWEEN_BUBBLES_MAX_MS'],
+    ['GATEWAY_READ_DELAY_MIN_MS', 'GATEWAY_READ_DELAY_MAX_MS'],
+    ['GATEWAY_TYPING_MS_PER_CHAR_MIN', 'GATEWAY_TYPING_MS_PER_CHAR_MAX'],
+    ['GATEWAY_TYPING_MIN_MS', 'GATEWAY_TYPING_MAX_MS'],
+];
+
 // El contrato compartido ConfigAuditResponse limita la respuesta a 500 items.
 const MAX_AUDIT_ITEMS = 500;
 
@@ -201,15 +221,32 @@ function patchConfig(input, ctx) {
 
     // Validate all updates first (atomic).
     const validated = [];
+    const seen = new Set();
     for (const update of input.updates) {
         if (!update || typeof update.key !== 'string') throw new Error('INVALID_KEY');
+        if (seen.has(update.key)) throw new Error('DUPLICATE_KEY');
+        seen.add(update.key);
         const def = SUPPORTED_KEYS.find(k => k.key === update.key);
         if (!def) throw new Error('UNKNOWN_KEY');
         const parsed = _parseValue(update.key, String(update.value));
         if (parsed === undefined) throw new Error('INVALID_VALUE');
         if (def.min !== undefined && typeof parsed === 'number' && parsed < def.min) throw new Error('VALUE_TOO_LOW');
         if (def.max !== undefined && typeof parsed === 'number' && parsed > def.max) throw new Error('VALUE_TOO_HIGH');
+        if (INTEGER_KEYS.has(update.key) && !Number.isSafeInteger(parsed)) throw new Error('INVALID_INTEGER');
+        if (update.key === 'GATEWAY_PRELOAD_SOURCE' && parsed !== 'baileys' && parsed !== 'brain') throw new Error('INVALID_ENUM');
         validated.push({ key: update.key, value: parsed, def });
+    }
+
+    // Comprobar el estado efectivo proyectado, no solo los valores del PATCH:
+    // una variable de entorno válida tiene prioridad incluso sobre el override.
+    const proposed = new Map(validated.map(({ key, value }) => [key, value]));
+    for (const [minKey, maxKey] of ORDERED_PAIRS) {
+        if (!proposed.has(minKey) && !proposed.has(maxKey)) continue;
+        const projected = key => {
+            const effective = _getEffective(key);
+            return effective.source === 'env' || !proposed.has(key) ? effective.value : proposed.get(key);
+        };
+        if (projected(minKey) > projected(maxKey)) throw new Error('INVALID_RANGE');
     }
 
     // Apply only changed values (idempotency: no version bump / audit for identical).

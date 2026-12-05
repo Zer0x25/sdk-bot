@@ -100,6 +100,66 @@ test('PATCH /config with value below minimum returns error', () => {
     }, /VALUE_TOO_LOW/);
 });
 
+test('U4: counts, enum and repeated keys are validated atomically', () => {
+    for (const updates of [
+        [{ key: 'GATEWAY_BUBBLE_MAX_CHARS', value: 1.5 }],
+        [{ key: 'GATEWAY_PRELOAD_SOURCE', value: 'otro' }],
+        [{ key: 'GATEWAY_AFK_PROB', value: 0.2 }, { key: 'GATEWAY_AFK_PROB', value: 0.3 }],
+    ]) {
+        assert.throws(() => patchConfig({ expectedVersion: 1, updates }, ctx()));
+        assert.equal(getConfig().configVersion, 1);
+        assert.deepEqual(getAuditLog().items, []);
+    }
+});
+
+test('U4: projected min/max pairs are validated before any update', () => {
+    const before = getEffectiveSnapshot();
+    assert.throws(() => patchConfig({
+        expectedVersion: 1,
+        updates: [
+            { key: 'GATEWAY_AFK_PROB', value: 0.42 },
+            { key: 'GATEWAY_AFK_MIN_MS', value: 20000 },
+            { key: 'GATEWAY_AFK_MAX_MS', value: 10000 },
+        ],
+    }, ctx()), /INVALID_RANGE/);
+    assert.equal(getConfig().configVersion, 1);
+    assert.deepEqual(getAuditLog().items, []);
+    assert.equal(getEffectiveSnapshot().GATEWAY_AFK_PROB, before.GATEWAY_AFK_PROB);
+    const result = patchConfig({
+        expectedVersion: 1,
+        updates: [
+            { key: 'GATEWAY_AFK_MIN_MS', value: 10000 },
+            { key: 'GATEWAY_AFK_MAX_MS', value: 20000 },
+        ],
+    }, ctx());
+    assert.equal(result.configVersion, 2);
+});
+
+test('U4: range validation respects environment precedence and rejects one-sided invalid changes', () => {
+    const key = 'GATEWAY_AFK_MAX_MS';
+    const previous = process.env[key];
+    process.env[key] = '10000';
+    try {
+        assert.throws(() => patchConfig({
+            expectedVersion: 1,
+            updates: [
+                { key: 'GATEWAY_AFK_MIN_MS', value: 20000 },
+                { key, value: 30000 },
+            ],
+        }, ctx()), /INVALID_RANGE/);
+        assert.equal(getConfig().configVersion, 1);
+        assert.deepEqual(getAuditLog().items, []);
+        const result = patchConfig({
+            expectedVersion: 1,
+            updates: [{ key: 'GATEWAY_AFK_MIN_MS', value: 5000 }],
+        }, ctx());
+        assert.equal(result.configVersion, 2);
+    } finally {
+        if (previous === undefined) delete process.env[key];
+        else process.env[key] = previous;
+    }
+});
+
 test('audit log is bounded to the 500 most recent entries required by the contract', () => {
     const total = MAX_AUDIT_ITEMS + 5;
     for (let index = 0; index < total; index += 1) {

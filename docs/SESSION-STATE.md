@@ -2702,3 +2702,15 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   al cancelar. Solo se recreó `docker-panel-1`.
 - **Pendiente**: U4 metadatos/validación en backend, U5 auditoría/reset y U6
   durabilidad. Plan en `docs/PLAN-MEJORA-AJUSTES-UI.md`.
+
+## Ajustes del panel — U4, validación del registro (parcial)
+
+- `configRegistry` rechaza atómicamente claves duplicadas, conteos no enteros,
+  fuentes de precarga distintas de `baileys`/`brain` y pares mínimo/máximo
+  invertidos. Comprueba el estado efectivo proyectado, incluida la precedencia
+  de entorno, antes de cambiar overrides, versión o auditoría.
+- Evidencia: `cd apps/gateway && npm run check`: 647 pruebas gateway y check
+  integrado del panel. No se aplicaron cambios a la configuración real ni se
+  reiniciaron servicios.
+- **U4 sigue pendiente**: metadatos en contrato/API, validación y errores por
+  campo en el panel, detalles `422` y pruebas de integración correspondientes.

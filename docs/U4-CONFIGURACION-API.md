@@ -47,6 +47,13 @@ el valor se leyó al arrancar y no cambiará con un `PATCH`.
 Se envía la versión leída en el `GET` y la lista de cambios. La validación es
 atómica: si una entrada falla, no se aplica ninguna.
 
+El registro rechaza claves duplicadas, conteos no enteros, valores de
+`GATEWAY_PRELOAD_SOURCE` distintos de `baileys` y `brain`, y pares mínimo/máximo
+invertidos. Los pares se comprueban sobre el estado efectivo proyectado,
+respetando la precedencia de entorno, y solo cuando el PATCH toca el par.
+Estos rechazos se devuelven actualmente como `422 VALIDATION_ERROR` genérico:
+los detalles por campo siguen pendientes de la U4 de mejoras de Ajustes.
+
 ```bash
 curl -s -X PATCH -b 'sdkbot_session=<cookie>' \
   -H 'content-type: application/json' \
