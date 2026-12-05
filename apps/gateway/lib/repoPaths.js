@@ -17,7 +17,8 @@ const defaults = {
     SDK_ATTACHMENT_DIR: ['data', 'attachments'],
     SDK_MESSAGE_QUEUE_PATH: ['queue', 'pending_messages.jsonl'],
     SDK_ADMIN_WEB_LOG_GATEWAY: ['logs'],
-    SDK_GATEWAY_LOCK_PATH: ['.gateway.lock']
+    SDK_GATEWAY_LOCK_PATH: ['.gateway.lock'],
+    SDK_CONFIG_STORE_PATH: ['data', 'config-store.json']
 };
 
 /** @param {keyof typeof defaults} name */

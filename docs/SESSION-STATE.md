@@ -2819,3 +2819,15 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `atMostKey`, `label`, `kind`, `defaultValue`, `min`, `max`; botón de
   descarga presente. Restaurar/auditoría agrupada se activan al primer
   override (gateway arrancó limpio).
+
+## Ajustes del panel — persistencia durable (ADR-008) — 2026-12-05
+
+- Store JSON atómico `gateway/data/config-store.json` (`SDK_CONFIG_STORE_PATH`,
+  inventario de factoryReset). Carga al arranque de overrides, auditoría
+  (máx. 500) y versión; corrupto/versión desconocida => vacío sin bloquear.
+- Precedencia intacta `env > runtime(store) > tuning > default`; `Restaurar`
+  elimina el override del store y audita/persiste. En tests sin ruta explícita
+  no persiste. Ver ADR-008.
+- Evidencia: check integrado gateway 658 pruebas (126 panel) y tests de store
+  (4). Verificación de recarga real: override 0.42 y versión 2 sobreviven a
+  re-require del módulo.

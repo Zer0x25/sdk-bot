@@ -21,6 +21,7 @@ process.env.SDK_ADMIN_WEB_LOG_GATEWAY = path.join(tmp, 'gwlogs');
 process.env.SDK_ADMIN_WEB_LOG_BRAIN = path.join(tmp, 'brlogs');
 process.env.SDK_GATEWAY_LOCK_PATH = path.join(tmp, '.gateway.lock');
 process.env.SDK_BRAIN_LOCK_PATH = path.join(tmp, '.brain.lock');
+process.env.SDK_CONFIG_STORE_PATH = path.join(tmp, 'config-store.json');
 
 const {
     getStatePaths,
@@ -37,7 +38,9 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 test('getStatePaths resuelve todas las rutas con las env vars (temporales)', () => {
     const paths = getStatePaths();
-    assert.strictEqual(paths.length, 13);
+    assert.strictEqual(paths.length, 14);
+    assert.equal(paths.some(entry => entry.path === process.env.SDK_CONFIG_STORE_PATH), true,
+        'Overrides de configuración se incluyen en el reset');
     assert.equal(paths.some(entry => entry.path === process.env.SDK_ADMIN_WEB_LOG_BRAIN), false,
         'Brain logs are retained because Brain remains live during Gateway reset');
     assert.equal(paths.some(entry => entry.path === process.env.BRAIN_PROVIDERS_CONFIG_PATH), false,

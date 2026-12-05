@@ -7,6 +7,7 @@ const os = require('node:os');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-reset-sandbox-'));
 process.env.TMPDIR = root; process.env.HOME = root;
 process.env.SDK_BOT_TEST = '1'; process.env.BRAIN_API_KEY = 'fixture';
+process.env.SDK_CONFIG_STORE_PATH = path.join(root, 'config-store.json');
 process.env.BRAIN_API_BASE = 'http://fixture.invalid';
 for (const key of ['rmSync', 'unlinkSync', 'rmdirSync']) {
   const original = fs[key];

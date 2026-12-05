@@ -9,7 +9,7 @@ const { execFile } = require('child_process');
 const { CONTACTS_FILE_PATH, SETTINGS_FILE_PATH } = require('../config');
 const { cat, safeErrorLabel } = require('./logger');
 const { statePaths: conversationPaths, attachmentDirectory } = require('./conversations/paths');
-const { GATEWAY_STATE_DIR, BRAIN_STATE_DIR } = require('../lib/repoPaths');
+const { GATEWAY_STATE_DIR, BRAIN_STATE_DIR, gatewayStatePath } = require('../lib/repoPaths');
 const { gatewayUnit, brainUnit, systemdUnitAction, systemctlArgv } = require('../lib/systemdScope');
 const { failClosedResetWipe } = require('./resetWipe');
 const FACTORY_RESET_DISABLED = true;
@@ -87,6 +87,7 @@ function getStatePaths() {
         { label: 'Sesión de WhatsApp (auth_info_baileys)', kind: 'dir', path: AUTH_DIR() },
         { label: 'Agenda (contacts_db.json)', kind: 'file', path: CONTACTS_FILE_PATH },
         { label: 'Configuración (settings_db.json)', kind: 'file', path: SETTINGS_FILE_PATH },
+        { label: 'Overrides de configuración (config-store.json)', kind: 'file', path: gatewayStatePath('SDK_CONFIG_STORE_PATH') },
         { label: 'Broadcasts (broadcast_db.json)', kind: 'file', path: BROADCAST_DB() },
         ...conversationPaths().map(p => ({ label: `Archivo de conversaciones (${path.basename(p)})`, kind: /** @type {'file'} */ ('file'), path: p })),
         { label: 'Adjuntos del archivo de conversaciones', kind: 'dir', path: attachmentDirectory() },

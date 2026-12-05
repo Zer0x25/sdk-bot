@@ -13,7 +13,8 @@ const envPaths = {
     SDK_BROADCAST_DB_PATH: 'broadcast.json', SDK_MESSAGE_QUEUE_PATH: 'queue.jsonl',
     BRAIN_MEMORY_DB: 'memory.db', BRAIN_PROVIDERS_CONFIG_PATH: 'ai_providers.json',
     SDK_ADMIN_WEB_LOG_GATEWAY: 'gwlogs',
-    SDK_ADMIN_WEB_LOG_BRAIN: 'brlogs', SDK_GATEWAY_LOCK_PATH: 'gateway.lock', SDK_BRAIN_LOCK_PATH: 'brain.lock'
+    SDK_ADMIN_WEB_LOG_BRAIN: 'brlogs', SDK_GATEWAY_LOCK_PATH: 'gateway.lock', SDK_BRAIN_LOCK_PATH: 'brain.lock',
+    SDK_CONFIG_STORE_PATH: 'config-store.json'
 };
 for (const [key, value] of Object.entries(envPaths)) process.env[key] = path.join(dir, value);
 const { resetStoppedRuntime, processOwners, main } = require('../reset-clean');

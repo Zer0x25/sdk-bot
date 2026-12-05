@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-clean-test-'));
-for (const key of ['SDK_CONVERSATIONS_DB_PATH','SDK_ATTACHMENT_DIR','SDK_AUTH_DIR','SDK_CONTACTS_DB_PATH','SDK_SETTINGS_DB_PATH','SDK_BROADCAST_DB_PATH','SDK_MESSAGE_QUEUE_PATH','BRAIN_MEMORY_DB','BRAIN_PROVIDERS_CONFIG_PATH','SDK_ADMIN_WEB_LOG_GATEWAY','SDK_ADMIN_WEB_LOG_BRAIN','SDK_GATEWAY_LOCK_PATH','SDK_BRAIN_LOCK_PATH']) process.env[key] = path.join(tmp, key);
+for (const key of ['SDK_CONVERSATIONS_DB_PATH','SDK_ATTACHMENT_DIR','SDK_AUTH_DIR','SDK_CONTACTS_DB_PATH','SDK_SETTINGS_DB_PATH','SDK_BROADCAST_DB_PATH','SDK_MESSAGE_QUEUE_PATH','BRAIN_MEMORY_DB','BRAIN_PROVIDERS_CONFIG_PATH','SDK_ADMIN_WEB_LOG_GATEWAY','SDK_ADMIN_WEB_LOG_BRAIN','SDK_GATEWAY_LOCK_PATH','SDK_BRAIN_LOCK_PATH','SDK_CONFIG_STORE_PATH']) process.env[key] = path.join(tmp, key);
 process.env.BRAIN_API_KEY = 'fixture'; process.env.SDK_BOT_TEST = '1';
 const { getStatePaths } = require('../services/factoryReset');
 assertInventory([...getStatePaths(), { path: process.env.BRAIN_MEMORY_DB + '-wal' }, { path: process.env.BRAIN_MEMORY_DB + '-shm' }]);

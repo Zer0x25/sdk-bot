@@ -13,6 +13,7 @@
  */
 
 const { str: tuningStr } = require('../tuning');
+const configStore = require('./configStore');
 const configCatalog = require('../../../packages/contracts/config-catalog.json');
 
 // Un intervalo de limpieza de 0 (o de pocos ms) reprograma setTimeout en un
@@ -111,9 +112,21 @@ const SUPPORTED_KEYS = [
 // ---------------------------------------------------------------------------
 /** @type {Map<string, {value: any, actorId: string, timestamp: string}>} */
 const _runtime = new Map();
-let _configVersion = 1;
+const _persisted = configStore.load();
+for (const [key, value] of Object.entries(_persisted.overrides)) {
+    if (SUPPORTED_KEYS.some(def => def.key === key)) _runtime.set(key, { value, actorId: 'store', timestamp: _persisted.audit.at(-1)?.timestamp ?? new Date().toISOString() });
+}
+let _configVersion = _persisted.configVersion;
 /** @type {Array<{actorId: string, action: string, key: string, oldValue: any, newValue: any, timestamp: string, requestId: string}>} */
-const _auditLog = [];
+const _auditLog = _persisted.audit.slice(-MAX_AUDIT_ITEMS);
+
+function _persist() {
+    configStore.save({
+        configVersion: _configVersion,
+        overrides: Object.fromEntries([..._runtime].map(([key, entry]) => [key, entry.value])),
+        audit: _auditLog,
+    });
+}
 
 // ---------------------------------------------------------------------------
 // Lectura de valores
@@ -319,7 +332,7 @@ function patchConfig(input, ctx) {
         changed = true;
     }
 
-    if (changed) _configVersion += 1;
+    if (changed) { _configVersion += 1; _persist(); }
 
     // process.env gana sobre runtime: avisamos de las claves cuyo cambio quedó
     // anulado para que la UI pueda mostrar la señal en vez de un falso éxito.
