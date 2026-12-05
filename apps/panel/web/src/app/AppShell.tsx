@@ -22,10 +22,10 @@ import {
 } from 'lucide-react';
 import { ThemeToggle } from '../shared/ThemeToggle';
 
-const AssistantDraftGuardContext = createContext<Dispatch<SetStateAction<boolean>>>(() => {});
+const DraftGuardContext = createContext<Dispatch<SetStateAction<boolean>>>(() => {});
 
-export function useAssistantDraftGuard() {
-  return useContext(AssistantDraftGuardContext);
+export function useDraftGuard() {
+  return useContext(DraftGuardContext);
 }
 
 const navigation = [
@@ -49,7 +49,7 @@ function conversationIdFromPath(pathname: string) {
 }
 
 export function AppShell({ children, recovery = false }: { children: ReactNode; recovery?: boolean }) {
-  const [assistantDraftDirty, setAssistantDraftDirty] = useState(false);
+  const [draftDirty, setDraftDirty] = useState(false);
   const location = useLocation();
   const previousPathname = useRef(location.pathname);
   const returnFocusConversationId = useRef<string | null>(null);
@@ -81,16 +81,16 @@ export function AppShell({ children, recovery = false }: { children: ReactNode; 
   }, [location.pathname]);
 
   function guardNavigation(event: MouseEvent<HTMLAnchorElement>) {
-    if (!assistantDraftDirty || new URL(event.currentTarget.href).pathname === window.location.pathname) return;
-    if (!window.confirm('Hay cambios sin guardar en Asistente. ¿Descartar el borrador y salir?')) {
+    if (!draftDirty || new URL(event.currentTarget.href).pathname === window.location.pathname) return;
+    if (!window.confirm('Hay cambios sin guardar. ¿Descartar el borrador y salir?')) {
       event.preventDefault();
       return;
     }
-    setAssistantDraftDirty(false);
+    setDraftDirty(false);
   }
 
   return (
-    <AssistantDraftGuardContext.Provider value={setAssistantDraftDirty}>
+    <DraftGuardContext.Provider value={setDraftDirty}>
     <div className="app-frame">
       <a className="skip-link" href="#main-content">Saltar al contenido</a>
       <aside className="workspace-rail" aria-label="SDK-Bot">
@@ -141,7 +141,7 @@ export function AppShell({ children, recovery = false }: { children: ReactNode; 
         {children}
       </main>
     </div>
-    </AssistantDraftGuardContext.Provider>
+    </DraftGuardContext.Provider>
   );
 }
 

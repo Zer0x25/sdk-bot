@@ -124,7 +124,7 @@ describe('assistant profile management', () => {
     fireEvent.change(editor, { target: { value: updated } });
     await user.click(screen.getByRole('link', { name: 'Contactos' }));
 
-    expect(confirm).toHaveBeenCalledWith('Hay cambios sin guardar en Asistente. ¿Descartar el borrador y salir?');
+    expect(confirm).toHaveBeenCalledWith('Hay cambios sin guardar. ¿Descartar el borrador y salir?');
     expect(window.location.pathname).toBe('/inbox/assistant');
     expect(screen.getByRole('textbox', { name: 'Archivo Markdown' })).toHaveValue(updated);
   });

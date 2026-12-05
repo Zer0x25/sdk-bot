@@ -1,7 +1,7 @@
 # Plan de mejora — Ajustes (`/inbox/settings`)
 
 Fecha: 2026-12-04
-Estado: propuesta de diseño, sin implementar
+Estado: U1 implementada; U2–U6 pendientes
 Alcance: UI/UX y robustez de la configuración en vivo del panel React.
 
 ## 1. Resumen ejecutivo
@@ -459,3 +459,31 @@ Convenciones: `Duración` se muestra con selector ms/s/min/h y se guarda en ms;
   `configRegistry.test.js`, `web/tests/e2e/settings.spec.ts`,
   `web/tests/e2e/accessibility.spec.ts`.
 - Docs: `docs/U4-CONFIGURACION-API.md`, este plan y `docs/SESSION-STATE.md`.
+
+## 11. Estado de implementación
+
+### U1 — Edición segura (implementada, 2026-12-04)
+
+Sin cambios de API ni de contrato. El panel pasa a distinguir entre el valor
+efectivo del servidor y un borrador local, y protege ese borrador:
+
+- Barra sticky con `N cambio(s) sin guardar`, `Descartar` y `Guardar`.
+- El borrador se calcula contra el valor efectivo: volver al valor base deja de
+  marcar la clave como modificada.
+- Vaciar un campo numérico ya no conserva el valor anterior: mientras está vacío
+  no se envía nada y al perder el foco se restaura el valor efectivo.
+- Guard compartido con Asistente/Proveedores (`useDraftGuard`) para la navegación
+  lateral, `beforeunload` para recarga/cierre y un manejador de `popstate` para
+  el botón Atrás del navegador.
+- Un `409` conserva el borrador, muestra la versión nueva y permite
+  `Reaplicar mis cambios` o `Descartar y recargar`; no se guarda hasta resolverlo.
+- Un `Actualizar` manual que trae otra versión conserva el borrador y avisa.
+- Aplicar un preset con cambios pendientes pide confirmación antes de descartar
+  el borrador.
+
+Evidencia: `apps/panel` typecheck, lint, build y 94 tests de componente; 3 tests
+E2E de Ajustes (preset, conflicto 409 y campo numérico vaciado) con la API
+mockeada. Desplegado en el panel Docker local (`docker-panel-1`) reconstruyendo
+solo la imagen del panel; verificado contra la API real editando y descartando
+un valor sin enviar `PATCH`. Queda pendiente para U3 convertir los presets en
+vista previa con diff y para U2/U4 la validación inline y los metadatos humanos.

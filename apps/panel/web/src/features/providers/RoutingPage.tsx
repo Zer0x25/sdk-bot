@@ -3,13 +3,13 @@ import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp, Bot, RefreshCw, Save, ShieldAlert, Trash2 } from 'lucide-react';
-import { useAssistantDraftGuard } from '../../app/AppShell';
+import { useDraftGuard } from '../../app/AppShell';
 import * as api from './api';
 import type { AiConfig } from './api';
 
 export function RoutingPage() {
   const queryClient = useQueryClient();
-  const setGuard = useAssistantDraftGuard();
+  const setGuard = useDraftGuard();
   const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const configQuery = useQuery({ queryKey: ['ai', 'config'], queryFn: ({ signal }) => api.getAiConfig(signal), enabled: canManage });

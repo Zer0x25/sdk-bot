@@ -2618,3 +2618,28 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Métrica**: `GET /status → audio` ahora es
   `{native, stt, fallback, dropped, superseded}`.
 - **Evidencia**: brain 110 tests, gateway 644/644.
+
+## Ajustes del panel — edición segura (U1) — 2026-12-04
+
+- **Problema**: el borrador de `/inbox/settings` se perdía al navegar, recargar,
+  aplicar un preset o recibir un `409`; además, vaciar un número después de
+  editarlo enviaba el valor anterior.
+- **Implementación**: estado efectivo + borrador local con barra sticky
+  (`N cambios`, `Descartar`, `Guardar`). El guard de borrador de `AppShell` pasó
+  a ser compartido (`useDraftGuard`) y Ajustes añade aviso de recarga
+  (`beforeunload`) y de botón Atrás (`popstate`). Un `409` conserva el borrador y
+  ofrece reaplicarlo sobre la versión nueva; una actualización manual con otra
+  versión también avisa sin pisar el borrador. Aplicar un preset con cambios
+  pendientes pide confirmación.
+- **Campo numérico**: mientras el input está vacío no se propaga ningún valor; al
+  perder el foco se restaura el valor efectivo, así que nunca se guarda el valor
+  anterior de forma silenciosa.
+- **Evidencia**: `apps/panel` typecheck, lint, build y 94 tests de componente;
+  E2E de Ajustes 3/3 (preset, conflicto y vaciado) con API mockeada.
+- **Despliegue local**: imagen `docker-panel` reconstruida y contenedor
+  `docker-panel-1` recreado solo para el panel (gateway/WhatsApp intactos).
+  Verificación Playwright contra la API real: editar `GATEWAY_AFK_PROB`,
+  comprobar el contador y `Descartar` sin emitir ningún `PATCH`.
+- **Pendiente**: U2 etiquetas/unidades/búsqueda, U3 preview de presets, U4
+  metadatos y validación por campo. El plan vive en
+  `docs/PLAN-MEJORA-AJUSTES-UI.md`.

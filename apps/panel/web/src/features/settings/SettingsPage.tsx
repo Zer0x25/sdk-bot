@@ -1,15 +1,17 @@
 import { usePanelSession } from '../../app/usePanelSession';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, RefreshCw, Save, ShieldAlert, SlidersHorizontal } from 'lucide-react';
+import { Activity, RefreshCw, Save, ShieldAlert, SlidersHorizontal, Undo2 } from 'lucide-react';
+import { useDraftGuard } from '../../app/AppShell';
 import { ConfigApiError, getConfig, getConfigAudit, patchConfig, type ConfigItem, type ConfigValue } from './api';
 import { PRESETS, groupConfigItems, updatesForPreset, type PresetId } from './presets';
 
-function ConfigField({ item, value, disabled, onChange }: {
+function ConfigField({ item, value, disabled, onChange, onClear }: {
   item: ConfigItem;
   value: ConfigValue;
   disabled: boolean;
   onChange: (value: ConfigValue) => void;
+  onClear: () => void;
 }) {
   const id = `config-${item.key}`;
   // Permite borrar el campo mientras se edita sin convertirlo en 0: mientras
@@ -26,7 +28,7 @@ function ConfigField({ item, value, disabled, onChange }: {
       <input id={id} type="number" step="any" value={emptyNumber ? '' : String(value)} disabled={disabled}
         aria-label={item.key} onChange={event => {
           const raw = event.currentTarget.value;
-          if (raw === '') { setEmptyNumber(true); return; }
+          if (raw === '') { setEmptyNumber(true); onClear(); return; }
           setEmptyNumber(false);
           const parsed = Number(raw);
           onChange(Number.isFinite(parsed) ? parsed : 0);
@@ -39,8 +41,15 @@ function ConfigField({ item, value, disabled, onChange }: {
   );
 }
 
+type PatchVariables = {
+  expectedVersion: number;
+  updates: Array<{ key: string; value: ConfigValue }>;
+  presetId?: PresetId;
+};
+
 export function SettingsPage() {
   const queryClient = useQueryClient();
+  const setDraftGuard = useDraftGuard();
   const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const configQuery = useQuery({
@@ -60,12 +69,16 @@ export function SettingsPage() {
   const [activePreset, setActivePreset] = useState<PresetId | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState(false);
+  // La configuración cambió en el servidor (conflicto al guardar o al
+  // actualizar). El borrador se conserva hasta que el usuario decida.
+  const [versionNotice, setVersionNotice] = useState<'conflict' | 'refresh' | null>(null);
 
   const patchMutation = useMutation({
-    mutationFn: ({ expectedVersion, updates }: { expectedVersion: number; updates: Array<{ key: string; value: ConfigValue }> }) =>
-      patchConfig(expectedVersion, updates),
+    mutationFn: ({ expectedVersion, updates }: PatchVariables) => patchConfig(expectedVersion, updates),
     onSuccess: async (result, variables) => {
       setDraft({});
+      setVersionNotice(null);
+      setActivePreset(variables.presetId ?? 'personalizado');
       queryClient.setQueryData(['settings', 'config'], result);
       await queryClient.invalidateQueries({ queryKey: ['settings', 'audit'] });
       const shadowed = result.envOverrides?.length
@@ -75,12 +88,17 @@ export function SettingsPage() {
       setFeedbackError(false);
     },
     onError: async (error: unknown) => {
+      // Un 409 no debe borrar el trabajo: conservamos el borrador y ofrecemos
+      // reaplicarlo sobre la versión nueva o descartarlo explícitamente.
+      if (error instanceof ConfigApiError && error.status === 409) {
+        setVersionNotice('conflict');
+        setFeedback(null);
+        setFeedbackError(false);
+        await queryClient.invalidateQueries({ queryKey: ['settings', 'config'] });
+        return;
+      }
       setFeedback(error instanceof Error ? error.message : 'No se pudo guardar la configuración.');
       setFeedbackError(true);
-      if (error instanceof ConfigApiError && error.status === 409) {
-        setDraft({});
-        await queryClient.invalidateQueries({ queryKey: ['settings', 'config'] });
-      }
     }
   });
 
@@ -90,28 +108,115 @@ export function SettingsPage() {
     const item = items.find(candidate => candidate.key === key);
     return item && item.value !== value ? [{ key, value }] : [];
   });
+  const dirty = changes.length > 0;
+
+  useEffect(() => {
+    setDraftGuard(dirty);
+  }, [dirty, setDraftGuard]);
+  useEffect(() => () => setDraftGuard(false), [setDraftGuard]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warnBeforeLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeLeave);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeave);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const pop = () => {
+      if (window.confirm('Hay cambios sin guardar en Ajustes. ¿Descartarlos y salir?')) {
+        setDraftGuard(false);
+        return;
+      }
+      window.history.pushState(null, '', window.location.href);
+    };
+    window.addEventListener('popstate', pop);
+    return () => window.removeEventListener('popstate', pop);
+  }, [dirty, setDraftGuard]);
+
+  function setDraftValue(key: string, value: ConfigValue) {
+    const item = items.find(candidate => candidate.key === key);
+    setDraft(current => {
+      const next = { ...current };
+      // Si el usuario vuelve al valor efectivo, la clave deja de estar sucia.
+      if (!item || item.value === value) delete next[key];
+      else next[key] = value;
+      return next;
+    });
+    setActivePreset('personalizado');
+    setFeedback(null);
+  }
+
+  function clearDraftValue(key: string) {
+    if (!Object.prototype.hasOwnProperty.call(draft, key)) return;
+    setDraft(current => {
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    setActivePreset('personalizado');
+    setFeedback(null);
+  }
+
+  function discardDraft() {
+    setDraft({});
+    setActivePreset(null);
+    setVersionNotice(null);
+    setFeedback('Cambios descartados.');
+    setFeedbackError(false);
+  }
+
+  function reapplyDraft() {
+    if (patchMutation.isPending || configQuery.isFetching || changes.length === 0) return;
+    setVersionNotice(null);
+    setFeedback(null);
+    patchMutation.mutate({ expectedVersion: version, updates: changes });
+  }
+
+  async function refreshConfig() {
+    const previousVersion = version;
+    const hadChanges = dirty;
+    const result = await configQuery.refetch();
+    if (result.data && hadChanges && result.data.configVersion !== previousVersion) {
+      setVersionNotice('refresh');
+      setFeedback(null);
+    } else if (result.data) {
+      setVersionNotice(null);
+    }
+  }
 
   function applyPreset(id: PresetId) {
     const preset = PRESETS.find(candidate => candidate.id === id);
     if (!preset || !configQuery.data) return;
-    setActivePreset(id);
     if (id === 'personalizado') {
+      setActivePreset('personalizado');
       setFeedback('Seleccionaste Personalizado. Edita las claves que necesites.');
       setFeedbackError(false);
       return;
     }
     const updates = updatesForPreset(preset, configQuery.data);
     if (updates.length === 0) {
+      setActivePreset(id);
       setFeedback('Ese preset ya está aplicado.');
       setFeedbackError(false);
       return;
     }
-    patchMutation.mutate({ expectedVersion: version, updates });
+    if (dirty && !window.confirm('Tienes cambios sin guardar. Al aplicar el preset se descartarán. ¿Continuar?')) {
+      return;
+    }
+    setFeedback(null);
+    setVersionNotice(null);
+    patchMutation.mutate({ expectedVersion: version, updates, presetId: id });
   }
 
   function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (changes.length === 0) return;
+    if (changes.length === 0 || patchMutation.isPending || versionNotice !== null) return;
+    setFeedback(null);
     patchMutation.mutate({ expectedVersion: version, updates: changes });
   }
 
@@ -145,6 +250,25 @@ export function SettingsPage() {
         <>
           {feedback && <p className={`system-feedback${feedbackError ? ' is-error' : ''}`} role={feedbackError ? 'alert' : 'status'}>{feedback}</p>}
 
+          {versionNotice && (
+            <div className={`system-state${versionNotice === 'conflict' ? ' system-state-error' : ''}`}
+              role={versionNotice === 'conflict' ? 'alert' : 'status'}>
+              <p>{versionNotice === 'conflict'
+                ? 'La configuración cambió mientras guardabas. Tus cambios siguen aquí.'
+                : 'Hay una versión nueva de la configuración. Tus cambios siguen aquí.'}</p>
+              <div className="settings-version-actions">
+                <button className="system-primary-button" type="button" onClick={reapplyDraft}
+                  disabled={patchMutation.isPending || configQuery.isFetching || changes.length === 0}>
+                  <Save aria-hidden="true" size={14} /> Reaplicar mis cambios
+                </button>
+                <button className="system-secondary-button" type="button" onClick={discardDraft}
+                  disabled={patchMutation.isPending}>
+                  <Undo2 aria-hidden="true" size={14} /> Descartar y recargar
+                </button>
+              </div>
+            </div>
+          )}
+
           <section className="system-section" aria-labelledby="settings-presets-title">
             <div className="system-section-heading">
               <div><p className="eyebrow"><Activity aria-hidden="true" size={13} /> Perfiles</p><h2 id="settings-presets-title">Presets de comportamiento</h2></div>
@@ -164,7 +288,7 @@ export function SettingsPage() {
           <section className="system-section" aria-labelledby="settings-config-title">
             <div className="system-section-heading">
               <div><p className="eyebrow"><SlidersHorizontal aria-hidden="true" size={13} /> Parámetros</p><h2 id="settings-config-title">Configuración efectiva — versión {version}</h2></div>
-              <button className="system-secondary-button" type="button" onClick={() => void configQuery.refetch()} disabled={configQuery.isFetching}>
+              <button className="system-secondary-button" type="button" onClick={() => void refreshConfig()} disabled={configQuery.isFetching}>
                 <RefreshCw aria-hidden="true" size={14} /> {configQuery.isFetching ? 'Actualizando…' : 'Actualizar'}
               </button>
             </div>
@@ -183,11 +307,16 @@ export function SettingsPage() {
                     {group.items.map(item => {
                       const locked = item.restartRequired || item.source === 'env';
                       const value = draft[item.key] ?? item.value;
+                      const changed = Object.prototype.hasOwnProperty.call(draft, item.key) && item.value !== value;
                       return (
                         <label className="settings-row" key={item.key} htmlFor={`config-${item.key}`}>
-                          <span className="settings-key">{item.key}</span>
+                          <span className="settings-key">
+                            {item.key}
+                            {changed && <span className="settings-dirty" role="img" aria-label="Cambio sin guardar" title="Cambio sin guardar">●</span>}
+                          </span>
                           <ConfigField item={item} value={value} disabled={locked || patchMutation.isPending}
-                            onChange={next => { setDraft(current => ({ ...current, [item.key]: next })); setActivePreset('personalizado'); }} />
+                            onChange={next => setDraftValue(item.key, next)}
+                            onClear={() => clearDraftValue(item.key)} />
                           <span className="settings-meta">
                             <code>{item.source}</code>
                             {item.restartRequired && <span className="settings-flag">Requiere reinicio</span>}
@@ -199,10 +328,20 @@ export function SettingsPage() {
                   </div>
                 </div>
               ))}
-              <div className="system-card-actions">
-                <button className="system-primary-button" type="submit" disabled={changes.length === 0 || patchMutation.isPending}>
-                  <Save aria-hidden="true" size={14} /> {patchMutation.isPending ? 'Guardando…' : `Guardar ${changes.length} cambio(s)`}
-                </button>
+              <div className={`settings-save-bar${dirty ? ' is-dirty' : ''}`} role="region" aria-label="Cambios de configuración">
+                <span className="settings-save-count" role="status">
+                  {dirty ? `${changes.length} cambio(s) sin guardar` : 'Sin cambios pendientes'}
+                </span>
+                <div className="settings-save-actions">
+                  <button className="system-secondary-button" type="button" onClick={discardDraft}
+                    disabled={!dirty || patchMutation.isPending}>
+                    <Undo2 aria-hidden="true" size={14} /> Descartar
+                  </button>
+                  <button className="system-primary-button" type="submit"
+                    disabled={!dirty || patchMutation.isPending || versionNotice !== null}>
+                    <Save aria-hidden="true" size={14} /> {patchMutation.isPending ? 'Guardando…' : `Guardar ${changes.length} cambio(s)`}
+                  </button>
+                </div>
               </div>
             </form>}
           </section>

@@ -3,7 +3,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent, type MouseEvent 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Bot, Download, Eye, FileUp, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
-import { useAssistantDraftGuard } from '../../app/AppShell';
+import { useDraftGuard } from '../../app/AppShell';
 import { getAutomationProfiles } from '../inbox/api';
 import {
   deleteProfile,
@@ -28,7 +28,7 @@ function safeFilename(value: string) {
 
 export function AssistantPage() {
   const queryClient = useQueryClient();
-  const setAssistantDraftDirty = useAssistantDraftGuard();
+  const setAssistantDraftDirty = useDraftGuard();
   const [selectedKey, setSelectedKey] = useState('');
   const [isNewProfile, setIsNewProfile] = useState(false);
   const [draftKey, setDraftKey] = useState('');

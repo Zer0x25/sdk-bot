@@ -48,3 +48,68 @@ test('ajustes: preset Ágil aplica un PATCH y muestra la señal de entorno', asy
   await expect(page.getByText('GATEWAY_TYPING_TTL_MS')).toBeVisible();
   await expect(page.locator('.settings-group h3', { hasText: 'Presencia y mensajes' })).toBeVisible();
 });
+
+test('ajustes: un 409 conserva el borrador y permite reaplicarlo', async ({ page }) => {
+  let version = 1;
+  let patchCount = 0;
+  await page.route('**/api/v1/session', route => route.fulfill({ json: {
+    actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+  } }));
+  await page.route('**/api/v1/config/audit', route => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/v1/config', async route => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { items: ITEMS, configVersion: version } });
+      return;
+    }
+    patchCount += 1;
+    if (patchCount === 1) {
+      version = 2;
+      await route.fulfill({ status: 409, json: { error: {
+        code: 'VERSION_CONFLICT', message: 'Versión obsoleta. Actual: 2.', requestId: 'req-e2e'
+      } } });
+      return;
+    }
+    await route.fulfill({ json: { items: ITEMS, configVersion: 3 } });
+  });
+
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/settings`, { waitUntil: 'domcontentloaded' });
+  const input = page.getByLabel('GATEWAY_AFK_PROB');
+  await input.fill('0.5');
+  await page.getByRole('button', { name: /Guardar 1 cambio/ }).click();
+
+  await expect(page.getByText(/La configuración cambió mientras guardabas/)).toBeVisible();
+  await expect(input).toHaveValue('0.5');
+  await expect(page.getByRole('button', { name: /Reaplicar mis cambios/ })).toBeEnabled();
+  await page.getByRole('button', { name: /Reaplicar mis cambios/ }).click();
+  await expect(page.getByText(/Se guardaron 1 ajuste/)).toBeVisible();
+});
+
+test('ajustes: vaciar tras editar no guarda el valor anterior', async ({ page }) => {
+  let patchCount = 0;
+  await page.route('**/api/v1/session', route => route.fulfill({ json: {
+    actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+  } }));
+  await page.route('**/api/v1/config/audit', route => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/v1/config', async route => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { items: ITEMS, configVersion: 1 } });
+      return;
+    }
+    patchCount += 1;
+    await route.fulfill({ json: { items: ITEMS, configVersion: 2 } });
+  });
+
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/settings`, { waitUntil: 'domcontentloaded' });
+  const input = page.getByLabel('GATEWAY_AFK_PROB');
+  await input.fill('0.5');
+  await input.fill('');
+  await expect(input).toHaveValue('');
+  await input.blur();
+  await expect(input).toHaveValue('0.03');
+  await expect(page.getByRole('button', { name: /Guardar 0 cambio/ })).toBeDisabled();
+  expect(patchCount).toBe(0);
+});
