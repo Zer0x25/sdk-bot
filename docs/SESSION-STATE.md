@@ -2889,3 +2889,14 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Evidencia: contratos **20/20**; `cd apps/gateway && npm run check` con 136 panel
   y 659 gateway; Brain Ruff y 111 pruebas. Spec marcada implementada. No se
   desplegó ni se mutó runtime.
+
+## Despliegue local U-A1..U-A4 — 2026-12-05
+
+- Reconstrucción de imágenes `panel`, `brain` y `gateway` con el contrato nuevo.
+  Se recrearon brain y gateway una sola vez (instancia única); WhatsApp cerró con
+  `statusCode=405 loggedOut=false` y reconectó con éxito.
+- Verificación live solo lectura en `127.0.0.1:5201`:
+  `/inbox/assistant/providers` carga config v39 con badges `Guardado` e impacto;
+  `/inbox/assistant/routing` muestra principal, orden, impacto/validación y
+  auditoría. **0 mutaciones**, **0 errores de página**.
+- No se hizo push. `main` sigue 4 commits por delante de `origin/main`.
