@@ -4,10 +4,12 @@ const crypto = require('node:crypto');
 const { assertValid } = require('@sdk-bot/contracts');
 
 class BoundaryError extends Error {
-    constructor(status, code, message) {
+    /** @param {number} status @param {string} code @param {string} message @param {Array<{field: string, reason: string}>} [details] */
+    constructor(status, code, message, details = undefined) {
         super(message);
         this.status = status;
         this.code = code;
+        this.details = details;
     }
 }
 
@@ -16,7 +18,8 @@ function sendError(res, error, requestId = crypto.randomUUID()) {
     const body = assertValid('ErrorResponse', { error: {
         code: known ? error.code : 'INTERNAL_ERROR',
         message: known ? error.message : 'No se pudo completar la solicitud.',
-        requestId
+        requestId,
+        ...(known && error.details ? { details: error.details } : {})
     } });
     if (res.headersSent) { res.destroy(); return; }
     res.writeHead(known ? error.status : 503, {

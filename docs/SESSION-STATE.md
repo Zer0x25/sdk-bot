@@ -2727,3 +2727,14 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Pendientes: metadatos humanos y su consumo, validación local, detalles `422`
   por campo y pruebas de integración. No se desplegó ni se cambió la
   configuración operativa.
+
+### U4 parcial — detalles de validación del gateway
+
+- Los errores de validación de claves conocidas incluyen `details` por campo en
+  `422`; un rango invertido identifica ambos extremos. La respuesta no refleja
+  claves desconocidas ni valores recibidos. Se conserva la validación atómica.
+- Evidencia: check integrado del gateway (649 pruebas, anterior al último test
+  adicional) y 33 pruebas enfocadas del registro y serialización HTTP. No se
+  desplegó ni se modificó configuración real.
+- Pendientes: mostrar los errores en el panel, validación previa, metadatos
+  humanos y pruebas extremo a extremo del proxy.

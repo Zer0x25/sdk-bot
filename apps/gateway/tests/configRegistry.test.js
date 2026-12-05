@@ -18,6 +18,7 @@ const { getAdaptiveDebounceMs } = require('../services/pipeline');
 const { splitIntoHumanBubbles } = require('../services/humanSim');
 const { resolveCleanupIntervalMs } = require('../handlers/messageHandler');
 const { createSessionApi } = require('../services/sessionApi');
+const { sendError } = require('../lib/httpBoundary');
 
 const adminActor = { id: randomUUID(), capabilities: ['admin:write'] };
 const readOnlyActor = { id: randomUUID(), capabilities: ['conversations:read'] };
@@ -357,7 +358,7 @@ async function callRoute(route, method, pathname, actor, body) {
         await route(req, res, { actor, requestId: randomUUID() }, pathname, payload);
     } catch (e) {
         status = e.status || 500;
-        respBody = { error: { code: e.code || 'INTERNAL' } };
+        sendError(res, e, randomUUID());
     }
     return { status, body: respBody };
 }
@@ -397,6 +398,46 @@ test('INTEGRATION: PATCH /v1/config returns 422 on invalid value', async () => {
         updates: [{ key: 'GATEWAY_AFK_PROB', value: 'bad' }],
     });
     assert.equal(status, 422);
+});
+
+test('INTEGRATION: range error identifies both fields in the serialized contract', async () => {
+    const { status, body } = await callRoute(makeRoute(), 'PATCH', '/v1/config', adminActor, {
+        expectedVersion: 1,
+        updates: [
+            { key: 'GATEWAY_AFK_MIN_MS', value: 20000 },
+            { key: 'GATEWAY_AFK_MAX_MS', value: 10000 },
+        ],
+    });
+    assert.equal(status, 422);
+    assert.deepEqual(body.error.details, [
+        { field: 'GATEWAY_AFK_MIN_MS', reason: 'El mínimo no puede superar el máximo.' },
+        { field: 'GATEWAY_AFK_MAX_MS', reason: 'El mínimo no puede superar el máximo.' },
+    ]);
+    assert.equal(validate('ErrorResponse', body).valid, true);
+    assert.equal(getConfig().configVersion, 1);
+    assert.deepEqual(getAuditLog().items, []);
+});
+
+test('INTEGRATION: per-field errors are bounded and unknown keys are not echoed', async () => {
+    for (const [key, value, reason] of [
+        ['GATEWAY_BUBBLE_MAX_CHARS', 1.5, 'Debe ser un número entero.'],
+        ['GATEWAY_AFK_PROB', 2, 'Valor por encima del máximo.'],
+        ['GATEWAY_PRELOAD_SOURCE', 'invalid', 'La opción no está permitida.'],
+    ]) {
+        const result = await callRoute(makeRoute(), 'PATCH', '/v1/config', adminActor, {
+            expectedVersion: 1, updates: [{ key, value }],
+        });
+        assert.equal(result.status, 422);
+        assert.deepEqual(result.body.error.details, [{ field: key, reason }]);
+        assert.equal(validate('ErrorResponse', result.body).valid, true);
+    }
+    const unknown = 'PRIVATE_' + 'x'.repeat(200);
+    const result = await callRoute(makeRoute(), 'PATCH', '/v1/config', adminActor, {
+        expectedVersion: 1, updates: [{ key: unknown, value: 'secret' }],
+    });
+    assert.equal(result.status, 422);
+    assert.equal(JSON.stringify(result.body).includes(unknown), false);
+    assert.equal(JSON.stringify(result.body).includes('secret'), false);
 });
 
 test('INTEGRATION: PATCH /v1/config returns 422 on unknown key', async () => {

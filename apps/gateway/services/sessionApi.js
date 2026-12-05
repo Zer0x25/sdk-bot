@@ -711,7 +711,7 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
             }
             if (req.method === 'PATCH' && pathname === '/v1/config') {
                 rejectQuery(req);
-                const { patchConfig } = require('./configRegistry');
+                const { patchConfig, ConfigValidationError } = require('./configRegistry');
                 let input;
                 try {
                     input = JSON.parse(requestBody.toString('utf8'));
@@ -724,6 +724,20 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                 } catch (e) {
                     const err = /** @type {any} */ (e);
                     if (err.code === 'VERSION_CONFLICT') throw new BoundaryError(409, 'VERSION_CONFLICT', `Versión obsoleta. Actual: ${err.currentVersion}.`);
+                    if (e instanceof ConfigValidationError) {
+                        const reasons = {
+                            DUPLICATE_KEY: 'La clave aparece más de una vez.',
+                            INVALID_VALUE: 'Valor inválido.',
+                            VALUE_TOO_LOW: 'Valor por debajo del mínimo.',
+                            VALUE_TOO_HIGH: 'Valor por encima del máximo.',
+                            INVALID_INTEGER: 'Debe ser un número entero.',
+                            INVALID_ENUM: 'La opción no está permitida.',
+                            INVALID_RANGE: 'El mínimo no puede superar el máximo.',
+                        };
+                        const reason = reasons[e.message] || 'Valor inválido.';
+                        throw new BoundaryError(422, 'VALIDATION_ERROR', 'Configuración inválida.',
+                            e.fields.map(field => ({ field, reason })));
+                    }
                     if (err.message === 'UNKNOWN_KEY') throw invalid('Clave desconocida.');
                     if (err.message === 'INVALID_VALUE') throw invalid('Valor inválido.');
                     if (err.message === 'VALUE_TOO_LOW') throw invalid('Valor por debajo del mínimo.');

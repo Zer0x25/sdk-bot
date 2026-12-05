@@ -59,8 +59,11 @@ El registro rechaza claves duplicadas, conteos no enteros, valores de
 `GATEWAY_PRELOAD_SOURCE` distintos de `baileys` y `brain`, y pares mínimo/máximo
 invertidos. Los pares se comprueban sobre el estado efectivo proyectado,
 respetando la precedencia de entorno, y solo cuando el PATCH toca el par.
-Estos rechazos se devuelven actualmente como `422 VALIDATION_ERROR` genérico:
-los detalles por campo siguen pendientes de la U4 de mejoras de Ajustes.
+Los rechazos por valores de claves conocidas incluyen en `422
+VALIDATION_ERROR` una lista `details` con `field` y `reason`. Para un rango
+invertido se identifican ambos extremos. Las claves desconocidas y los cuerpos
+inválidos conservan el error genérico y no reflejan valores recibidos. El panel
+todavía no muestra esos detalles junto a cada campo.
 
 ```bash
 curl -s -X PATCH -b 'sdkbot_session=<cookie>' \

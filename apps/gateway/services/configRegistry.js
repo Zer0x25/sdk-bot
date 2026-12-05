@@ -168,6 +168,14 @@ function _getEffective(key) {
 // API pública
 // ---------------------------------------------------------------------------
 
+class ConfigValidationError extends Error {
+    /** @param {string} code @param {string[]} fields */
+    constructor(code, fields) {
+        super(code);
+        this.fields = fields;
+    }
+}
+
 /**
  * GET /api/v1/config — devuelve todas las claves soportadas con valor efectivo y origen.
  */
@@ -229,16 +237,16 @@ function patchConfig(input, ctx) {
     const seen = new Set();
     for (const update of input.updates) {
         if (!update || typeof update.key !== 'string') throw new Error('INVALID_KEY');
-        if (seen.has(update.key)) throw new Error('DUPLICATE_KEY');
+        if (seen.has(update.key)) throw new ConfigValidationError('DUPLICATE_KEY', SUPPORTED_KEYS.some(k => k.key === update.key) ? [update.key] : []);
         seen.add(update.key);
         const def = SUPPORTED_KEYS.find(k => k.key === update.key);
         if (!def) throw new Error('UNKNOWN_KEY');
         const parsed = _parseValue(update.key, String(update.value));
-        if (parsed === undefined) throw new Error('INVALID_VALUE');
-        if (def.min !== undefined && typeof parsed === 'number' && parsed < def.min) throw new Error('VALUE_TOO_LOW');
-        if (def.max !== undefined && typeof parsed === 'number' && parsed > def.max) throw new Error('VALUE_TOO_HIGH');
-        if (INTEGER_KEYS.has(update.key) && !Number.isSafeInteger(parsed)) throw new Error('INVALID_INTEGER');
-        if (update.key === 'GATEWAY_PRELOAD_SOURCE' && parsed !== 'baileys' && parsed !== 'brain') throw new Error('INVALID_ENUM');
+        if (parsed === undefined) throw new ConfigValidationError('INVALID_VALUE', [def.key]);
+        if (def.min !== undefined && typeof parsed === 'number' && parsed < def.min) throw new ConfigValidationError('VALUE_TOO_LOW', [def.key]);
+        if (def.max !== undefined && typeof parsed === 'number' && parsed > def.max) throw new ConfigValidationError('VALUE_TOO_HIGH', [def.key]);
+        if (INTEGER_KEYS.has(update.key) && !Number.isSafeInteger(parsed)) throw new ConfigValidationError('INVALID_INTEGER', [def.key]);
+        if (update.key === 'GATEWAY_PRELOAD_SOURCE' && parsed !== 'baileys' && parsed !== 'brain') throw new ConfigValidationError('INVALID_ENUM', [def.key]);
         validated.push({ key: update.key, value: parsed, def });
     }
 
@@ -251,7 +259,7 @@ function patchConfig(input, ctx) {
             const effective = _getEffective(key);
             return effective.source === 'env' || !proposed.has(key) ? effective.value : proposed.get(key);
         };
-        if (projected(minKey) > projected(maxKey)) throw new Error('INVALID_RANGE');
+        if (projected(minKey) > projected(maxKey)) throw new ConfigValidationError('INVALID_RANGE', [minKey, maxKey]);
     }
 
     // Apply only changed values (idempotency: no version bump / audit for identical).
@@ -301,6 +309,7 @@ function _reset() {
 }
 
 module.exports = {
+    ConfigValidationError,
     SUPPORTED_KEYS,
     MIN_PRESENCE_CLEANUP_INTERVAL_MS,
     MAX_AUDIT_ITEMS,
