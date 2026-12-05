@@ -21,6 +21,7 @@ interface ConfigFieldProps {
   disabled: boolean;
   labelledBy: string;
   describedBy: string;
+  invalid?: boolean;
   onChange: (value: ConfigValue) => void;
   onClear: () => void;
 }
@@ -32,22 +33,24 @@ interface NumericFieldProps {
   disabled: boolean;
   labelledBy: string;
   describedBy: string;
+  invalid?: boolean;
   onChange: (value: number) => void;
   onClear: () => void;
 }
 
-function SwitchField({ id, value, disabled, labelledBy, describedBy, onChange }: {
+function SwitchField({ id, value, disabled, labelledBy, describedBy, invalid, onChange }: {
   id: string;
   value: ConfigValue;
   disabled: boolean;
   labelledBy: string;
   describedBy: string;
+  invalid?: boolean;
   onChange: (value: boolean) => void;
 }) {
   const active = value === true;
   return (
     <button id={id} type="button" role="switch" aria-checked={active}
-      aria-labelledby={labelledBy} aria-describedby={describedBy || undefined}
+      aria-labelledby={labelledBy} aria-describedby={describedBy || undefined} aria-invalid={invalid || undefined}
       className={`settings-switch${active ? ' is-on' : ''}`} disabled={disabled}
       onClick={() => onChange(!active)}>
       <span className="settings-switch-track" aria-hidden="true"><span className="settings-switch-thumb" /></span>
@@ -56,25 +59,26 @@ function SwitchField({ id, value, disabled, labelledBy, describedBy, onChange }:
   );
 }
 
-function EnumField({ id, entry, value, disabled, labelledBy, describedBy, onChange }: {
+function EnumField({ id, entry, value, disabled, labelledBy, describedBy, invalid, onChange }: {
   id: string;
   entry: ConfigCatalogEntry;
   value: ConfigValue;
   disabled: boolean;
   labelledBy: string;
   describedBy: string;
+  invalid?: boolean;
   onChange: (value: string) => void;
 }) {
   return (
     <select id={id} value={String(value)} disabled={disabled}
-      aria-labelledby={labelledBy} aria-describedby={describedBy || undefined}
+      aria-labelledby={labelledBy} aria-describedby={describedBy || undefined} aria-invalid={invalid || undefined}
       onChange={event => onChange(event.currentTarget.value)}>
       {entry.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
     </select>
   );
 }
 
-function DurationField({ id, entry, value, disabled, labelledBy, describedBy, onChange, onClear }: NumericFieldProps) {
+function DurationField({ id, entry, value, disabled, labelledBy, describedBy, invalid, onChange, onClear }: NumericFieldProps) {
   const [unit, setUnit] = useState<DurationUnit>(() => defaultDurationUnit(value));
   const [text, setText] = useState<string | null>(null);
   const option = DURATION_UNITS.find(candidate => candidate.value === unit) ?? DURATION_UNITS[0];
@@ -91,7 +95,7 @@ function DurationField({ id, entry, value, disabled, labelledBy, describedBy, on
   return (
     <div className="settings-control-group">
       <input id={id} type="number" inputMode="decimal" step="any" min="0" value={shown} disabled={disabled}
-        aria-labelledby={labelledBy} aria-describedby={describedBy || undefined}
+        aria-labelledby={labelledBy} aria-describedby={describedBy || undefined} aria-invalid={invalid || undefined}
         onChange={handleChange} onBlur={() => setText(null)} />
       <select aria-label={`Unidad de ${entry.label}`} value={unit} disabled={disabled}
         onChange={event => { setText(null); setUnit(event.currentTarget.value as DurationUnit); }}>
@@ -101,7 +105,7 @@ function DurationField({ id, entry, value, disabled, labelledBy, describedBy, on
   );
 }
 
-function BytesField({ id, entry, value, disabled, labelledBy, describedBy, onChange, onClear }: NumericFieldProps) {
+function BytesField({ id, entry, value, disabled, labelledBy, describedBy, invalid, onChange, onClear }: NumericFieldProps) {
   const [unit, setUnit] = useState<ByteUnit>(() => defaultByteUnit(value));
   const [text, setText] = useState<string | null>(null);
   const option = BYTE_UNITS.find(candidate => candidate.value === unit) ?? BYTE_UNITS[0];
@@ -118,7 +122,7 @@ function BytesField({ id, entry, value, disabled, labelledBy, describedBy, onCha
   return (
     <div className="settings-control-group">
       <input id={id} type="number" inputMode="decimal" step="any" min="0" value={shown} disabled={disabled}
-        aria-labelledby={labelledBy} aria-describedby={describedBy || undefined}
+        aria-labelledby={labelledBy} aria-describedby={describedBy || undefined} aria-invalid={invalid || undefined}
         onChange={handleChange} onBlur={() => setText(null)} />
       <select aria-label={`Unidad de ${entry.label}`} value={unit} disabled={disabled}
         onChange={event => { setText(null); setUnit(event.currentTarget.value as ByteUnit); }}>
@@ -128,7 +132,7 @@ function BytesField({ id, entry, value, disabled, labelledBy, describedBy, onCha
   );
 }
 
-function PercentField({ id, value, disabled, labelledBy, describedBy, onChange, onClear }: NumericFieldProps) {
+function PercentField({ id, value, disabled, labelledBy, describedBy, invalid, onChange, onClear }: NumericFieldProps) {
   const [text, setText] = useState<string | null>(null);
   const shown = text ?? toDisplayValue(value, 0.01);
 
@@ -143,14 +147,14 @@ function PercentField({ id, value, disabled, labelledBy, describedBy, onChange, 
   return (
     <div className="settings-control-group">
       <input id={id} type="number" inputMode="decimal" step="any" min="0" max="100" value={shown} disabled={disabled}
-        aria-labelledby={labelledBy} aria-describedby={describedBy || undefined}
+        aria-labelledby={labelledBy} aria-describedby={describedBy || undefined} aria-invalid={invalid || undefined}
         onChange={handleChange} onBlur={() => setText(null)} />
       <span className="settings-suffix" aria-hidden="true">%</span>
     </div>
   );
 }
 
-function NumberField({ id, entry, value, disabled, labelledBy, describedBy, onChange, onClear }: NumericFieldProps) {
+function NumberField({ id, entry, value, disabled, labelledBy, describedBy, invalid, onChange, onClear }: NumericFieldProps) {
   const [text, setText] = useState<string | null>(null);
   const suffix = entry.kind === 'seconds' ? 's' : entry.kind === 'ms_per_char' ? 'ms/carácter' : entry.unit;
   const shown = text ?? String(value);
@@ -166,24 +170,25 @@ function NumberField({ id, entry, value, disabled, labelledBy, describedBy, onCh
   return (
     <div className="settings-control-group">
       <input id={id} type="number" inputMode="numeric" step="1" min="0" value={shown} disabled={disabled}
-        aria-labelledby={labelledBy} aria-describedby={describedBy || undefined}
+        aria-labelledby={labelledBy} aria-describedby={describedBy || undefined} aria-invalid={invalid || undefined}
         onChange={handleChange} onBlur={() => setText(null)} />
       {suffix && <span className="settings-suffix">{suffix}</span>}
     </div>
   );
 }
 
-function TextField({ id, value, disabled, labelledBy, describedBy, onChange }: {
+function TextField({ id, value, disabled, labelledBy, describedBy, invalid, onChange }: {
   id: string;
   value: ConfigValue;
   disabled: boolean;
   labelledBy: string;
   describedBy: string;
+  invalid?: boolean;
   onChange: (value: string) => void;
 }) {
   return (
     <input id={id} type="text" maxLength={512} value={String(value)} disabled={disabled}
-      aria-labelledby={labelledBy} aria-describedby={describedBy || undefined}
+      aria-labelledby={labelledBy} aria-describedby={describedBy || undefined} aria-invalid={invalid || undefined}
       onChange={event => onChange(event.currentTarget.value)} />
   );
 }

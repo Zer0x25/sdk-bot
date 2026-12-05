@@ -63,7 +63,9 @@ Los rechazos por valores de claves conocidas incluyen en `422
 VALIDATION_ERROR` una lista `details` con `field` y `reason`. Para un rango
 invertido se identifican ambos extremos. Las claves desconocidas y los cuerpos
 inválidos conservan el error genérico y no reflejan valores recibidos. El panel
-todavía no muestra esos detalles junto a cada campo.
+muestra los motivos válidos junto a las claves conocidas, conserva el borrador
+y limpia los filtros si ocultaban los campos. Al editar o descartar el borrador
+retira los errores anteriores; el servidor sigue siendo la autoridad.
 
 ```bash
 curl -s -X PATCH -b 'sdkbot_session=<cookie>' \

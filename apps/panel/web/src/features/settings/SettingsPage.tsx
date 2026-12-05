@@ -15,7 +15,7 @@ import {
   X
 } from 'lucide-react';
 import { useDraftGuard } from '../../app/AppShell';
-import { ConfigApiError, getConfig, getConfigAudit, patchConfig, type ConfigItem, type ConfigValue } from './api';
+import { ConfigApiError, getConfig, getConfigAudit, patchConfig, type ConfigItem, type ConfigResponse, type ConfigValue } from './api';
 import {
   catalogFor,
   formatConfigValue,
@@ -119,6 +119,7 @@ export function SettingsPage() {
   });
 
   const [draft, setDraft] = useState<Record<string, ConfigValue>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [previewPresetId, setPreviewPresetId] = useState<PresetSelectionId | null>(null);
   const [presetUndo, setPresetUndo] = useState<PresetUndo | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -134,6 +135,7 @@ export function SettingsPage() {
     mutationFn: ({ expectedVersion, updates }: PatchVariables) => patchConfig(expectedVersion, updates),
     onSuccess: async (result, variables) => {
       setDraft({});
+      setFieldErrors({});
       setVersionNotice(null);
       queryClient.setQueryData(['settings', 'config'], result);
       await queryClient.invalidateQueries({ queryKey: ['settings', 'audit'] });
@@ -157,11 +159,22 @@ export function SettingsPage() {
       // Un 409 no debe borrar el trabajo: conservamos el borrador y ofrecemos
       // reaplicarlo sobre la versión nueva o descartarlo explícitamente.
       if (error instanceof ConfigApiError && error.status === 409) {
+        setFieldErrors({});
         setVersionNotice('conflict');
         setFeedback(null);
         setFeedbackError(false);
         await queryClient.invalidateQueries({ queryKey: ['settings', 'config'] });
         return;
+      }
+      if (error instanceof ConfigApiError && error.status === 422) {
+        const knownKeys = new Set((queryClient.getQueryData<ConfigResponse>(['settings', 'config'])?.items ?? []).map(item => item.key));
+        const errors = Object.fromEntries(error.details.filter(detail => knownKeys.has(detail.field))
+          .map(detail => [detail.field, detail.reason]));
+        setFieldErrors(errors);
+        if (Object.keys(errors).length > 0) {
+          setQuery('');
+          setFilter('all');
+        }
       }
       setFeedback(error instanceof Error ? error.message : 'No se pudo guardar la configuración.');
       setFeedbackError(true);
@@ -218,6 +231,7 @@ export function SettingsPage() {
   }, [dirty, setDraftGuard]);
 
   function setDraftValue(key: string, value: ConfigValue) {
+    setFieldErrors({});
     const item = items.find(candidate => candidate.key === key);
     setDraft(current => {
       const next = { ...current };
@@ -232,6 +246,7 @@ export function SettingsPage() {
   }
 
   function clearDraftValue(key: string) {
+    setFieldErrors({});
     if (!Object.prototype.hasOwnProperty.call(draft, key)) return;
     setDraft(current => {
       const next = { ...current };
@@ -245,6 +260,7 @@ export function SettingsPage() {
 
   function discardDraft() {
     setDraft({});
+    setFieldErrors({});
     setPresetUndo(null);
     setVersionNotice(null);
     setCopyState('idle');
@@ -527,7 +543,9 @@ export function SettingsPage() {
                       const descriptionId = `${id}-description`;
                       const hintId = `${id}-hint`;
                       const reasonId = `${id}-reason`;
-                      const describedBy = [descriptionId, entry.hint ? hintId : '', locked ? reasonId : ''].filter(Boolean).join(' ');
+                      const errorId = `${id}-error`;
+                      const fieldError = fieldErrors[item.key];
+                      const describedBy = [descriptionId, entry.hint ? hintId : '', locked ? reasonId : '', fieldError ? errorId : ''].filter(Boolean).join(' ');
                       return (
                         <div className={`settings-row${changed ? ' is-dirty' : ''}`} key={item.key}
                           role="group" aria-label={`Ajuste ${entry.label}`} aria-describedby={descriptionId}>
@@ -541,7 +559,7 @@ export function SettingsPage() {
                             {locked
                               ? <ReadonlyConfigValue entry={entry} value={value} describedBy={describedBy} />
                               : <ConfigField id={id} entry={entry} value={value} disabled={patchMutation.isPending}
-                                labelledBy={labelId} describedBy={describedBy}
+                                labelledBy={labelId} describedBy={describedBy} invalid={Boolean(fieldError)}
                                 onChange={next => setDraftValue(item.key, next)}
                                 onClear={() => clearDraftValue(item.key)} />}
                           </div>
@@ -549,6 +567,7 @@ export function SettingsPage() {
                             <SourceBadges item={item} />
                             {entry.hint && <span id={hintId} className="settings-hint">{entry.hint}</span>}
                             {locked && <span id={reasonId} className="settings-lock-reason">{lockReason(item)}</span>}
+                            {fieldError && <span id={errorId} className="settings-field-error">{fieldError}</span>}
                           </div>
                         </div>
                       );

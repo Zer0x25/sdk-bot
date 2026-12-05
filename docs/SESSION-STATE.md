@@ -2738,3 +2738,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   desplegó ni se modificó configuración real.
 - Pendientes: mostrar los errores en el panel, validación previa, metadatos
   humanos y pruebas extremo a extremo del proxy.
+
+### U4 parcial — errores por campo en el panel
+
+- El panel interpreta los detalles `422` bien formados para claves conocidas,
+  muestra el motivo junto al campo y lo vincula con `aria-describedby` y
+  `aria-invalid`. Conserva el borrador y elimina filtros para revelar errores.
+  Los detalles malformados o de claves desconocidas se ignoran; sin detalles
+  permanece el mensaje genérico. Editar o descartar limpia errores obsoletos.
+- Evidencia: `apps/gateway && npm run check`: 117 pruebas de panel y 650 de
+  gateway, además de lint, tipos y build. Pruebas simuladas, sin cambios de
+  configuración real ni reinicio de servicios.
+- U4 sigue pendiente: validación previa basada en metadatos, metadatos humanos
+  y pruebas extremo a extremo del proxy.

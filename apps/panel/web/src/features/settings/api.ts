@@ -29,7 +29,8 @@ export interface ConfigAuditResponse {
 }
 
 export class ConfigApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(readonly status: number, readonly code: string, message: string,
+    readonly details: Array<{ field: string; reason: string }> = []) {
     super(message);
     this.name = 'ConfigApiError';
   }
@@ -69,7 +70,14 @@ async function requestJson<T>(pathname: string, init: RequestInit = {}, signal?:
         : response.status === 409 ? 'Otro cambio actualizó la configuración. Vuelve a cargar antes de guardar.'
           : response.status === 422 ? 'Uno de los valores no es válido.'
             : 'No se pudo completar la operación de ajustes.';
-    throw new ConfigApiError(response.status, code, message);
+    const rawDetails = isRecord(payload) && isRecord(payload.error) ? payload.error.details : undefined;
+    const details = response.status === 422 && Array.isArray(rawDetails)
+      ? rawDetails.flatMap(detail => isRecord(detail) && typeof detail.field === 'string'
+        && typeof detail.reason === 'string' && detail.field.length <= 128
+        && detail.reason.length > 0 && detail.reason.length <= 256
+        ? [{ field: detail.field, reason: detail.reason }] : []).slice(0, 200)
+      : [];
+    throw new ConfigApiError(response.status, code, message, details);
   }
   if (!isRecord(payload)) throw new ConfigApiError(502, 'INVALID_RESPONSE', 'El servicio devolvió una respuesta inválida.');
   return payload as T;

@@ -41,6 +41,7 @@ function installApi(options: {
   canManage?: boolean;
   patchStatus?: number;
   patchError?: string;
+  patchDetails?: unknown;
   envShadow?: boolean;
   conflictOnce?: boolean;
   refreshVersion?: number;
@@ -74,7 +75,7 @@ function installApi(options: {
           return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'Versión obsoleta.', requestId: 'req-1' } }, 409);
         }
         if (options.patchStatus && options.patchStatus !== 200) {
-          return jsonResponse({ error: { code: options.patchError ?? 'VALIDATION_ERROR', message: 'Rechazado', requestId: 'req-1' } }, options.patchStatus);
+          return jsonResponse({ error: { code: options.patchError ?? 'VALIDATION_ERROR', message: 'Rechazado', requestId: 'req-1', details: options.patchDetails } }, options.patchStatus);
         }
         if (body?.updates) {
           currentItems = currentItems.map(entry => {
@@ -111,6 +112,47 @@ afterEach(() => {
 });
 
 describe('configuración en vivo (U2)', () => {
+  it('shows 422 field details accessibly and preserves the draft', async () => {
+    const user = userEvent.setup();
+    installApi({ patchStatus: 422, patchDetails: [
+      { field: 'GATEWAY_AFK_PROB', reason: 'Valor rechazado.' },
+      { field: 'GATEWAY_AFK_MIN_MS', reason: 'Revisa el intervalo.' },
+      { field: 'UNKNOWN', reason: 'No se muestra.' },
+      { field: 7, reason: 'Inválido.' }
+    ] });
+    renderSettings();
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK');
+    await user.clear(input);
+    await user.type(input, '50');
+    await user.click(screen.getByRole('button', { name: /Guardar 1 cambio/ }));
+    expect(await screen.findByText('Valor rechazado.')).toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(/Valor rechazado/);
+    expect(screen.getByLabelText('Pausa AFK mínima')).toHaveAccessibleDescription(/Revisa el intervalo/);
+    expect(input).toHaveValue(50);
+    expect(screen.queryByText('No se muestra.')).not.toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, '40');
+    expect(screen.queryByText('Valor rechazado.')).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('reveals field errors hidden by filters without losing the draft', async () => {
+    const user = userEvent.setup();
+    installApi({ patchStatus: 422, patchDetails: [
+      { field: 'GATEWAY_AFK_MIN_MS', reason: 'Revisa el intervalo.' }
+    ] });
+    renderSettings();
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK');
+    await user.clear(input);
+    await user.type(input, '50');
+    await user.click(screen.getByRole('button', { name: 'Con cambios' }));
+    expect(screen.queryByLabelText('Pausa AFK mínima')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Guardar 1 cambio/ }));
+    expect(await screen.findByText('Revisa el intervalo.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Probabilidad de pausa AFK')).toHaveValue(50);
+  });
+
   it('does not load settings for a read-only session', async () => {
     const { calls } = installApi({ canManage: false });
     renderSettings();
