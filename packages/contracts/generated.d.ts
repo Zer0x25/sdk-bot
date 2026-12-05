@@ -468,6 +468,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/profiles/inheritance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Página de conversaciones con override de perfil o herencia del perfil global. */
+        get: operations["listProfileInheritance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -695,9 +712,13 @@ export interface components {
         /** @enum {string} */
         AutomationMode: "ai" | "human" | "off";
         AutomationProfile: {
+            /** Format: unicode-text */
+            description?: string;
             key: string;
             /** Format: unicode-text */
             name: string;
+            /** @enum {string} */
+            usage?: "global" | "override" | "unused";
         };
         AutomationProfilesResponse: {
             items: components["schemas"]["AutomationProfile"][];
@@ -1006,6 +1027,7 @@ export interface components {
             /** @enum {string} */
             globalMode: "allowed_all" | "ignored_all";
             globalPaused: boolean;
+            globalProfileKey?: string | null;
             policyVersion: components["schemas"]["Version"];
         };
         /** @description Nunca certifica historial completo del proveedor. */
@@ -1213,6 +1235,22 @@ export interface components {
             selectionVersion: string;
             truncated: boolean;
             uncertainOutboundCount: number;
+        };
+        ProfileInheritanceItem: {
+            conversationId: components["schemas"]["Id"];
+            effectiveProfileKey: string;
+            profileKey: string | null;
+            /** @enum {string} */
+            source: "global" | "override";
+        };
+        ProfileInheritanceQuery: {
+            cursor?: components["schemas"]["PageCursor"];
+            limit?: components["schemas"]["PageLimit"];
+        };
+        ProfileInheritanceResponse: {
+            items: components["schemas"]["ProfileInheritanceItem"][];
+            nextCursor: components["schemas"]["PageCursor"] | null;
+            snapshot: components["schemas"]["EventCursor"];
         };
         ProviderMessageId: string;
         /**
@@ -2393,6 +2431,33 @@ export interface operations {
             };
             401: components["responses"]["401"];
             403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    listProfileInheritance: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["PageCursor"];
+                limit?: components["schemas"]["PageLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Herencia efectiva por conversación. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileInheritanceResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            422: components["responses"]["422"];
             503: components["responses"]["503"];
         };
     };

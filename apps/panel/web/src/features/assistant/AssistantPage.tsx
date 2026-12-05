@@ -10,6 +10,7 @@ import {
   getCompiledProfile,
   getEditableProfiles,
   getProfileFile,
+  getProfileInheritance,
   reloadProfiles,
   saveProfile,
   type ProfileSummary
@@ -55,7 +56,17 @@ export function AssistantPage() {
   });
   const profiles: ProfileSummary[] = canManage
     ? editableProfilesQuery.data ?? []
-    : (visibleProfilesQuery.data?.items ?? []).map(profile => ({ key: profile.key, nombre: profile.name, descripcion: '' }));
+    : (visibleProfilesQuery.data?.items ?? []).map(profile => ({ key: profile.key, nombre: profile.name, descripcion: profile.description ?? '', usage: profile.usage }));
+  const inheritanceQuery = useQuery({
+    queryKey: ['assistant', 'inheritance'],
+    queryFn: ({ signal }) => getProfileInheritance(signal),
+    enabled: sessionQuery.isSuccess && canManage,
+    staleTime: 5_000,
+    retry: false
+  });
+  const globalProfileKey = sessionQuery.data?.policy.globalProfileKey ?? 'default';
+  const inheritanceItems = inheritanceQuery.data?.items ?? [];
+  const overrideCount = inheritanceItems.filter(item => item.source === 'override').length;
 
   const fileQuery = useQuery({
     queryKey: ['assistant', 'file', selectedKey],
@@ -320,6 +331,23 @@ export function AssistantPage() {
             </ul>
           )}
         </>
+      )}
+
+      {sessionQuery.isSuccess && canManage && (
+        <section className="assistant-summary" aria-labelledby="assistant-summary-title">
+          <div><p className="eyebrow">Comportamiento global</p><h2 id="assistant-summary-title">Perfil global</h2>
+            <p>Clave <code>{globalProfileKey}</code>. Las conversaciones sin override heredan este perfil.</p></div>
+          <div><p className="eyebrow">Herencia</p><h2>Overrides activos</h2>
+            <p>{overrideCount} conversación(es) con perfil asignado.</p></div>
+          {inheritanceQuery.isError && <p className="assistant-field-hint">No se pudo cargar la herencia de perfiles.</p>}
+          {inheritanceItems.length > 0 && <ul className="assistant-inheritance-list">
+            {inheritanceItems.slice(0, 20).map(item => <li key={item.conversationId}>
+              <code>{item.conversationId.slice(0, 8)}</code>
+              <span>{item.source === 'override' ? `Override · ${item.profileKey}` : `Heredado · ${item.effectiveProfileKey}`}</span>
+            </li>)}
+          </ul>}
+          {inheritanceItems.length > 20 && <p className="assistant-field-hint">Se muestran los primeros 20 resultados; la lista completa está paginada en la API.</p>}
+        </section>
       )}
 
       {sessionQuery.isSuccess && canManage && (

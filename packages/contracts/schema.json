@@ -416,9 +416,71 @@
           "minLength": 1,
           "maxLength": 100,
           "format": "unicode-text"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500,
+          "format": "unicode-text"
+        },
+        "usage": {
+          "type": "string",
+          "enum": ["global", "override", "unused"]
         }
       },
       "required": ["key", "name"],
+      "additionalProperties": false
+    },
+    "ProfileInheritanceItem": {
+      "type": "object",
+      "properties": {
+        "conversationId": { "$ref": "#/$defs/Id" },
+        "profileKey": {
+          "anyOf": [
+            { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,80}$" },
+            { "type": "null" }
+          ]
+        },
+        "effectiveProfileKey": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["global", "override"]
+        }
+      },
+      "required": ["conversationId", "profileKey", "effectiveProfileKey", "source"],
+      "additionalProperties": false
+    },
+    "ProfileInheritanceQuery": {
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "$ref": "#/$defs/PageCursor"
+        },
+        "limit": {
+          "$ref": "#/$defs/PageLimit"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProfileInheritanceResponse": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ProfileInheritanceItem" },
+          "maxItems": 200
+        },
+        "nextCursor": {
+          "anyOf": [
+            { "$ref": "#/$defs/PageCursor" },
+            { "type": "null" }
+          ]
+        },
+        "snapshot": { "$ref": "#/$defs/EventCursor" }
+      },
+      "required": ["items", "nextCursor", "snapshot"],
       "additionalProperties": false
     },
     "DeduplicationKey": {
@@ -679,6 +741,12 @@
         },
         "globalPaused": {
           "type": "boolean"
+        },
+        "globalProfileKey": {
+          "anyOf": [
+            { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,80}$" },
+            { "type": "null" }
+          ]
         },
         "policyVersion": {
           "$ref": "#/$defs/Version"

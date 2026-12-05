@@ -16,7 +16,7 @@ const CAPABILITIES = {
 };
 
 function capabilityFor(method, pathname) {
-    if (method === 'GET' && (/^\/v1\/(session|accounts|profiles|summary|conversations(?:\/[^/]+(?:\/(?:messages|pending-resume|outbound-reconciliations|search))?)?|operations\/[^/]+|events)$/.test(pathname)
+    if (method === 'GET' && (/^\/v1\/(session|accounts|profiles(?:\/inheritance)?|summary|conversations(?:\/[^/]+(?:\/(?:messages|pending-resume|outbound-reconciliations|search))?)?|operations\/[^/]+|events)$/.test(pathname)
         || /^\/v1\/attachments\/[0-9a-f-]{36}$/.test(pathname))) return 'conversations:read';
     if (method === 'POST' && /^\/v1\/conversations\/[^/]+\/(takeover|release)$/.test(pathname)) return 'control:write';
     if (method === 'POST' && /^\/v1\/conversations\/[^/]+\/assistance$/.test(pathname)) return 'admin:write';
@@ -79,7 +79,8 @@ function parseQuery(req, contract) {
     const allowed = contract === 'ConversationsQuery'
         ? new Set(['cursor', 'limit', 'channel', 'accountId', 'automationMode', 'lifecycle', 'unreadOnly', 'search'])
         : contract === 'SummaryQuery' ? new Set(['from', 'to'])
-            : contract === 'MessageSearchQuery' ? new Set(['query', 'cursor', 'limit']) : new Set(['cursor', 'limit']);
+            : contract === 'MessageSearchQuery' ? new Set(['query', 'cursor', 'limit'])
+                : contract === 'ProfileInheritanceQuery' ? new Set(['cursor', 'limit']) : new Set(['cursor', 'limit']);
     const values = new Map();
     for (const [key, value] of url.searchParams) {
         if (!allowed.has(key) || values.has(key)) throw invalid();
@@ -860,9 +861,50 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                         || !/^[A-Za-z0-9_.-]{1,80}$/.test(profile.key)) return [];
                     const name = safeString(typeof profile.nombre === 'string' ? profile.nombre
                         : typeof profile.name === 'string' ? profile.name : profile.key) || profile.key;
-                    return [{ key: profile.key, name: Array.from(name).slice(0, 100).join('') }];
+                    const description = safeString(typeof profile.descripcion === 'string' ? profile.descripcion
+                        : typeof profile.description === 'string' ? profile.description : '') || undefined;
+                    return [{ key: profile.key, name: Array.from(name).slice(0, 100).join(''),
+                        ...(description ? { description: Array.from(description).slice(0, 500).join('') } : {}) }];
                 }).sort((left, right) => left.key.localeCompare(right.key)).slice(0, 200);
                 return send(res, 200, assertValid('AutomationProfilesResponse', { items }), context.requestId);
+            }
+            if (req.method === 'GET' && pathname === '/v1/profiles/inheritance') {
+                const query = parseQuery(req, 'ProfileInheritanceQuery');
+                const limit = query.limit ?? 50;
+                const policy = getPolicy();
+                const globalProfileKey = policy.globalProfileKey || 'default';
+                const startSnapshot = await archive.snapshot();
+                let position = null;
+                if (query.cursor) {
+                    const cursor = decodeCursor(query.cursor, 'profile-inheritance');
+                    requireEpoch(cursor, startSnapshot);
+                    if (!cursor.snapshot || cursor.snapshot.seq !== startSnapshot.seq) {
+                        throw new BoundaryError(410, 'CURSOR_EXPIRED', 'La herencia cambió; vuelve a cargar la vista.');
+                    }
+                    assertValid('EventCursor', cursor.snapshot);
+                    const candidate = cursor.position;
+                    if (!candidate || !validate('Id', candidate.id).valid) throw invalid('Cursor inválido.');
+                    position = candidate;
+                }
+                const rows = await archive.conversationRows({ before: position, limit: limit + 1 });
+                const hasMore = rows.length > limit;
+                const pageRows = hasMore ? rows.slice(0, limit) : rows;
+                const items = pageRows.map(row => ({
+                    conversationId: row.id,
+                    profileKey: row.profile_key ?? null,
+                    effectiveProfileKey: row.profile_key || globalProfileKey,
+                    source: row.profile_key ? 'override' : 'global'
+                }));
+                const endSnapshot = await archive.snapshot();
+                if (endSnapshot.dataEpoch !== startSnapshot.dataEpoch || endSnapshot.seq !== startSnapshot.seq) {
+                    throw new BoundaryError(410, 'CURSOR_EXPIRED', 'La herencia cambió durante la lectura; vuelve a cargarla.');
+                }
+                const last = pageRows.at(-1);
+                const nextPosition = hasMore && last ? { lastActivityAt: last.last_activity_at, id: last.id } : null;
+                const nextCursor = nextPosition ? encodeCursor({ v: 1, kind: 'profile-inheritance',
+                    epoch: startSnapshot.dataEpoch, snapshot: startSnapshot, position: nextPosition }) : null;
+                const body = assertValid('ProfileInheritanceResponse', { items, nextCursor, snapshot: startSnapshot });
+                return send(res, 200, body, context.requestId);
             }
             if (req.method === 'GET' && pathname === '/v1/summary') {
                 const query = parseQuery(req, 'SummaryQuery');

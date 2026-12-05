@@ -240,7 +240,7 @@ test('F5.4 API uses signed actor identity, expectedVersion and durable operation
 
     const profiles = await request('GET', '/v1/profiles');
     assert.equal(profiles.status, 200);
-    assert.deepEqual(profiles.response.items, [{ key: 'default', name: 'Predeterminado' }]);
+    assert.deepEqual(profiles.response.items.map(item => ({ key: item.key, name: item.name })), [{ key: 'default', name: 'Predeterminado' }]);
     const namedActor = { id: randomUUID(), capabilities: ['conversations:read'] };
     const deniedProfileWrite = await request('PATCH', `/v1/conversations/${target.conversationId}`,
         { expectedVersion: resolved.response.conversation.control.controlVersion, profileKey: 'default' }, {}, namedActor);

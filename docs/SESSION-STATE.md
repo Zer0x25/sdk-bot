@@ -2831,3 +2831,13 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Evidencia: check integrado gateway 658 pruebas (126 panel) y tests de store
   (4). Verificación de recarga real: override 0.42 y versión 2 sobreviven a
   re-require del módulo.
+
+## U-A1 — Asistente: resumen y herencia — 2026-12-05
+
+- Spec: [SPEC-ASISTENTE-PROVEEDORES-V1](SPEC-ASISTENTE-PROVEEDORES-V1.md).
+- `GET /v1/profiles` añade `description` y `usage` opcionales; nuevo
+  `GET /v1/profiles/inheritance` pagina conversaciones con override o herencia.
+- `/inbox/assistant` muestra perfil global, overrides y primeros resultados de
+  herencia; el editor Markdown y las guardas de borrador se conservan.
+- Evidencia: contratos 19/19; `cd apps/gateway && npm run check` con 127 panel y
+  658 gateway; verificación live solo lectura sin mutaciones. No se desplegó.

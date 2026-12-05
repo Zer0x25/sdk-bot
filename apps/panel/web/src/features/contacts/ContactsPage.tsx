@@ -196,7 +196,7 @@ export function ContactsPage() {
                 const busy = busyFor(conversation.id);
                 const profileKey = conversation.control.profileKey;
                 const profiles = profilesQuery.data?.items ?? [];
-                const profileExists = profileKey === null || profiles.some(profile => profile.key === profileKey);
+                const profileExists = profileKey === null || profiles.some(profile => profile.key === profileKey) || profileKey === (sessionQuery.data?.policy.globalProfileKey ?? 'default');
                 const account = accountsQuery.data?.items.find(item => item.id === conversation.accountId);
                 return (
                   <tr key={conversation.id}>

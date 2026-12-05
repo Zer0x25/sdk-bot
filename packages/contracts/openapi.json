@@ -112,6 +112,40 @@
         }
       }
     },
+    "/profiles/inheritance": {
+      "get": {
+        "operationId": "listProfileInheritance",
+        "description": "Página de conversaciones con override de perfil o herencia del perfil global.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": { "$ref": "./schema.json#/$defs/ProfileInheritanceQuery/properties/cursor" }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": { "$ref": "./schema.json#/$defs/ProfileInheritanceQuery/properties/limit" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Herencia efectiva por conversación.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProfileInheritanceResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
     "/summary": {
       "get": {
         "operationId": "getSummary",
@@ -1425,6 +1459,15 @@
       },
       "AutomationProfilesResponse": {
         "$ref": "./schema.json#/$defs/AutomationProfilesResponse"
+      },
+      "ProfileInheritanceItem": {
+        "$ref": "./schema.json#/$defs/ProfileInheritanceItem"
+      },
+      "ProfileInheritanceQuery": {
+        "$ref": "./schema.json#/$defs/ProfileInheritanceQuery"
+      },
+      "ProfileInheritanceResponse": {
+        "$ref": "./schema.json#/$defs/ProfileInheritanceResponse"
       },
       "ConversationsResponse": {
         "$ref": "./schema.json#/$defs/ConversationsResponse"

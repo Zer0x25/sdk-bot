@@ -11,6 +11,7 @@ function responseContract(method, pathname, status) {
     if (method === 'GET' && pathname === '/v1/session') return 'SessionResponse';
     if (method === 'GET' && pathname === '/v1/accounts') return 'AccountsResponse';
     if (method === 'GET' && pathname === '/v1/profiles') return 'AutomationProfilesResponse';
+    if (method === 'GET' && pathname === '/v1/profiles/inheritance') return 'ProfileInheritanceResponse';
     if (method === 'GET' && pathname === '/v1/summary') return 'SummaryResponse';
     if (method === 'GET' && pathname === '/v1/conversations') return 'ConversationsResponse';
     if (method === 'GET' && /^\/v1\/operations\/[^/]+$/.test(pathname)) return 'Operation';

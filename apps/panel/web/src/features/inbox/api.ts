@@ -29,6 +29,8 @@ export type SummaryResponse = Contract<'SummaryResponse'>;
 export type ConversationAssistanceRequest = Contract<'ConversationAssistanceRequest'>;
 export type ConversationAssistanceResponse = Contract<'ConversationAssistanceResponse'>;
 export type AutomationProfilesResponse = Contract<'AutomationProfilesResponse'>;
+export type ProfileInheritanceResponse = Contract<'ProfileInheritanceResponse'>;
+export type ProfileInheritanceItem = Contract<'ProfileInheritanceItem'>;
 export type UpdateConversationRequest = Contract<'UpdateConversationRequest'>;
 
 export type ControlResponse = Contract<'TakeoverConfirmedResponse'> | Contract<'TakeoverPendingResponse'>;

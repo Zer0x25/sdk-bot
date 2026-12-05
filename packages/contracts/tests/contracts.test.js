@@ -55,7 +55,8 @@ test('OpenAPI 3.1 references resolve locally and every component uses the canoni
         if (param.in !== 'query') continue;
         const query = path === '/conversations' ? 'ConversationsQuery' : path === '/summary' ? 'SummaryQuery'
           : path === '/conversations/{conversationId}/search' ? 'MessageSearchQuery'
-            : path === '/conversations/{conversationId}/outbound-reconciliations' ? 'OutboundReconciliationQuery' : 'MessagesQuery';
+            : path === '/profiles/inheritance' ? 'ProfileInheritanceQuery'
+              : path === '/conversations/{conversationId}/outbound-reconciliations' ? 'OutboundReconciliationQuery' : 'MessagesQuery';
         assert.equal(param.schema.$ref, `./schema.json#/$defs/${query}/properties/${param.name}`);
       }
     }
@@ -200,8 +201,9 @@ test('assistant tools expose a bounded read request and content-free idempotency
 
 test('automation profile inventory exposes names only and conversation profile updates support global inheritance', () => {
   accept('AutomationProfile', { key: 'default', name: 'Predeterminado' });
-  reject('AutomationProfile', { key: 'default', name: 'Predeterminado', description: 'prompt privado' });
-  accept('AutomationProfilesResponse', { items: [{ key: 'default', name: 'Predeterminado' }] });
+  reject('AutomationProfile', { key: 'default', name: 'Predeterminado', content: 'privado' });
+  accept('AutomationProfilesResponse', { items: [{ key: 'default', name: 'Predeterminado', description: 'Base', usage: 'global' }] });
+  accept('ProfileInheritanceResponse', { items: [{ conversationId: '11111111-1111-4111-8111-111111111111', profileKey: null, effectiveProfileKey: 'default', source: 'global' }], nextCursor: null, snapshot: { dataEpoch: '11111111-1111-4111-8111-111111111111', seq: '1' } });
   reject('AutomationProfilesResponse', { items: [{ key: 'default', name: 'Predeterminado', content: 'privado' }] });
   accept('UpdateConversationRequest', { expectedVersion: '3', profileKey: 'default' });
   accept('UpdateConversationRequest', { expectedVersion: '3', profileKey: null });

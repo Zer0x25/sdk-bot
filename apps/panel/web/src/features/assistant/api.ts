@@ -1,11 +1,20 @@
 import type { Contract } from '@sdk-bot/contracts';
 
 export type AutomationProfilesResponse = Contract<'AutomationProfilesResponse'>;
+export type ProfileInheritanceResponse = Contract<'ProfileInheritanceResponse'>;
 
 export interface ProfileSummary {
   key: string;
   nombre: string;
   descripcion: string;
+  usage?: 'global' | 'override' | 'unused';
+}
+
+export interface ProfileInheritanceItem {
+  conversationId: string;
+  profileKey: string | null;
+  effectiveProfileKey: string;
+  source: 'global' | 'override';
 }
 
 export interface ProfileFile {
@@ -82,6 +91,12 @@ export async function getEditableProfiles(signal?: AbortSignal): Promise<Profile
       descripcion: typeof item.descripcion === 'string' ? item.descripcion : ''
     }];
   });
+}
+
+export async function getProfileInheritance(signal?: AbortSignal): Promise<ProfileInheritanceResponse> {
+  const payload = await requestJson('/profiles/inheritance?limit=100', {}, signal);
+  if (!isRecord(payload) || !Array.isArray(payload.items)) throw new AssistantApiError(502, 'La herencia de perfiles tiene un formato inválido.');
+  return payload as ProfileInheritanceResponse;
 }
 
 export async function getProfileFile(key: string, signal?: AbortSignal): Promise<ProfileFile> {

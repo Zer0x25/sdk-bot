@@ -28,11 +28,16 @@ function installAssistantApi(options: { canManage?: boolean; failSave?: boolean 
         id: actorId, displayName: 'Operador',
         capabilities: options.canManage ? ['conversations:read', 'admin:write'] : ['conversations:read']
       },
-      policy: { globalMode: 'ignored_all', globalPaused: false, policyVersion: '1' }, snapshot
+      policy: { globalMode: 'ignored_all', globalPaused: false, globalProfileKey: 'default', policyVersion: '1' }, snapshot
     });
     if (url.pathname === '/api/v1/profiles') return jsonResponse({ items: [
-      { key: 'default', name: 'Predeterminado' }, { key: 'ventas', name: 'Ventas' }
+      { key: 'default', name: 'Predeterminado', description: 'Perfil base', usage: 'global' },
+      { key: 'ventas', name: 'Ventas', description: 'Perfil comercial', usage: 'unused' }
     ] });
+    if (url.pathname === '/api/v1/profiles/inheritance') return jsonResponse({ items: [
+      { conversationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', profileKey: null, effectiveProfileKey: 'default', source: 'global' },
+      { conversationId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', profileKey: 'ventas', effectiveProfileKey: 'ventas', source: 'override' }
+    ], nextCursor: null, snapshot });
     if (url.pathname === '/api/profiles' && method === 'GET') return jsonResponse({ profiles: [
       { key: 'default', nombre: 'Predeterminado', descripcion: 'Perfil base' },
       { key: 'ventas', nombre: 'Ventas', descripcion: 'Perfil comercial' }
@@ -81,6 +86,14 @@ afterEach(() => {
 });
 
 describe('assistant profile management', () => {
+  it('shows the global profile and inheritance summary to administrators', async () => {
+    installAssistantApi({ canManage: true });
+    renderAssistant();
+
+    expect(await screen.findByText('Perfil global')).toBeInTheDocument();
+    expect(await screen.findByText(/Overrides activos/)).toBeInTheDocument();
+  });
+
   it('shows only v1 profile names to read-only sessions', async () => {
     const { calls } = installAssistantApi();
     renderAssistant();
