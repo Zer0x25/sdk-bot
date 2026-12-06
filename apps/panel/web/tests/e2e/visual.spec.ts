@@ -161,6 +161,94 @@ test('navegación y tarjetas de contactos se leen y recorren en móvil', async (
   expect(inboxOverflow).toBeLessThanOrEqual(1);
 });
 
+test('inbox: anchura amplia y nombre largo contenido en escritorio y móvil', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== '1440-system');
+  const id = '11111111-1111-4111-8111-111111111111';
+  const snapshot = { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' };
+  const conversation = {
+    id, accountId: '33333333-3333-4333-8333-333333333333',
+    contactId: '22222222-2222-4222-8222-222222222222', canonicalIdentityId: '22222222-2222-4222-8222-222222222222',
+    aggregateVersion: '2', displayName: 'NombreMuyLargo'.repeat(20),
+    control: { accessPolicy: 'allowed', automationMode: 'ai', contextVersion: '1', controlVersion: '1', handoffReason: null, lifecycle: 'open', ownerId: null, profileKey: null, requiresReview: false, reviewReasons: [], status: 'confirmed', takenAt: null },
+    historyCoverage: { kind: 'capturing_since', capturingSince: '2026-10-20T12:00:00.000Z' },
+    lastActivityAt: '2026-10-20T12:00:00.000Z', requiresReview: false, unreadCount: 0
+  };
+  await page.route('**/api/v1/session**', route => route.fulfill({ json: {
+    actor: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', displayName: 'Op', capabilities: ['conversations:read'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' }, snapshot
+  } }));
+  await page.route('**/api/v1/conversations**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/conversations')) return route.fulfill({ json: { items: Array.from({ length: 30 }, (_, index) => ({ ...conversation, id: index === 0 ? id : `11111111-1111-4111-8111-${String(index).padStart(12, '0')}` })), nextCursor: null, snapshot } });
+    if (url.pathname.endsWith('/messages')) return route.fulfill({ json: { items: Array.from({ length: 20 }, (_, index) => ({
+      id: `55555555-5555-4555-8555-${String(index).padStart(12, '0')}`, conversationId: id, actorId: null,
+      authorKind: 'customer', clientMessageId: null, content: { type: 'text', text: `Línea\n${'palabrasinpausa'.repeat(40)}` },
+      deduplicationQuality: 'provider_id', deliveryStatus: 'received', direction: 'inbound', inboundSeq: String(index + 1),
+      ingestedAt: '2026-10-20T12:00:00.000Z', occurredAt: '2026-10-20T12:00:00.000Z', providerMessageId: String(index), replyToId: null, source: 'live'
+    })), nextCursor: null, snapshot } });
+    return route.fulfill({ json: { conversation, channelCapabilities: {}, snapshot } });
+  });
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.goto(BASE_URL);
+  await expect(page.locator('.conversation-card').first()).toBeVisible();
+  for (const width of [1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await page.evaluate(() => {
+      const column = document.querySelector('.conversation-column')!;
+      const filterList = document.querySelector('.list-tools')!;
+      const bounds = filterList.getBoundingClientRect();
+      const filters = Array.from(filterList.querySelectorAll<HTMLElement>('.filter-pill'));
+      return {
+        columnWidth: column.getBoundingClientRect().width,
+        filtersFit: filters.every(filter => {
+          const rect = filter.getBoundingClientRect();
+          return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        })
+      };
+    });
+    expect(layout.columnWidth).toBeGreaterThan(336);
+    expect(layout.filtersFit).toBe(true);
+  }
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const mobileList = await page.evaluate(() => {
+      const filterList = document.querySelector('.list-tools')!;
+      const bounds = filterList.getBoundingClientRect();
+      const filters = Array.from(filterList.querySelectorAll<HTMLElement>('.filter-pill'));
+      return {
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        filtersFit: filters.every(filter => {
+          const rect = filter.getBoundingClientRect();
+          return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        })
+      };
+    });
+    expect(mobileList.pageOverflow).toBeLessThanOrEqual(1);
+    expect(mobileList.filtersFit).toBe(true);
+  }
+  await page.setViewportSize({ width: 1920, height: 900 });
+  expect(await page.locator('.conversation-list').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await page.locator('.conversation-card').first().click();
+  await expect(page.locator('.thread-contact h2')).toBeVisible();
+  await expect(page.locator('.message-bubble').first()).toBeVisible();
+  expect(await page.locator('.message-history').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  for (const width of [1920, 320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const sizes = await page.evaluate(() => {
+      const heading = document.querySelector('.thread-contact h2')!;
+      const header = document.querySelector('.thread-header')!;
+      const bubble = document.querySelector('.message-bubble p')!;
+      return { pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        headingRight: heading.getBoundingClientRect().right, headerRight: header.getBoundingClientRect().right,
+        bubbleOverflow: bubble.scrollWidth - bubble.clientWidth, whiteSpace: getComputedStyle(bubble).whiteSpace };
+    });
+    expect(sizes.pageOverflow).toBeLessThanOrEqual(1);
+    expect(sizes.headingRight).toBeLessThanOrEqual(sizes.headerRight + 1);
+    expect(sizes.bubbleOverflow).toBeLessThanOrEqual(1);
+    expect(sizes.whiteSpace).toBe('pre-wrap');
+  }
+});
+
 test('reduced motion: sin animación ni transición activa', async ({ page }, testInfo) => {
   if (testInfo.project.name !== 'a11y-keyboard') {
     test.skip();

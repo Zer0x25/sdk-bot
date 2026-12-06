@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const BASE = 'http://127.0.0.1:5201';
+const BASE_URL = process.env.PANEL_BASE_URL ?? 'http://127.0.0.1:5201/inbox/';
 
 const CONV = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -8,7 +8,7 @@ const CONV = {
   contactId: '22222222-2222-4222-8222-222222222222',
   canonicalIdentityId: '22222222-2222-4222-8222-222222222222',
   aggregateVersion: '2',
-  control: { accessPolicy: 'allowed', automationMode: 'human', contextVersion: '1', controlVersion: '1', handoffReason: null, lifecycle: 'open', ownerId: null, profileKey: null, requiresReview: false, reviewReasons: [], status: 'confirmed', takenAt: null },
+  control: { accessPolicy: 'allowed', automationMode: 'human', contextVersion: '1', controlVersion: '1', handoffReason: null, lifecycle: 'open', ownerId: 'a1', profileKey: null, requiresReview: false, reviewReasons: [], status: 'confirmed', takenAt: null },
   displayName: 'Ana Pérez',
   historyCoverage: { kind: 'capturing_since', capturingSince: '2026-10-20T12:00:00.000Z' },
   lastActivityAt: '2026-10-20T12:00:00.000Z',
@@ -59,7 +59,7 @@ test('U3: INP/CLS/LCP with seeded data', async ({ page }) => {
     snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' },
   }}));
 
-  await page.goto(`${BASE}/inbox/`, { waitUntil: 'networkidle' });
+  await page.goto(BASE_URL, { waitUntil: 'networkidle' });
   await page.waitForSelector('.skip-link', { state: 'attached', timeout: 15_000 });
 
   // LCP
@@ -86,6 +86,7 @@ test('U3: INP/CLS/LCP with seeded data', async ({ page }) => {
 
   const textarea = page.locator('textarea[aria-label="Escribir mensaje"]');
   await expect(textarea).toBeVisible({ timeout: 5000 });
+  await expect(textarea).toBeEnabled();
 
   // Inject web-vitals library into the page.
   await page.addScriptTag({ path: 'node_modules/web-vitals/dist/web-vitals.attribution.js' });

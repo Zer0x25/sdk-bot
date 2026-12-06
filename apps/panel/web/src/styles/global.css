@@ -97,7 +97,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   height: 100dvh;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: minmax(280px, 336px) minmax(360px, 1fr) minmax(250px, 294px);
+  grid-template-columns: minmax(280px, clamp(336px, 27vw, 440px)) minmax(360px, 1fr) minmax(250px, 294px);
   overflow: hidden;
   background: var(--surface);
 }
@@ -155,7 +155,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .thread-contact { display: flex; min-width: 0; align-items: center; gap: 12px; }
 .contact-avatar { display: grid; width: 43px; height: 43px; flex: 0 0 43px; place-items: center; border-radius: 50%; }
 .neutral-avatar { color: var(--ink-secondary); background: var(--accent-soft); }
-.thread-contact h2 { margin: 0 0 2px; font-size: 14px; font-weight: 680; }
+.thread-contact > div:last-child { min-width: 0; }
+.thread-contact h2 { overflow: hidden; margin: 0 0 2px; font-size: 14px; font-weight: 680; text-overflow: ellipsis; white-space: nowrap; }
 .thread-contact p { overflow: hidden; margin: 0; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .thread-actions { display: flex; gap: 7px; }
 .icon-button.is-active { border-color: var(--accent-border); color: var(--accent-strong); background: var(--accent-soft); }
@@ -263,10 +264,11 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .search-field input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 12px; }
 .search-field input::placeholder { color: var(--ink-muted); opacity: 1; }
 .search-field .search-shortcut { flex: 0 0 auto; }
-.list-filter-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
-.list-filter-row .list-tools { min-width: 0; margin-top: 0; }
+.list-filter-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+.list-filter-row .list-tools { min-width: 0; flex: 1 1 220px; margin-top: 0; }
 .list-tools .filter-pill { cursor: pointer; }
-.channel-filter select { max-width: 120px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 22px 6px 8px; color: var(--ink-secondary); background: var(--surface); font-size: 10px; }
+.channel-filter { display: grid; min-width: 120px; flex: 0 1 120px; }
+.channel-filter select { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 6px 22px 6px 8px; color: var(--ink-secondary); background: var(--surface); font-size: 10px; }
 .conversation-results { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .conversation-list { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 3px; overflow: auto; overscroll-behavior: contain; margin: 0; padding: 8px; list-style: none; }
 .conversation-list > li { flex: 0 0 auto; }
