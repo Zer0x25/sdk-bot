@@ -16,7 +16,7 @@ no veo que ambiaste nada en las rutas ni susderivadas”
 - T1 | S1 | `/contacts`, `/assistant` | done | commit: `50e0a58`
 - T2 | S1 | `/assistant/providers`, `/assistant/routing`, `/settings` | done | commit: `e7bf11f`
 - T3 | S1 | `/system`, `/summary`, `/channels` | done | commit: none (existing UI verified)
-- T4 | S1-S2 | listed `/inbox/*` pages and assistant descendants | done | commit: pending
+- T4 | S1-S2 | listed `/inbox/*` pages and assistant descendants | done | commit: `cd508ee`
 
 ## Log
 - L1: ahora queda replicar en las demas rutas inbox/*
@@ -35,3 +35,4 @@ no veo que ambiaste nada en las rutas ni susderivadas”
 no veo que ambiaste nada en las rutas ni susderivadas
 - L8 (2026-12-06): Reproduced the local UI on `docker-panel-1`; all six reported URLs and assistant descendants serve the new bundle, so this is not stale deployment. At 1920px, route roots used only 0.61–0.69 of `.app-content` width because their max-widths were 1120–1280px. This confirms the missing visible desktop expansion. T4 will widen the listed route shells while preserving mobile containment and existing page behavior.
 - L9 (2026-12-06): Added an E2E regression asserting the eight listed route shells and assistant descendants use at least 90% of available width at 1920px. RED reproduced `/summary` at 0.69; widening `.summary-page`, `.contacts-page`, `.channels-page`, `.assistant-page`, and `.system-page` caps to 1680px made it GREEN on both fresh preview and rebuilt local Docker container. All 19 route screenshot/overflow checks passed at 320px and 1440px on the fresh preview (one project-filtered skip). `npm run check` passed lint, typecheck, 16 Vitest files/140 tests, and build. Documented container rebuild exited 0; Brain, STT, Gateway, and Panel are healthy and `/inbox/` returns 200. Native assess: medium (`executable_change`), `reviewDue: false`; no high-risk rubric item applies, and the route-shell E2E covers the changed behavior. Risk: none.
+- L10 (2026-12-06): T4 is in commit `cd508ee`. The feature slice closes at `cd508ee` with 419 authored changed lines across six commits since `origin/main` (19 above the ~400-line target). Delivery shape: push the existing feature branch only; no PR. Native assess against parent `b9cfbf8`: medium, `reviewDue: false`; writer self-verification applies.
