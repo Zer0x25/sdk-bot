@@ -3067,3 +3067,14 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Verificación: typecheck/lint limpios; `conversationEvents`+`conversationArchive`
   26/26; `cd apps/gateway && npm run check` con Panel 140/140 y Gateway 670/670.
 - Acumulado U2: `worker.js` 2887 → 2743 (−144); dominios adjuntos y eventos fuera.
+
+## U2 (cont.) — Extraer dominio de conversaciones (lectura) — 2026-12-05
+
+- Nuevo `services/conversations/conversationQuery.js` (`createConversationQuery`:
+  conversationPage, conversationRows, countConversationsByProfile, conversationView,
+  conversationAddress, listAccounts, summary) con inyección (assertValid, snapshot,
+  one/all, fail). `worker.js` 2743 → 2611 LOC; `dispatch` usa `conversationQuery.*`.
+- Verificación: typecheck/lint limpios; `conversationEnrichment`+`conversationSearch`
+  +`f63ConversationFlow`+`profileInheritance` 12/12; Gateway **670/670** (exit 0).
+- Acumulado U2: `worker.js` 2887 → 2611 (−276); dominios adjuntos, eventos y
+  conversaciones (lectura) fuera.

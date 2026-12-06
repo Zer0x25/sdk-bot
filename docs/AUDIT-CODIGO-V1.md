@@ -61,10 +61,11 @@ reducir la superficie de bugs futuros.
   y mensajes vía `makeError`. Elimina 5 copias y 6 `isRecord`.
 - **U2 (en curso) — Partir `worker.js` por dominio.** Dominios extraídos:
   - Metadatos de adjuntos → `attachmentMeta.js` (`createAttachmentMetaStore`).
-  - Eventos (lectura) → `events.js` (`createEventStore`: `events`, `eventPage`).
+  - Eventos (lectura) → `events.js` (`createEventStore`).
+  - Conversaciones (lectura) → `conversationQuery.js` (`createConversationQuery`).
   El store de blobs `./attachments.js` (init/store/close) queda intacto.
-  `worker.js` 2887 → 2743 LOC; `dispatch` sigue como fachada. Siguientes
-  dominios: control, conversaciones, mensajes, mantenimiento.
+  `worker.js` 2887 → 2611 LOC; `dispatch` sigue como fachada. Siguientes
+  dominios: mensajes, control, mantenimiento.
 - **U3 — Dividir `sessionApi.js`** en routers (`ai`, `profiles`, `inheritance`).
 - **U4 — Separar transporte y rutas en `internalBus.js`.**
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).
