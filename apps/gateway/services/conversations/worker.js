@@ -20,6 +20,7 @@ const { createOutboundQuery } = require('./outboundQuery');
 const { createControlQuery } = require('./controlQuery');
 const { createOutboundWrites } = require('./outboundWrites');
 const { createTakeoverWrites } = require('./takeoverWrites');
+const { createMaintenanceStore } = require('./maintenance');
 const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024;
 const ATTACHMENT_RETENTION_MS = 90 * 86400000;
 const OUTBOUND_RESULT_RETENTION_MS = 90 * 86400000;
@@ -110,6 +111,11 @@ const takeoverWrites = createTakeoverWrites({
     pendingResumeSnapshot, legacyResumeRouting, pruneRetainedEvents
 });
 const { releaseControl, clearAIContext, writeControlState, beginControlTakeover, completeControlTakeover } = takeoverWrites;
+const maintenance = createMaintenanceStore({
+    assertValid, one, run, all, fail, snapshot, telegramAdminInboxStatus, fs, path,
+    outboundResultRetentionMs: OUTBOUND_RESULT_RETENTION_MS,
+    outboundIdempotencyRetentionMs: OUTBOUND_IDEMPOTENCY_RETENTION_MS
+});
 function searchBodySql(alias) {
     return `substr(trim(COALESCE(json_extract(${alias}.payload,'$.content.text'),'') || ' ' ||
         COALESCE(json_extract(${alias}.payload,'$.content.caption'),'') || ' ' ||
@@ -604,7 +610,7 @@ function initialize() {
     const incompleteCutover = one("SELECT migration_id FROM control_import_migrations WHERE status IN ('cutover_applying','rolling_back') LIMIT 1");
     if (incompleteCutover && !workerData.controlRecovery) fail('CONTROL_CUTOVER_RECOVERY_REQUIRED');
     if (workerData.restore) transaction(() => {
-        while (purge({ now: new Date().toISOString(), limit: 1000 }).remaining) { /* bounded SQL batches before exposure */ }
+        while (maintenance.purge({ now: new Date().toISOString(), limit: 1000 }).remaining) { /* bounded SQL batches before exposure */ }
         run('DELETE FROM events');
         run('UPDATE archive_meta SET epoch=? WHERE id=1', randomUUID());
     });
@@ -1690,50 +1696,11 @@ function retryLegacyDispatch(input) {
     const changed = run("UPDATE legacy_dispatch SET attempts=attempts+1,last_error=? WHERE message_id=? AND status='pending'", code, input.messageId).changes;
     return { status: changed ? 'pending' : one('SELECT status FROM legacy_dispatch WHERE message_id=?', input.messageId)?.status ?? 'missing' };
 }
-function purge(input) {
-    const now = input.now ?? new Date().toISOString();
-    assertValid('Timestamp', now);
-    const limit = input.limit ?? 1000;
-    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) fail('INVALID_LIMIT');
-    const cutoff = days => new Date(Date.parse(now) - days * 86400000).toISOString();
-    run("UPDATE attachments SET state='delete_pending' WHERE state='available' AND expires_at<?", new Date(now).toISOString());
-    const bodies = run('DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE ingested_at<? LIMIT ?)', cutoff(90), limit).changes;
-    const events = run('DELETE FROM events WHERE seq IN (SELECT seq FROM events WHERE created_at<? LIMIT ?)', cutoff(7), limit).changes;
-    const fingerprints = run('DELETE FROM fingerprints WHERE rowid IN (SELECT rowid FROM fingerprints WHERE ingested_at<? LIMIT ?)', cutoff(180), limit).changes;
-    const assistantToolInvocations = run(`DELETE FROM assistant_tool_invocations WHERE invocation_key IN
-        (SELECT invocation_key FROM assistant_tool_invocations WHERE created_at<? LIMIT ?)`, cutoff(180), limit).changes;
-    const telegramAdminInbox = run(`DELETE FROM telegram_admin_inbox WHERE rowid IN
-        (SELECT rowid FROM telegram_admin_inbox WHERE status IN ('completed','uncertain') AND received_at<? LIMIT ?)`,
-    cutoff(180), limit).changes;
-    const controlOperations = run(`DELETE FROM control_operations WHERE id IN
-        (SELECT id FROM control_operations WHERE status IN ('completed','failed')
-            AND COALESCE(completed_at,created_at)<? ORDER BY COALESCE(completed_at,created_at),id LIMIT ?)`,
-    cutoff(180), limit).changes;
-    const outboundExpired = run(`UPDATE outbound_intents SET state='rejected',error_code='OUTBOUND_INTENT_EXPIRED',
-        updated_at=?,completed_at=? WHERE id IN (SELECT id FROM outbound_intents
-        WHERE state='intent' AND created_at<? ORDER BY created_at,id LIMIT ?)`,
-    now, now, cutoff(1), limit).changes;
-    const outboundRedacted = run(`UPDATE outbound_intents SET destination='[redacted]',payload='{}',provider_result=NULL,
-        control_snapshot=NULL,policy=CASE WHEN json_extract(policy,'$.handledThroughInboundSeq') IS NULL THEN NULL
-            ELSE json_object('handledThroughInboundSeq',json_extract(policy,'$.handledThroughInboundSeq')) END,
-        redacted_at=? WHERE id IN (SELECT id FROM outbound_intents
-        WHERE state IN ('accepted','rejected','delivery_unknown') AND redacted_at IS NULL AND created_at<?
-        ORDER BY created_at,id LIMIT ?)`, now, cutoff(OUTBOUND_RESULT_RETENTION_MS / 86400000), limit).changes;
-    const outboundDeleted = run(`DELETE FROM outbound_intents WHERE id IN (SELECT id FROM outbound_intents
-        WHERE state IN ('accepted','rejected') AND created_at<? ORDER BY created_at,id LIMIT ?)`,
-    cutoff(OUTBOUND_IDEMPOTENCY_RETENTION_MS / 86400000), limit).changes;
-    return { bodies, events, fingerprints, assistantToolInvocations, telegramAdminInbox,
-        remaining: bodies === limit || events === limit || fingerprints === limit
-            || assistantToolInvocations === limit || telegramAdminInbox === limit
-            || controlOperations === limit
-            || outboundExpired === limit || outboundRedacted === limit || outboundDeleted === limit,
-        controlOperations, outboundExpired, outboundRedacted, outboundDeleted };
-}
 function dispatch(method, input) {
     if (workerData.readOnly && !READ_ONLY_METHODS.has(method)) fail('READ_ONLY_ARCHIVE');
     if (!workerData.readOnly && ['pendingResumeMessages','releaseControl'].includes(method)) expireResumeMetadata();
     switch (method) {
-        case 'purge': return transaction(() => purge(input));
+        case 'purge': return transaction(() => maintenance.purge(input));
         case 'snapshot': return snapshot();
         case 'registerAccount': return transaction(() => registerAccount(input));
         case 'telegramCursor': return telegramCursor(input);
@@ -1823,21 +1790,10 @@ function dispatch(method, input) {
         case 'finishAttachmentDeletion': return transaction(() => attachments.finishAttachmentDeletion(input));
         case 'events': return events.events(input ?? {});
         case 'eventsPage': return events.eventPage(input ?? {});
-        case 'diagnostics': return { ...snapshot(), messages: one('SELECT COUNT(*) n FROM messages').n,
-            events: one('SELECT COUNT(*) n FROM events').n, quarantine: one('SELECT COUNT(*) n FROM quarantine').n,
-            aliases: one('SELECT COUNT(*) n FROM aliases').n, provenance: one('SELECT COUNT(*) n FROM provenance').n,
-            legacyDispatchPending: one("SELECT COUNT(*) n FROM legacy_dispatch WHERE status='pending'").n,
-            legacyDispatchWaiting: one("SELECT COUNT(*) n FROM legacy_dispatch WHERE status='waiting'").n,
-            telegramAdminInbox: telegramAdminInboxStatus(),
-            integrity: one('PRAGMA integrity_check').integrity_check, foreignKeys: all('PRAGMA foreign_key_check').length };
+        case 'diagnostics': return maintenance.diagnostics();
         case 'recoveryCheckpoint': return recoveryCheckpoint();
         case 'pauseMaintenance': return pauseMaintenance();
-        case 'backup': {
-            if (typeof input !== 'string' || !path.isAbsolute(input)) fail('INVALID_BACKUP_PATH');
-            // SQLite rejects an existing/nonempty target; never overwrite snapshots.
-            if (fs.existsSync(input)) fail('BACKUP_EXISTS');
-            run('VACUUM INTO ?', input); fs.chmodSync(input, 0o600); return snapshot();
-        }
+        case 'backup': return maintenance.backup(input);
         case 'close':
             pauseMaintenance();
             db.close(); db = null; return true;

@@ -3171,3 +3171,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `conversationControlMigration`+`settingsControlIsolation` 24/24; `cd apps/gateway
   && npm run check` con Panel 140/140 y Gateway 670/670 (exit 0).
 - Acumulado U2: `worker.js` 2887 → 1879 (−1008, ~35%); 11 módulos-dominio fuera.
+
+## U2 (cont.) — Extraer mantenimiento de worker.js — 2026-12-06
+
+- Nuevo `services/conversations/maintenance.js` (`createMaintenanceStore`: purge,
+  diagnostics, backup) con inyección (helpers, snapshot, telegramAdminInboxStatus,
+  fs/path, límites de retención). `dispatch` usa `maintenance.*`; la llamada de
+  purga en la restauración también. `worker.js` 1879 → 1835 LOC.
+- Verificación: typecheck/lint limpios; `conversationRecovery`+
+  `conversationArchive`+`gatewayResetBootstrap` 49/49; `cd apps/gateway &&
+  npm run check` con Panel 140/140 y Gateway 670/670 (exit 0).
+- Nota: una corrida previa colgó `db.test.js` por contención (pasa aislado 3/3);
+  la repetición limpia quedó 670/670, 0 cancelled.
+- Acumulado U2: `worker.js` 2887 → 1835 (−1052, ~36%); 12 módulos-dominio fuera.
