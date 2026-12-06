@@ -77,9 +77,11 @@ reducir la superficie de bugs futuros.
   Se dejan fuera, a propósito, `recoveryCheckpoint` (grande y muy acoplado),
   `pauseMaintenance` (estado del módulo), captura Telegram, ediciones de mensajes,
   subdominio `resume` e import/cutover: bajo valor / alto acoplamiento.
-- **U3 (en curso) — Dividir `sessionApi.js`.** Extraídos los helpers puros de
-  cursor/SSE → `sessionApiStream.js` (`createStreamHelpers`; se desestructura con
-  `invalid`). `sessionApi.js` 1526 → 1450 LOC. Siguiente: sub-router `/v1/ai/*`.
+- **U3 (en curso) — Dividir `sessionApi.js`.** Extraídos:
+  - Helpers puros de cursor/SSE → `sessionApiStream.js` (`createStreamHelpers`).
+  - Sub-router `/v1/ai/*` → `sessionApiAi.js` (`createAiRouter`; se desestructura con
+    send/invalid/aiQuery/aiBoundaryError).
+  `sessionApi.js` 1526 → 1369 LOC. Siguiente: sub-routers de perfiles/conversaciones.
 - **U4 — Separar transporte y rutas en `internalBus.js`.**
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).
 - **U6 — Dividir `brain/main.py`.**

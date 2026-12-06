@@ -3211,3 +3211,14 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Verificación: lint/typecheck limpios; `sessionApiIdentityFallback`+
   `conversationEvents`+`aiProviders`+`profileInheritance` 18/18; `cd apps/gateway &&
   npm run check` con Panel 140/140 y Gateway 670/670 (exit 0).
+
+## U3 (cont.) — Sub-router /v1/ai/* de sessionApi.js — 2026-12-06
+
+- Nuevo `services/sessionApiAi.js` (`createAiRouter({send,invalid,aiQuery,
+  aiBoundaryError})`: routeAi) con el bloque `/v1/ai/*`. En `sessionApi.js` el
+  bloque se reduce a `if (pathname.startsWith('/v1/ai/')) return routeAi(...)`.
+  `sessionApi.js` 1450 → 1369 LOC.
+- Verificación: lint/typecheck limpios; `aiProviders`+`configRegistry`+
+  `profileInheritance`+`sessionApiIdentityFallback` 49/49; `cd apps/gateway &&
+  npm run check` con Panel 140/140 y Gateway 670/670 (exit 0).
+- Acumulado U3: `sessionApi.js` 1526 → 1369 (−157); 2 submódulos fuera.
