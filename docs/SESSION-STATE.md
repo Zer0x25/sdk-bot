@@ -3433,4 +3433,5 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   build); suite Playwright completa, 113 passed y 111 skipped en 1m19s. U3 en
   cuatro perfiles desktop: LCP 664/376/844/628ms y CLS 0; headless no emitió
   entrada INP, así que ese valor es solo un lower bound. `git diff --check` limpio.
-- Commit local: pendiente de cierre de T1 en `odd/tasks/inbox-ux.md`.
+- Commit local de implementación: `f425814` (`feat(panel): improve responsive inbox layout`) en `feat/inbox-responsive-ux`; no se hizo push.
+- Native ASSESS de `f425814`: riesgo medium por `executable_change` en `global.css`; `reviewDue=false` (`under_budget`). El plan conserva self-verification y no requiere captura nativa ni verificador independiente.
