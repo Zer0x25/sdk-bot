@@ -3431,3 +3431,21 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Se corrigió `AGENTS.md` para dirigir actualizaciones Termux a
   `deploy/termux/update-termux.sh` y documentar runit como supervisor, evitando
   confundirlo con `deploy/linux/dev.sh` o Docker.
+
+## Inbox UX responsive refinement — 2026-12-06
+
+- `apps/panel/web/src/styles/global.css`: la columna de conversaciones ahora
+  escala de 336 a 440px con el viewport; filtros pueden reflow y el nombre del
+  hilo queda contenido. No se tocaron contratos API ni la carga por cursor de F4.4.
+- `apps/panel/web/tests/e2e/visual.spec.ts` cubre la lista a 1280/1440/1920px,
+  móvil a 320/390px, filtros, nombres/mensajes largos y scroll contenido de lista
+  e historial.
+- Reparación solo de fixture en `perf.spec.ts`: el propietario nulo dejaba el
+  composer disabled y las métricas U3 no se ejecutaban; ahora el test apunta a
+  `PANEL_BASE_URL`, asigna owner `a1` y verifica que el composer esté habilitado.
+- Verificación: `cd apps/panel && npm run check` (lint, typecheck, 140/140 Vitest,
+  build); suite Playwright completa, 113 passed y 111 skipped en 1m19s. U3 en
+  cuatro perfiles desktop: LCP 664/376/844/628ms y CLS 0; headless no emitió
+  entrada INP, así que ese valor es solo un lower bound. `git diff --check` limpio.
+- Commit local de implementación: `f425814` (`feat(panel): improve responsive inbox layout`) en `feat/inbox-responsive-ux`; no se hizo push.
+- Native ASSESS de `f425814`: riesgo medium por `executable_change` en `global.css`; `reviewDue=false` (`under_budget`). El plan conserva self-verification y no requiere captura nativa ni verificador independiente.

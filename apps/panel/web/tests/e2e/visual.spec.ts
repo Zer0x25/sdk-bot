@@ -7,7 +7,7 @@ const BASE_URL = process.env.PANEL_BASE_URL ?? 'http://127.0.0.1:5201/inbox/';
  * - Capturas/overflow: solo en projects *-system (320 y 1440).
  * - Teclado (toggle + skip-link): solo en project a11y-keyboard.
  */
-const pages = ['/', '/summary', '/contacts', '/channels', '/assistant', '/system'];
+const pages = ['/', '/summary', '/contacts', '/channels', '/assistant', '/assistant/providers', '/assistant/routing', '/settings', '/system'];
 
 for (const path of pages) {
   test(`captura ${path}`, async ({ page }, testInfo) => {
@@ -27,6 +27,39 @@ for (const path of pages) {
     expect(overflow, `overflow horizontal en ${path} (${testInfo.project.name})`).toBeLessThanOrEqual(1);
   });
 }
+
+test('las rutas secundarias aprovechan el ancho disponible en escritorio', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== '1440-system');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.route('**/api/**', route => route.abort());
+  await page.route('**/api/v1/session**', route => route.fulfill({ json: {
+    actor: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', displayName: 'Operador', capabilities: ['conversations:read', 'admin:write'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+  } }));
+
+  const routes = [
+    ['/summary', '.summary-page'],
+    ['/contacts', '.contacts-page'],
+    ['/channels', '.channels-page'],
+    ['/assistant', '.assistant-page'],
+    ['/assistant/providers', '.settings-page'],
+    ['/assistant/routing', '.settings-page'],
+    ['/settings', '.settings-page'],
+    ['/system', '.system-page:not(.settings-page)']
+  ];
+  for (const [path, selector] of routes) {
+    await page.goto(`${BASE_URL.replace(/\/$/, '')}${path}`, { waitUntil: 'domcontentloaded' });
+    const pageRoot = page.locator(selector);
+    await expect(pageRoot).toBeVisible();
+    const ratio = await page.evaluate((sel) => {
+      const root = document.querySelector(sel)!;
+      const availableWidth = document.querySelector('.app-content')!.clientWidth;
+      return root.getBoundingClientRect().width / availableWidth;
+    }, selector);
+    expect(ratio, `${path} debe usar al menos 90% del ancho disponible`).toBeGreaterThanOrEqual(0.9);
+  }
+});
 
 test('toggle de tema accesible por teclado', async ({ page }, testInfo) => {
   if (testInfo.project.name !== 'a11y-keyboard') {
@@ -159,6 +192,180 @@ test('navegación y tarjetas de contactos se leen y recorren en móvil', async (
   await expect(page.locator('.conversation-card').first()).toBeVisible();
   const inboxOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(inboxOverflow).toBeLessThanOrEqual(1);
+});
+
+test('contactos: lista extensa y nombre largo quedan contenidos en móvil', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== '320-system');
+  const accountId = '33333333-3333-4333-8333-333333333333';
+  const snapshot = { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' };
+  const contacts = Array.from({ length: 28 }, (_, index) => {
+    const id = `11111111-1111-4111-8111-${String(index + 1).padStart(12, '0')}`;
+    return {
+      id, accountId, contactId: id, canonicalIdentityId: id, aggregateVersion: '1',
+      control: { accessPolicy: 'allowed', automationMode: 'ai', contextVersion: '1', controlVersion: '1',
+        handoffReason: null, lifecycle: 'open', ownerId: null, profileKey: null, requiresReview: false,
+        reviewReasons: [], status: 'confirmed', takenAt: null },
+      displayName: index === 0 ? 'Ana Pérez' : index === 1 ? 'NombreMuyLargoSinSeparadores'.repeat(8) : `Contacto ${index + 1}`,
+      historyCoverage: { kind: 'capturing_since', capturingSince: '2026-10-20T12:00:00.000Z' },
+      lastActivityAt: '2026-10-20T12:00:00.000Z', requiresReview: false, unreadCount: 0
+    };
+  });
+  await page.route('**/api/v1/session**', route => route.fulfill({ json: {
+    actor: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', displayName: 'Operador', capabilities: ['conversations:read'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' }, snapshot
+  } }));
+  await page.route('**/api/v1/profiles**', route => route.fulfill({ json: { items: [{ key: 'default', name: 'Predeterminado' }] } }));
+  await page.route('**/api/v1/accounts**', route => route.fulfill({ json: { items: [{
+    id: accountId, channel: 'whatsapp', displayName: 'WhatsApp', status: 'connected',
+    capabilities: { attachments: true, deliveryReceipt: false, edit: false, historySync: true, readReceipt: false, reply: true }
+  }] } }));
+  await page.route('**/api/v1/conversations**', route => route.fulfill({ json: { items: contacts, nextCursor: null, snapshot } }));
+
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/contacts`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Contactos' })).toBeVisible();
+  await expect(page.locator('.contacts-name')).toHaveCount(28);
+  const layout = await page.evaluate(() => {
+    const list = document.querySelector<HTMLElement>('.contacts-table-wrap')!;
+    const longName = document.querySelectorAll<HTMLElement>('.contacts-name')[1]!;
+    return {
+      pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      listFitsViewport: list.scrollWidth <= list.clientWidth + 1,
+      internalVerticalScroll: list.scrollHeight > list.clientHeight,
+      longNameOverflow: longName.scrollWidth > longName.clientWidth + 1
+    };
+  });
+  expect(layout.pageOverflow).toBeLessThanOrEqual(1);
+  expect(layout.listFitsViewport).toBe(true);
+  expect(layout.internalVerticalScroll).toBe(true);
+  expect(layout.longNameOverflow).toBe(false);
+});
+
+test('asistente: perfiles largos se contienen en móvil y escritorio', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== '1440-system');
+  const snapshot = { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' };
+  const longKey = 'p'.repeat(80);
+  const profiles = Array.from({ length: 32 }, (_, index) => ({
+    key: index === 0 ? longKey : `perfil-${index}`,
+    nombre: index === 0 ? 'Perfil de nombre extenso '.repeat(5) : `Perfil ${index}`,
+    descripcion: index === 0 ? 'Descripción larga sin truncar '.repeat(5) : `Descripción ${index}`
+  }));
+  await page.route('**/api/v1/session**', route => route.fulfill({ json: {
+    actor: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', displayName: 'Operador', capabilities: ['conversations:read', 'admin:write'] },
+    policy: { globalMode: 'ignored_all', globalPaused: false, globalProfileKey: 'default', policyVersion: '1' }, snapshot
+  } }));
+  await page.route('**/api/v1/profiles**', route => {
+    const pathname = new URL(route.request().url()).pathname;
+    return route.fulfill({ json: pathname.endsWith('/inheritance')
+      ? { items: [], nextCursor: null, snapshot }
+      : { items: [{ key: 'default', name: 'Predeterminado', description: 'Perfil base' }] } });
+  });
+  await page.route('**/api/profiles**', route => route.fulfill({ json: { profiles } }));
+
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Asistente' })).toBeVisible();
+  await expect(page.locator('.assistant-profile-list li')).toHaveCount(32);
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+    const layout = await page.evaluate(() => {
+      const list = document.querySelector<HTMLElement>('.assistant-profile-list')!;
+      return {
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        listHorizontalOverflow: list.scrollWidth - list.clientWidth,
+        listHasInternalScroll: list.scrollHeight > list.clientHeight
+      };
+    });
+    expect(layout.pageOverflow, `overflow horizontal en ${width}px`).toBeLessThanOrEqual(1);
+    expect(layout.listHorizontalOverflow, `overflow en perfiles a ${width}px`).toBeLessThanOrEqual(1);
+    expect(layout.listHasInternalScroll, `scroll interno de perfiles a ${width}px`).toBe(true);
+  }
+});
+
+test('inbox: anchura amplia y nombre largo contenido en escritorio y móvil', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== '1440-system');
+  const id = '11111111-1111-4111-8111-111111111111';
+  const snapshot = { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' };
+  const conversation = {
+    id, accountId: '33333333-3333-4333-8333-333333333333',
+    contactId: '22222222-2222-4222-8222-222222222222', canonicalIdentityId: '22222222-2222-4222-8222-222222222222',
+    aggregateVersion: '2', displayName: 'NombreMuyLargo'.repeat(20),
+    control: { accessPolicy: 'allowed', automationMode: 'ai', contextVersion: '1', controlVersion: '1', handoffReason: null, lifecycle: 'open', ownerId: null, profileKey: null, requiresReview: false, reviewReasons: [], status: 'confirmed', takenAt: null },
+    historyCoverage: { kind: 'capturing_since', capturingSince: '2026-10-20T12:00:00.000Z' },
+    lastActivityAt: '2026-10-20T12:00:00.000Z', requiresReview: false, unreadCount: 0
+  };
+  await page.route('**/api/v1/session**', route => route.fulfill({ json: {
+    actor: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', displayName: 'Op', capabilities: ['conversations:read'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' }, snapshot
+  } }));
+  await page.route('**/api/v1/conversations**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/conversations')) return route.fulfill({ json: { items: Array.from({ length: 30 }, (_, index) => ({ ...conversation, id: index === 0 ? id : `11111111-1111-4111-8111-${String(index).padStart(12, '0')}` })), nextCursor: null, snapshot } });
+    if (url.pathname.endsWith('/messages')) return route.fulfill({ json: { items: Array.from({ length: 20 }, (_, index) => ({
+      id: `55555555-5555-4555-8555-${String(index).padStart(12, '0')}`, conversationId: id, actorId: null,
+      authorKind: 'customer', clientMessageId: null, content: { type: 'text', text: `Línea\n${'palabrasinpausa'.repeat(40)}` },
+      deduplicationQuality: 'provider_id', deliveryStatus: 'received', direction: 'inbound', inboundSeq: String(index + 1),
+      ingestedAt: '2026-10-20T12:00:00.000Z', occurredAt: '2026-10-20T12:00:00.000Z', providerMessageId: String(index), replyToId: null, source: 'live'
+    })), nextCursor: null, snapshot } });
+    return route.fulfill({ json: { conversation, channelCapabilities: {}, snapshot } });
+  });
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.goto(BASE_URL);
+  await expect(page.locator('.conversation-card').first()).toBeVisible();
+  for (const width of [1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await page.evaluate(() => {
+      const column = document.querySelector('.conversation-column')!;
+      const filterList = document.querySelector('.list-tools')!;
+      const bounds = filterList.getBoundingClientRect();
+      const filters = Array.from(filterList.querySelectorAll<HTMLElement>('.filter-pill'));
+      return {
+        columnWidth: column.getBoundingClientRect().width,
+        filtersFit: filters.every(filter => {
+          const rect = filter.getBoundingClientRect();
+          return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        })
+      };
+    });
+    expect(layout.columnWidth).toBeGreaterThan(336);
+    expect(layout.filtersFit).toBe(true);
+  }
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const mobileList = await page.evaluate(() => {
+      const filterList = document.querySelector('.list-tools')!;
+      const bounds = filterList.getBoundingClientRect();
+      const filters = Array.from(filterList.querySelectorAll<HTMLElement>('.filter-pill'));
+      return {
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        filtersFit: filters.every(filter => {
+          const rect = filter.getBoundingClientRect();
+          return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        })
+      };
+    });
+    expect(mobileList.pageOverflow).toBeLessThanOrEqual(1);
+    expect(mobileList.filtersFit).toBe(true);
+  }
+  await page.setViewportSize({ width: 1920, height: 900 });
+  expect(await page.locator('.conversation-list').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await page.locator('.conversation-card').first().click();
+  await expect(page.locator('.thread-contact h2')).toBeVisible();
+  await expect(page.locator('.message-bubble').first()).toBeVisible();
+  expect(await page.locator('.message-history').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  for (const width of [1920, 320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const sizes = await page.evaluate(() => {
+      const heading = document.querySelector('.thread-contact h2')!;
+      const header = document.querySelector('.thread-header')!;
+      const bubble = document.querySelector('.message-bubble p')!;
+      return { pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        headingRight: heading.getBoundingClientRect().right, headerRight: header.getBoundingClientRect().right,
+        bubbleOverflow: bubble.scrollWidth - bubble.clientWidth, whiteSpace: getComputedStyle(bubble).whiteSpace };
+    });
+    expect(sizes.pageOverflow).toBeLessThanOrEqual(1);
+    expect(sizes.headingRight).toBeLessThanOrEqual(sizes.headerRight + 1);
+    expect(sizes.bubbleOverflow).toBeLessThanOrEqual(1);
+    expect(sizes.whiteSpace).toBe('pre-wrap');
+  }
 });
 
 test('reduced motion: sin animación ni transición activa', async ({ page }, testInfo) => {
