@@ -3243,3 +3243,10 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   verdes. `main` sincronizado.
 - Pendiente explícito: U3b (router de conversaciones de sessionApi.js, ~500 LOC,
   alto acoplamiento) y U4–U7 sin empezar. Ver `docs/AUDIT-CODIGO-V1.md`.
+
+## Despliegue cierre auditoría — 2026-12-06
+
+- Reconstrucción y recreación única de `gateway` (panel/brain/stt intactos).
+  WhatsApp `statusCode=405 loggedOut=false` → reconectado. Contenedores healthy.
+- Live solo lectura: `/inbox/assistant/routing`, `/providers`, `/inbox/assistant`
+  cargan (config v46). **0 mutaciones**, **0 errores de página**.
