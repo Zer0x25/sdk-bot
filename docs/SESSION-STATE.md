@@ -3417,3 +3417,17 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   (código muerto sin ningún import; detectado por knip).
 - Verificación: knip 0 archivos sin uso; panel lint/typecheck/build verdes
   (140/140).
+
+## Actualización y redeploy Termux — 2026-12-06
+
+- Repo sincronizado en `7fb125e`; ejecutado el flujo oficial
+  `bash deploy/termux/update-termux.sh` (pull fast-forward, dependencias Python y
+  `npm ci` de Gateway/Panel, build de Panel y reinicio runit). No se cambió ni
+  borró estado, secretos o sesión.
+- Evidencia: `sv status sdk-brain sdk-gateway sdk-panel` muestra los tres `run`;
+  Brain `/health` = `status: ok`, Gateway `/ready` = `ready: true` y Panel `:5201`
+  devuelve HTTP 200. La instalación reportó cero vulnerabilidades y el build Vite
+  terminó correctamente. No se probaron envío de mensajes ni proveedores reales.
+- Se corrigió `AGENTS.md` para dirigir actualizaciones Termux a
+  `deploy/termux/update-termux.sh` y documentar runit como supervisor, evitando
+  confundirlo con `deploy/linux/dev.sh` o Docker.
