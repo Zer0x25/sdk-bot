@@ -3032,3 +3032,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   rate limit de la consola comparte bucket por `ADMIN_JID`; la salida no
   persiste entre recargas. La identidad por operador y el endpoint firmado
   `/api/commands` con contrato v1 quedan para F5/roles.
+
+## Auditoría de código V1 + U1 (cliente HTTP del panel) — 2026-12-05
+
+- Auditoría de salud/factorización: informe en `docs/AUDIT-CODIGO-V1.md`.
+  Hallazgos: worker.js 2887 LOC (módulo-dios), sessionApi.js 1526, internalBus.js
+  1264; páginas de panel 800+ LOC; duplicación HTTP (5 `requestJson`, 6 `isRecord`).
+- U1 hecha: `apps/panel/web/src/lib/http.ts` centraliza `isRecord`, `requestJson`
+  y `jsonInit`; settings/assistant/providers/system/channels conservan su clase de
+  error y mensajes vía `makeError`. −79 líneas netas en los 5 `api.ts`.
+- Verificación: Panel lint/typecheck/build verdes; Panel **140/140**;
+  `cd apps/gateway && npm run check` con Gateway **670/670**.
+- Siguiente unidad sugerida: U2 (partir `worker.js` por dominio) con los tests
+  `conversation*`/`control*` como guardrail.

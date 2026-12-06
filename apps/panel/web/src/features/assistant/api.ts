@@ -1,4 +1,5 @@
 import type { Contract } from '@sdk-bot/contracts';
+import { requestJson as request, isRecord, type HttpFailure } from '../../lib/http';
 
 export type AutomationProfilesResponse = Contract<'AutomationProfilesResponse'>;
 export type ProfileInheritanceResponse = Contract<'ProfileInheritanceResponse'>;
@@ -37,47 +38,29 @@ export class AssistantApiError extends Error {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+function makeError(failure: HttpFailure): Error {
+  if (failure.kind === 'timeout') return new AssistantApiError(0, 'La solicitud tardó demasiado.');
+  if (failure.kind === 'invalid_json') {
+    return new AssistantApiError(502, 'El servicio devolvió una respuesta inválida.');
+  }
+  if (failure.kind === 'network') {
+    return new AssistantApiError(0, 'No se pudo conectar con el servicio de perfiles.');
+  }
+  if (failure.kind === 'invalid_body') {
+    return new AssistantApiError(502, 'El servicio devolvió una respuesta inválida.');
+  }
+  const message = failure.status === 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.'
+    : failure.status === 403 ? 'Se requiere permiso de administración para editar perfiles.'
+      : failure.status === 404 ? 'No se encontró el perfil seleccionado.'
+        : failure.status === 400 || failure.status === 422 ? 'El brain rechazó el perfil. Revisa su clave y las secciones requeridas.'
+          : 'No se pudo completar la operación de perfiles.';
+  return new AssistantApiError(failure.status, message);
 }
 
-async function requestJson(pathname: string, init: RequestInit = {}, signal?: AbortSignal): Promise<unknown> {
-  const controller = new AbortController();
-  let timedOut = false;
-  let invalidJson = false;
-  const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 10_000);
-  const forwardAbort = () => controller.abort(signal?.reason);
-  signal?.addEventListener('abort', forwardAbort, { once: true });
-
-  let response: Response;
-  let payload: unknown;
-  try {
-    response = await fetch(`/api${pathname}`, {
-      ...init,
-      credentials: 'same-origin',
-      headers: { accept: 'application/json', ...init.headers },
-      signal: controller.signal
-    });
-    try { payload = await response.json(); }
-    catch { invalidJson = true; throw new Error('Invalid JSON response'); }
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    throw new AssistantApiError(timedOut ? 0 : invalidJson ? 502 : 0,
-      timedOut ? 'La solicitud tardó demasiado.' : invalidJson ? 'El servicio devolvió una respuesta inválida.' : 'No se pudo conectar con el servicio de perfiles.');
-  } finally {
-    clearTimeout(timeout);
-    signal?.removeEventListener('abort', forwardAbort);
-  }
-
-  if (!response.ok) {
-    const message = response.status === 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.'
-      : response.status === 403 ? 'Se requiere permiso de administración para editar perfiles.'
-        : response.status === 404 ? 'No se encontró el perfil seleccionado.'
-          : response.status === 400 || response.status === 422 ? 'El brain rechazó el perfil. Revisa su clave y las secciones requeridas.'
-            : 'No se pudo completar la operación de perfiles.';
-    throw new AssistantApiError(response.status, message);
-  }
-  return payload;
+// El cuerpo lo validan los callers (distintas formas por endpoint), por eso no se
+// exige que sea un objeto JSON en la capa de transporte.
+function requestJson(pathname: string, init: RequestInit = {}, signal?: AbortSignal): Promise<unknown> {
+  return request<unknown>(pathname, init, { signal, makeError, validateBody: false });
 }
 
 export async function getEditableProfiles(signal?: AbortSignal): Promise<ProfileSummary[]> {

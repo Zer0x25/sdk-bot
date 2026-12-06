@@ -1,4 +1,5 @@
 import type { Contract } from '@sdk-bot/contracts';
+import { requestJson as request, type HttpFailure } from '../../lib/http';
 
 type AccountStatus = Contract<'AccountStatus'>;
 
@@ -41,47 +42,26 @@ export class ChannelsApiError extends Error {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+function makeError(failure: HttpFailure): Error {
+  if (failure.kind === 'timeout') return new ChannelsApiError(0, 'La solicitud tardó demasiado.');
+  if (failure.kind === 'invalid_json') {
+    return new ChannelsApiError(502, 'El servicio devolvió una respuesta inválida.');
+  }
+  if (failure.kind === 'network') {
+    return new ChannelsApiError(0, 'No se pudo conectar con el servicio de canales.');
+  }
+  if (failure.kind === 'invalid_body') {
+    return new ChannelsApiError(502, 'El servicio devolvió una respuesta inválida.');
+  }
+  const message = failure.status === 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.'
+    : failure.status === 403 ? 'Tu cuenta no tiene permiso para administrar canales.'
+      : failure.status === 429 ? 'Se alcanzó el límite de solicitudes de QR. Espera antes de volver a intentarlo.'
+        : 'No se pudo completar la acción de canal.';
+  return new ChannelsApiError(failure.status, message);
 }
 
-async function requestJson(pathname: string, init: RequestInit = {}, signal?: AbortSignal): Promise<Record<string, unknown>> {
-  const controller = new AbortController();
-  let timedOut = false;
-  const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 10_000);
-  const forwardAbort = () => controller.abort(signal?.reason);
-  signal?.addEventListener('abort', forwardAbort, { once: true });
-
-  let response: Response;
-  let payload: unknown;
-  let invalidJson = false;
-  try {
-    response = await fetch(`/api${pathname}`, {
-      ...init,
-      credentials: 'same-origin',
-      headers: { accept: 'application/json', ...init.headers },
-      signal: controller.signal
-    });
-    try { payload = await response.json(); }
-    catch { invalidJson = true; throw new Error('Invalid JSON response'); }
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    throw new ChannelsApiError(timedOut ? 0 : invalidJson ? 502 : 0,
-      timedOut ? 'La solicitud tardó demasiado.' : invalidJson ? 'El servicio devolvió una respuesta inválida.' : 'No se pudo conectar con el servicio de canales.');
-  } finally {
-    clearTimeout(timeout);
-    signal?.removeEventListener('abort', forwardAbort);
-  }
-
-  if (!response.ok) {
-    const message = response.status === 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.'
-      : response.status === 403 ? 'Tu cuenta no tiene permiso para administrar canales.'
-        : response.status === 429 ? 'Se alcanzó el límite de solicitudes de QR. Espera antes de volver a intentarlo.'
-          : 'No se pudo completar la acción de canal.';
-    throw new ChannelsApiError(response.status, message);
-  }
-  if (!isRecord(payload)) throw new ChannelsApiError(502, 'El servicio devolvió una respuesta inválida.');
-  return payload;
+function requestJson(pathname: string, init: RequestInit = {}, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  return request<Record<string, unknown>>(pathname, init, { signal, makeError });
 }
 
 function nullableNumber(value: unknown) {
