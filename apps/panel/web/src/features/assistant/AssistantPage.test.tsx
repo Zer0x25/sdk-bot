@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App, { createAppQueryClient } from '../../app/App';
@@ -14,14 +14,19 @@ function jsonResponse(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 }
 
-function installAssistantApi(options: { canManage?: boolean; failSave?: boolean; globalProfileKey?: string } = {}) {
+function installAssistantApi(options: {
+  canManage?: boolean;
+  failSave?: boolean;
+  globalProfileKey?: string;
+  inheritanceHasNextPage?: boolean;
+} = {}) {
   const profiles = new Map([['ventas', initialProfile], ['default', secondProfile]]);
-  const calls: Array<{ path: string; method: string; body: unknown }> = [];
+  const calls: Array<{ path: string; search: string; method: string; body: unknown }> = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://panel.local');
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) as unknown : null;
-    calls.push({ path: url.pathname, method, body });
+    calls.push({ path: url.pathname, search: url.search, method, body });
 
     if (url.pathname === '/api/v1/session') return jsonResponse({
       actor: {
@@ -34,10 +39,15 @@ function installAssistantApi(options: { canManage?: boolean; failSave?: boolean;
       { key: 'default', name: 'Predeterminado', description: 'Perfil base', usage: 'global' },
       { key: 'ventas', name: 'Ventas', description: 'Perfil comercial', usage: 'unused' }
     ] });
-    if (url.pathname === '/api/v1/profiles/inheritance') return jsonResponse({ items: [
-      { conversationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', profileKey: null, effectiveProfileKey: 'default', source: 'global' },
-      { conversationId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', profileKey: 'ventas', effectiveProfileKey: 'ventas', source: 'override' }
-    ], nextCursor: null, snapshot });
+    if (url.pathname === '/api/v1/profiles/inheritance') {
+      if (url.searchParams.get('cursor') === 'cursor-next') return jsonResponse({ items: [
+        { conversationId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', profileKey: null, effectiveProfileKey: 'continuidad', source: 'global' }
+      ], nextCursor: null, snapshot });
+      return jsonResponse({ items: [
+        { conversationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', profileKey: null, effectiveProfileKey: 'default', source: 'global' },
+        { conversationId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', profileKey: 'ventas', effectiveProfileKey: 'ventas', source: 'override' }
+      ], nextCursor: options.inheritanceHasNextPage ? 'cursor-next' : null, snapshot });
+    }
     if (url.pathname === '/api/profiles' && method === 'GET') return jsonResponse({ profiles: [
       { key: 'default', nombre: 'Predeterminado', descripcion: 'Perfil base' },
       { key: 'ventas', nombre: 'Ventas', descripcion: 'Perfil comercial' }
@@ -87,13 +97,50 @@ afterEach(() => {
 
 describe('assistant profile management', () => {
   it('shows the global profile and inheritance summary to administrators', async () => {
+    const user = userEvent.setup();
     installAssistantApi({ canManage: true });
     renderAssistant();
 
     expect(await screen.findByText('Perfil global')).toBeInTheDocument();
     expect(await screen.findByText(/Overrides activos/)).toBeInTheDocument();
+    expect(screen.getByText('La lista se carga al abrirla y continúa al desplazarte.')).toBeInTheDocument();
+    expect(screen.queryByText(/Override · ventas/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ver lista de conversaciones' })).toHaveAttribute('aria-expanded', 'false');
+    await user.click(screen.getByRole('button', { name: 'Ver lista de conversaciones' }));
+
     expect(await screen.findByText(/1 conversación\(es\) abierta\(s\) con perfil asignado/)).toBeInTheDocument();
     expect(await screen.findByText(/Override · ventas/)).toBeInTheDocument();
+  });
+
+  it('loads additional inheritance pages as the scroll list approaches its end', async () => {
+    const user = userEvent.setup();
+    const observers: Array<{ trigger(): void }> = [];
+    class TestIntersectionObserver {
+      constructor(private readonly callback: IntersectionObserverCallback) {
+        observers.push({ trigger: () => this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) });
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+      takeRecords(): IntersectionObserverEntry[] { return []; }
+    }
+    vi.stubGlobal('IntersectionObserver', TestIntersectionObserver);
+    const { calls } = installAssistantApi({ canManage: true, inheritanceHasNextPage: true });
+    renderAssistant();
+
+    expect(calls.some(call => call.path === '/api/v1/profiles/inheritance')).toBe(false);
+    await user.click(await screen.findByRole('button', { name: 'Ver lista de conversaciones' }));
+    await screen.findByText(/Override · ventas/);
+    expect(calls.some(call => call.path === '/api/v1/profiles/inheritance' && call.body === null)).toBe(true);
+    expect(calls.some(call => call.search.includes('cursor=cursor-next'))).toBe(false);
+
+    await waitFor(() => expect(observers.length).toBeGreaterThan(0));
+    await act(async () => {
+      observers.at(-1)?.trigger();
+    });
+
+    expect(await screen.findByText('Heredado · continuidad')).toBeInTheDocument();
+    expect(calls.some(call => call.search.includes('cursor=cursor-next'))).toBe(true);
   });
 
   it('shows only v1 profile names to read-only sessions', async () => {

@@ -465,6 +465,26 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .assistant-feedback.is-message { border-color: var(--success-border); color: var(--success); background: var(--success-soft); }
 .assistant-feedback.is-error { border-color: var(--danger-border); color: var(--danger); background: var(--danger-soft); }
 .assistant-readonly-note { border: 1px solid var(--line); border-radius: 9px; margin: 16px 0 0; padding: 11px 13px; color: var(--muted); background: var(--surface); font-size: 10px; line-height: 1.55; }
+.assistant-global-profile { border: 1px solid var(--line); border-radius: 10px; margin-top: 16px; padding: 12px 14px; background: var(--surface); }
+.assistant-global-profile .eyebrow, .assistant-inheritance-summary .eyebrow, .assistant-inheritance-heading .eyebrow { margin: 0 0 3px; color: var(--accent-strong); font-size: 9px; font-weight: 650; }
+.assistant-global-profile h2, .assistant-inheritance-summary h2, .assistant-inheritance-heading h2 { margin: 0; font-size: 13px; }
+.assistant-global-profile p:last-child, .assistant-inheritance-summary p:last-child { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+.assistant-inheritance-summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; border: 1px solid var(--line); border-radius: 10px; margin-top: 18px; padding: 12px 14px; background: var(--surface); }
+.assistant-inheritance-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.assistant-inheritance-actions > a, .assistant-inheritance-modal > .assistant-field-hint a { color: var(--accent-strong); font-size: 10px; }
+.assistant-inheritance-modal { display: flex; width: min(100%, 620px); max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px); flex-direction: column; border: 1px solid var(--line); border-radius: 14px; padding: 18px; background: var(--surface); box-shadow: var(--shadow-panel); }
+.assistant-inheritance-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.assistant-inheritance-modal > p { margin: 7px 0 12px; color: var(--muted); font-size: 10px; line-height: 1.55; }
+.assistant-inheritance-list-scroll { min-height: 120px; max-height: min(56vh, 560px); overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; }
+.assistant-inheritance-list { display: grid; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.assistant-inheritance-list li { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding: 7px 0; font-size: 10px; }
+.assistant-inheritance-list li:last-child { border-bottom: 0; }
+.assistant-inheritance-list code { flex: 0 0 auto; color: var(--muted); font-size: 9px; }
+.assistant-inheritance-list li span { overflow: hidden; color: var(--ink-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.assistant-inheritance-state { margin: 0; padding: 20px 8px; color: var(--muted); text-align: center; font-size: 10px; }
+.assistant-inheritance-pagination { display: flex; justify-content: center; padding: 8px 0 2px; color: var(--muted); font-size: 10px; }
+.assistant-inheritance-pagination > div { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px; text-align: center; }
+.assistant-inheritance-modal > .assistant-field-hint { margin: 10px 0 0; }
 .assistant-state { display: flex; min-height: 135px; align-items: center; justify-content: center; gap: 12px; border: 1px solid var(--line); border-radius: 12px; margin-top: 16px; padding: 20px; color: var(--muted); background: var(--surface); text-align: center; font-size: 11px; }
 .assistant-state h2 { margin: 0; color: var(--ink); font-size: 14px; }
 .assistant-state p { margin: 4px 0 0; }
@@ -667,6 +687,10 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   .assistant-page { height: 100%; min-height: 0; overflow: auto; padding: 24px 16px 92px; }
   .assistant-header { align-items: flex-start; flex-direction: column; gap: 8px; }
   .assistant-header h1 { font-size: 26px; }
+  .assistant-inheritance-summary { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .assistant-inheritance-actions { justify-content: flex-start; }
+  .assistant-inheritance-modal { width: 100%; padding: 14px; }
+  .assistant-inheritance-list-scroll { max-height: min(56vh, 460px); }
   .assistant-workspace { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
   .assistant-profile-nav { padding: 11px; }
   .assistant-profile-list { max-height: 165px; grid-template-columns: repeat(2, minmax(0, 1fr)); }

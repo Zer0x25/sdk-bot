@@ -3449,3 +3449,14 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   entrada INP, así que ese valor es solo un lower bound. `git diff --check` limpio.
 - Commit local de implementación: `f425814` (`feat(panel): improve responsive inbox layout`) en `feat/inbox-responsive-ux`; no se hizo push.
 - Native ASSESS de `f425814`: riesgo medium por `executable_change` en `global.css`; `reviewDue=false` (`under_budget`). El plan conserva self-verification y no requiere captura nativa ni verificador independiente.
+
+## U-A1 — herencia paginada bajo demanda — 2026-12-06
+
+- El resumen de overrides queda al final de `/inbox/assistant`. Su lista abre en
+  un diálogo y consulta la primera página solo al abrir; el scroll solicita páginas
+  siguientes automáticamente, con botón manual de respaldo y recuperación ante cursor vencido.
+- Se conserva el enlace a Contactos y se muestra el conteo como parcial hasta cargar
+  todas las páginas; así no se presenta la primera página como el total.
+- Verificación: `cd apps/panel && npm run check` (lint, typecheck, 141/141 Vitest,
+  build) y `git diff --check`. La validación visual con el navegador no se completó:
+  el proceso local sirvió el build anterior.

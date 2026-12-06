@@ -3,6 +3,7 @@ import { requestJson as request, isRecord, type HttpFailure } from '../../lib/ht
 
 export type AutomationProfilesResponse = Contract<'AutomationProfilesResponse'>;
 export type ProfileInheritanceResponse = Contract<'ProfileInheritanceResponse'>;
+export type PageCursor = Contract<'PageCursor'>;
 
 export interface ProfileSummary {
   key: string;
@@ -76,8 +77,10 @@ export async function getEditableProfiles(signal?: AbortSignal): Promise<Profile
   });
 }
 
-export async function getProfileInheritance(signal?: AbortSignal): Promise<ProfileInheritanceResponse> {
-  const payload = await requestJson('/v1/profiles/inheritance?limit=100', {}, signal);
+export async function getProfileInheritance(signal?: AbortSignal, cursor?: PageCursor): Promise<ProfileInheritanceResponse> {
+  const query = new URLSearchParams({ limit: '100' });
+  if (cursor) query.set('cursor', cursor);
+  const payload = await requestJson(`/v1/profiles/inheritance?${query}`, {}, signal);
   if (!isRecord(payload) || !Array.isArray(payload.items)) throw new AssistantApiError(502, 'La herencia de perfiles tiene un formato inválido.');
   return payload as ProfileInheritanceResponse;
 }

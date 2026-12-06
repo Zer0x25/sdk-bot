@@ -1,11 +1,13 @@
 import { usePanelSession } from '../../app/usePanelSession';
-import { useEffect, useState, type ChangeEvent, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Bot, Download, Eye, FileUp, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { Bot, Download, Eye, FileUp, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import { useDraftGuard } from '../../app/AppShell';
+import { useInfiniteScroll } from '../../shared/useInfiniteScroll';
 import { getAutomationProfiles } from '../inbox/api';
 import {
+  AssistantApiError,
   deleteProfile,
   getCompiledProfile,
   getEditableProfiles,
@@ -13,6 +15,7 @@ import {
   getProfileInheritance,
   reloadProfiles,
   saveProfile,
+  type PageCursor,
   type ProfileSummary
 } from './api';
 
@@ -39,6 +42,11 @@ export function AssistantPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
+  const [inheritanceOpen, setInheritanceOpen] = useState(false);
+  const inheritanceListRef = useRef<HTMLDivElement | null>(null);
+  const inheritanceCloseRef = useRef<HTMLButtonElement | null>(null);
+  const inheritanceTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const inheritanceWasOpen = useRef(false);
 
   const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
@@ -57,16 +65,46 @@ export function AssistantPage() {
   const profiles: ProfileSummary[] = canManage
     ? editableProfilesQuery.data ?? []
     : (visibleProfilesQuery.data?.items ?? []).map(profile => ({ key: profile.key, nombre: profile.name, descripcion: profile.description ?? '', usage: profile.usage }));
-  const inheritanceQuery = useQuery({
+  const inheritanceQuery = useInfiniteQuery({
     queryKey: ['assistant', 'inheritance'],
-    queryFn: ({ signal }) => getProfileInheritance(signal),
-    enabled: sessionQuery.isSuccess && canManage,
+    initialPageParam: undefined as PageCursor | undefined,
+    queryFn: ({ signal, pageParam }) => getProfileInheritance(signal, pageParam),
+    getNextPageParam: page => page.nextCursor ?? undefined,
+    enabled: sessionQuery.isSuccess && canManage && inheritanceOpen,
     staleTime: 5_000,
     retry: false
   });
   const globalProfileKey = sessionQuery.data?.policy.globalProfileKey ?? 'default';
-  const inheritanceItems = inheritanceQuery.data?.items ?? [];
+  const inheritanceItems = inheritanceQuery.data?.pages.flatMap(page => page.items) ?? [];
   const overrideCount = inheritanceItems.filter(item => item.source === 'override').length;
+  const inheritanceNextPageError = inheritanceQuery.isFetchNextPageError
+    ? inheritanceQuery.error instanceof Error ? inheritanceQuery.error : new Error('No se pudo cargar la siguiente página.')
+    : null;
+  const inheritanceCursorExpired = inheritanceQuery.error instanceof AssistantApiError
+    && inheritanceQuery.error.status === 410;
+  const inheritanceLoadMoreRef = useInfiniteScroll(inheritanceListRef, {
+    enabled: Boolean(inheritanceQuery.hasNextPage && !inheritanceNextPageError),
+    loading: inheritanceQuery.isFetchingNextPage,
+    onLoadMore: () => inheritanceQuery.fetchNextPage()
+  });
+
+  useEffect(() => {
+    if (!inheritanceOpen) {
+      if (inheritanceWasOpen.current) inheritanceTriggerRef.current?.focus();
+      inheritanceWasOpen.current = false;
+      return;
+    }
+    inheritanceWasOpen.current = true;
+    inheritanceCloseRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setInheritanceOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [inheritanceOpen]);
 
   const fileQuery = useQuery({
     queryKey: ['assistant', 'file', selectedKey],
@@ -342,20 +380,9 @@ export function AssistantPage() {
       )}
 
       {sessionQuery.isSuccess && canManage && (
-        <section className="assistant-summary" aria-labelledby="assistant-summary-title">
+        <section className="assistant-global-profile" aria-labelledby="assistant-summary-title">
           <div><p className="eyebrow">Comportamiento global</p><h2 id="assistant-summary-title">Perfil global</h2>
             <p>Clave <code>{globalProfileKey}</code>. Las conversaciones sin override heredan este perfil.</p></div>
-          <div><p className="eyebrow">Herencia</p><h2>Overrides activos</h2>
-            <p>{overrideCount} conversación(es) abierta(s) con perfil asignado.</p></div>
-          {inheritanceQuery.isError && <p className="assistant-field-hint">No se pudo cargar la herencia de perfiles.</p>}
-          {inheritanceItems.length > 0 && <ul className="assistant-inheritance-list">
-            {inheritanceItems.slice(0, 20).map(item => <li key={item.conversationId}>
-              <code>{item.conversationId.slice(0, 8)}</code>
-              <span>{item.source === 'override' ? `Override · ${item.profileKey}` : `Heredado · ${item.effectiveProfileKey}`}</span>
-            </li>)}
-          </ul>}
-          {inheritanceItems.length > 20 && <p className="assistant-field-hint">Se muestran los primeros 20 resultados; la lista completa está paginada en la API.</p>}
-          <p className="assistant-field-hint"><Link to="/contacts" onClick={guardAssistantLink}>Editar el perfil de una conversación en Contactos</Link></p>
         </section>
       )}
 
@@ -451,6 +478,87 @@ export function AssistantPage() {
                   </section>
             )}
           </div>
+        </div>
+      )}
+
+      {sessionQuery.isSuccess && canManage && (
+        <section className="assistant-inheritance-summary" aria-labelledby="assistant-inheritance-summary-title">
+          <div>
+            <p className="eyebrow">Herencia</p>
+            <h2 id="assistant-inheritance-summary-title">Overrides activos</h2>
+            <p>{inheritanceQuery.data && !inheritanceQuery.hasNextPage
+              ? `${overrideCount} conversación(es) abierta(s) con perfil asignado.`
+              : inheritanceQuery.data
+                ? `${overrideCount} override(s) en ${inheritanceItems.length} conversaciones cargadas.`
+                : 'La lista se carga al abrirla y continúa al desplazarte.'}</p>
+          </div>
+          <div className="assistant-inheritance-actions">
+            <button ref={inheritanceTriggerRef} className="assistant-secondary-button" type="button"
+              aria-haspopup="dialog" aria-expanded={inheritanceOpen} onClick={() => setInheritanceOpen(true)}>
+              Ver lista de conversaciones
+            </button>
+            <Link to="/contacts" onClick={guardAssistantLink}>Editar el perfil de una conversación en Contactos</Link>
+          </div>
+        </section>
+      )}
+
+      {inheritanceOpen && (
+        <div className="system-modal-back" onClick={event => {
+          if (event.target === event.currentTarget) setInheritanceOpen(false);
+        }}>
+          <section className="assistant-inheritance-modal" role="dialog" aria-modal="true"
+            aria-labelledby="assistant-inheritance-title" aria-describedby="assistant-inheritance-description">
+            <div className="assistant-inheritance-heading">
+              <div>
+                <p className="eyebrow">Herencia</p>
+                <h2 id="assistant-inheritance-title">Overrides activos</h2>
+              </div>
+              <button ref={inheritanceCloseRef} className="system-icon-button" type="button"
+                aria-label="Cerrar lista de conversaciones" onClick={() => setInheritanceOpen(false)}>
+                <X aria-hidden="true" size={17} />
+              </button>
+            </div>
+            <p id="assistant-inheritance-description">
+              Conversaciones abiertas y el perfil efectivo. La lista se amplía al desplazarte.
+            </p>
+            {inheritanceQuery.isError && !inheritanceQuery.data ? (
+              <div className="assistant-state assistant-state-error" role="alert">
+                <div><h3>No se pudo cargar la herencia de perfiles</h3><p>{inheritanceQuery.error.message}</p></div>
+                <button className="assistant-secondary-button" type="button"
+                  onClick={() => void inheritanceQuery.refetch()}>
+                  <RefreshCw aria-hidden="true" size={14} /> Reintentar
+                </button>
+              </div>
+            ) : (
+              <div className="assistant-inheritance-list-scroll" ref={inheritanceListRef}
+                role="region" aria-label="Lista de conversaciones" aria-busy={inheritanceQuery.isFetchingNextPage} tabIndex={0}>
+                {inheritanceQuery.isPending ? <p className="assistant-inheritance-state" role="status">Cargando conversaciones…</p>
+                  : inheritanceItems.length === 0 ? <p className="assistant-inheritance-state">No hay conversaciones abiertas.</p>
+                    : <ul className="assistant-inheritance-list">
+                      {inheritanceItems.map(item => <li key={item.conversationId}>
+                        <code>{item.conversationId.slice(0, 8)}</code>
+                        <span>{item.source === 'override' ? `Override · ${item.profileKey}` : `Heredado · ${item.effectiveProfileKey}`}</span>
+                      </li>)}
+                    </ul>}
+                {inheritanceQuery.hasNextPage && <div ref={inheritanceLoadMoreRef} className="assistant-inheritance-pagination">
+                  {inheritanceQuery.isFetchingNextPage ? <span role="status">Cargando más conversaciones…</span>
+                    : inheritanceNextPageError ? (
+                      <div role="alert">
+                        <span>{inheritanceNextPageError.message}</span>
+                        <button className="assistant-secondary-button" type="button" onClick={() => {
+                          if (inheritanceCursorExpired) {
+                            void queryClient.resetQueries({ queryKey: ['assistant', 'inheritance'] });
+                          } else {
+                            void inheritanceQuery.fetchNextPage();
+                          }
+                        }}>{inheritanceCursorExpired ? 'Actualizar lista' : 'Reintentar'}</button>
+                      </div>
+                    ) : <button className="assistant-secondary-button" type="button"
+                      onClick={() => void inheritanceQuery.fetchNextPage()}>Cargar más</button>}
+                </div>}
+              </div>
+            )}
+          </section>
         </div>
       )}
     </section>
