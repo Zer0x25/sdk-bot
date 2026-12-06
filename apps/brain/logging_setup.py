@@ -6,6 +6,7 @@ Categorías vía nombre del logger: brain.ai, brain.instancia, brain.perfiles, .
 
 import logging
 import os
+import time
 from logging.handlers import RotatingFileHandler
 
 from runtime_paths import BRAIN_STATE_DIR
@@ -19,6 +20,9 @@ _FORMATTER = logging.Formatter(
     "%(asctime)s %(levelname)s [%(name)s] %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S"
 )
+# Los logs del brain se registran en UTC (igual que el resto de timestamps del
+# brain y que el gateway). El panel los convierte a la hora local del navegador.
+_FORMATTER.converter = time.gmtime
 
 _configured = set()
 

@@ -31,6 +31,14 @@ function pythonLevel(s) {
   return m ? m[1].toLowerCase().replace('warning', 'warn') : 'info';
 }
 
+// El brain (y demás servicios Python) registran en UTC; se muestran en la hora
+// local del navegador, igual que las líneas JSON del gateway.
+function utcToLocalTime(stamp) {
+  const iso = stamp.replace(' ', 'T').replace(',', '.') + 'Z';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? stamp.slice(11) : d.toLocaleTimeString('es-CL', { hour12: false });
+}
+
 function acceptsLevel(lv) {
   const want = lvl.value;
   if (want === 'all') return true;
@@ -52,7 +60,7 @@ function appendLine(d) {
     } catch { /* línea no JSON: se muestra cruda */ }
   } else {
     const m = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:,\d+)?)\s+(\w+)\s+(?:\[([^\]]+)\]\s+)?(.*)$/.exec(msg);
-    if (m) { time = m[1].slice(11); lv = pythonLevel(m[2]); cat = m[3] || ''; msg = m[4]; }
+    if (m) { time = utcToLocalTime(m[1]); lv = pythonLevel(m[2]); cat = m[3] || ''; msg = m[4]; }
   }
   if (!acceptsLevel(lv)) return;
   const head = document.createElement('div');
