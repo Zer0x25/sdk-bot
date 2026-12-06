@@ -63,9 +63,10 @@ reducir la superficie de bugs futuros.
   - Metadatos de adjuntos → `attachmentMeta.js` (`createAttachmentMetaStore`).
   - Eventos (lectura) → `events.js` (`createEventStore`).
   - Conversaciones (lectura) → `conversationQuery.js` (`createConversationQuery`).
+  - Mensajes (lectura + markRead) → `messageQuery.js` (`createMessageQuery`).
   El store de blobs `./attachments.js` (init/store/close) queda intacto.
-  `worker.js` 2887 → 2611 LOC; `dispatch` sigue como fachada. Siguientes
-  dominios: mensajes, control, mantenimiento.
+  `worker.js` 2887 → 2528 LOC; `dispatch` sigue como fachada. Siguientes
+  dominios: control, mantenimiento.
 - **U3 — Dividir `sessionApi.js`** en routers (`ai`, `profiles`, `inheritance`).
 - **U4 — Separar transporte y rutas en `internalBus.js`.**
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).

@@ -3078,3 +3078,14 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   +`f63ConversationFlow`+`profileInheritance` 12/12; Gateway **670/670** (exit 0).
 - Acumulado U2: `worker.js` 2887 → 2611 (−276); dominios adjuntos, eventos y
   conversaciones (lectura) fuera.
+
+## U2 (cont.) — Extraer dominio de mensajes (lectura + markRead) — 2026-12-05
+
+- Nuevo `services/conversations/messageQuery.js` (`createMessageQuery`: page,
+  messagePage, searchMessages, messageByProviderId, markRead) con inyección
+  (assertValid, snapshot, one/all/run, fail, normalizeSearchQuery). `worker.js`
+  2611 → 2528 LOC; `dispatch` usa `messageQuery.*` (markRead sigue en transaction).
+- Verificación: typecheck/lint limpios; `conversationSearch`+`f63ConversationFlow`
+  +`conversationLoad` 10/10; `cd apps/gateway && npm run check` con Panel 140/140 y
+  Gateway 670/670 (exit 0).
+- Acumulado U2: `worker.js` 2887 → 2528 (−359); 4 dominios fuera.
