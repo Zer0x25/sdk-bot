@@ -3357,3 +3357,17 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   catalogFromTest/describeKind/verificationBadgeLabel/formatCheckedAt).
   `ProvidersPage.tsx` 793 → 653 LOC.
 - Verificación: panel lint/typecheck/build verdes; `npm run check` 140/140.
+
+## U5b (cont.) — SettingsPage helpers puros — 2026-12-06
+
+- `settings/settingsFormat.ts`: tipos (PatchVariables, PresetUndo, FilterId) +
+  FILTERS + helpers puros (normalizeText, formatRelativeTime, matchesFilter).
+  `SettingsPage.tsx` 758 → 693 LOC.
+- Verificación: panel lint/typecheck/build verdes; `npm run check` 140/140.
+
+## Cierre U5b — Páginas grandes del panel — 2026-12-06
+
+- ConversationThread 815 → 712; ProvidersPage 793 → 653; SettingsPage 758 → 693.
+- Patrón: helpers puros a `*Format.ts` + subcomponentes presentacionales; el
+  estado, los refs de `React.memo` y el focus trap se mantienen.
+- Verificación final: Panel 140/140, lint/typecheck/build verdes.

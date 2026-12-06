@@ -107,8 +107,13 @@ reducir la superficie de bugs futuros.
     826 → 723 LOC.
   - `inbox/inboxSelectors.ts` (`mergeMessages`, `mergeVisibleMessages`,
     `latestInboundSeq`, `asError`). `InboxPage.tsx` 840 → 824 LOC.
-  - `ConversationThread`, `ProvidersPage` y `SettingsPage` no se tocan en esta
-    unidad por su alto acoplamiento de estado; se dejan para una futura U5b.
+- **U5b (hecha) — Resto de páginas grandes.** Extracciones de helpers puros y
+  subcomponentes presentacionales (estado/refs intactos):
+  - `inbox/threadFormat.ts`, `inbox/ErrorPanel.tsx`,
+    `inbox/ContactDetailsDrawer.tsx`, `inbox/MessageSearchPanel.tsx`.
+    `ConversationThread.tsx` 815 → 712 LOC.
+  - `providers/providersFormat.ts`. `ProvidersPage.tsx` 793 → 653 LOC.
+  - `settings/settingsFormat.ts`. `SettingsPage.tsx` 758 → 693 LOC.
 - **U6 (parcial) — Dividir `brain/main.py`.** Extraído `models.py` con los 12
   esquemas Pydantic (contrato HTTP intacto; `main.py` los reexporta). `main.py`
   1041 → 966 LOC. **Pausada aquí**: mover los singletons/lock a `singleton.py`
