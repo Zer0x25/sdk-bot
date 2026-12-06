@@ -116,10 +116,13 @@ reducir la superficie de bugs futuros.
   - `settings/settingsFormat.ts`. `SettingsPage.tsx` 758 → 693 LOC.
 - **U6 (parcial) — Dividir `brain/main.py`.** Extraído `models.py` con los 12
   esquemas Pydantic (contrato HTTP intacto; `main.py` los reexporta). `main.py`
-  1041 → 966 LOC. **Pausada aquí**: mover los singletons/lock a `singleton.py`
-  rompería `test_instance_lock.py` (hace monkeypatch de `main.BRAIN_LOCK_FILE`
-  y llama `main._write_lock`), y las rutas IA a un `APIRouter` están muy
-  acopladas al store global; se dejan para U6b con revisión dedicada.
+  1041 → 966 LOC.
+- **U6b (hecha) — Singleton/lock.** Extraído `singleton.py` autocontenido
+  (logger/puerto/lock propios; ensure_singleton/handle_shutdown_signal/
+  read/write/remove_lock). `main.py` reexporta los nombres que usa
+  `test_instance_lock.py` (actualizado para hacer monkeypatch sobre `singleton`).
+  `main.py` 966 → 869 LOC. **Pausada aquí**: las rutas IA a un `APIRouter`
+  (`routes_ai.py`) quedan para U6c por su acoplamiento al store global.
 - **U7 (hecha) — Puertas de salud en CI.**
   - Duplicación: `jscpd` (devDep raíz) + `jscpd.json` (umbral 2%, min 6 líneas/60
     tokens, excluye tests/dist/estado). Script `npm run check:dup` y paso en el

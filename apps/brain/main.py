@@ -1,11 +1,9 @@
 import asyncio
-import atexit
 import hashlib
 import json
 import os
 import secrets
 import signal
-import socket
 import sys
 import time
 from contextlib import asynccontextmanager
@@ -21,7 +19,6 @@ from config import (
     BRAIN_HOST,
     BRAIN_RATE_LIMIT_WINDOW,
 )
-from logging_setup import make_logger
 from memory import (
     CHARS_PER_TOKEN,
     MAX_HISTORY_MESSAGES,
@@ -77,7 +74,22 @@ from provider_store import (
     normalize_provider_input,
 )
 from providers import generate_ai_response, safe_log
-from runtime_paths import BRAIN_STATE_DIR
+from singleton import (
+    BRAIN_LOCK_FILE,  # noqa: F401 - re-exported for instance-lock tests
+    BRAIN_PORT,
+    ensure_singleton,
+    handle_shutdown_signal,
+    remove_lock,
+)
+from singleton import (
+    read_lock as _read_lock,  # noqa: F401 - re-exported for instance-lock tests
+)
+from singleton import (
+    remove_lock as _remove_lock,  # noqa: F401 - re-exported for instance-lock tests
+)
+from singleton import (
+    write_lock as _write_lock,  # noqa: F401 - re-exported for instance-lock tests
+)
 
 START_TIME = time.time()
 AI_STORE = ProviderStore()
@@ -839,122 +851,13 @@ async def ai_audio_probe(provider_id: str, request: Request):
 # - Si ya hay un Brain corriendo (lock + PID vivo), avisa y sale.
 # - Uso: `python main.py --restart` cierra el Brain anterior y arranca uno nuevo.
 # -------------------------------------------------------------
-log_instancia = make_logger("brain.instancia")
-
-BRAIN_PORT = int(os.getenv("BRAIN_PORT", "5100"))
-BRAIN_LOCK_FILE = os.path.abspath(os.getenv("SDK_BRAIN_LOCK_PATH") or os.path.join(str(BRAIN_STATE_DIR), ".brain.lock"))
-
-
-def _is_pid_alive(pid):
-    if not pid:
-        return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-
-
-def _port_in_use(port):
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            # Igual que uvicorn: permite reiniciar con conexiones en TIME_WAIT,
-            # pero un servidor que sigue escuchando impide el bind.
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            s.bind(("0.0.0.0", port))
-            return False
-    except OSError:
-        return True
-
-
-def _read_lock():
-    try:
-        with open(BRAIN_LOCK_FILE, encoding="utf-8") as f:
-            return int(f.read().strip())
-    except (OSError, ValueError):
-        return None
-
-
-def _remove_lock():
-    try:
-        if _read_lock() == os.getpid():
-            os.remove(BRAIN_LOCK_FILE)
-    except OSError:
-        pass
-
-
-def ensure_singleton(allow_restart=False):
-    existing = _read_lock()
-    if existing and _is_pid_alive(existing):
-        if existing == os.getpid():
-            # El lock apunta a ESTE mismo proceso. Ocurre en contenedores donde el
-            # servicio corre siempre como PID 1 y, al reiniciar el contenedor
-            # (restart: unless-stopped), el lock persiste en su capa escribible.
-            # No es otra instancia: limpiamos y continuamos (evita el crash-loop).
-            log_instancia.info(f"[info] Lock apunta a este mismo proceso (PID {existing}). Ignorando y continuando.")
-            try:
-                os.remove(BRAIN_LOCK_FILE)
-            except OSError:
-                pass
-        elif allow_restart:
-            log_instancia.info(f"[restart] Brain anterior detectado (PID {existing}). Cerrando y reiniciando...")
-            try:
-                os.kill(existing, signal.SIGTERM)
-                for _ in range(20):
-                    if not _is_pid_alive(existing):
-                        break
-                    time.sleep(0.25)
-            except Exception as e:
-                log_instancia.error(f"⚠️ No pude detener la instancia anterior ({type(e).__name__}).")
-        else:
-            log_instancia.info(f"🔒 El Brain YA está corriendo (PID {existing}). Revisa: `ss -tlnp | grep {BRAIN_PORT}`")
-            log_instancia.info("   → Para reiniciarlo sin tocar nada: `python main.py --restart`")
-            sys.exit(1)
-    elif existing:
-        log_instancia.info(f"🧹 Lock huérfano detectado (PID {existing} ya no existe). Limpiando...")
-        try:
-            os.remove(BRAIN_LOCK_FILE)
-        except OSError:
-            pass
-
-    if _port_in_use(BRAIN_PORT):
-        log_instancia.info(f"🔒 El puerto {BRAIN_PORT} ya está ocupado por otro proceso.")
-        log_instancia.info("   → Si es un Brain: `python main.py --restart`. Si es otro programa, libéralo primero.")
-        sys.exit(1)
-
-    _write_lock()
-
-    # 🧹 Limpieza del lock en cualquier salida normal (finally), en salida
-    # excepcional (atexit) y ante señales (SIGTERM/SIGINT).
-    atexit.register(_remove_lock)
-
-
-def _handle_shutdown_signal(sig, frame):
-    # uvicorn, al cerrar, RE-EMITE la señal capturada con el handler original
-    # restaurado. Si dejamos el default (SIG_DFL), el proceso muere al instante
-    # sin ejecutar finally/atexit. Con nuestro handler limpiamos el lock y
-    # salimos de forma ordenada.
-    _remove_lock()
-    sys.exit(0)
-
-
-def _write_lock():
-    # A missing lock would make the live process invisible to reset/singleton.
-    # Fail startup rather than accepting work without publishing ownership.
-    os.makedirs(os.path.dirname(BRAIN_LOCK_FILE), exist_ok=True)
-    with open(BRAIN_LOCK_FILE, "w", encoding="utf-8") as f:
-        f.write(str(os.getpid()))
-
-
 if __name__ == "__main__":
     import uvicorn
 
     # Nuestro handler de señal debe estar registrado ANTES de uvicorn.run():
     # uvicorn guarda y restaura los handlers originales al capturar señales.
-    signal.signal(signal.SIGTERM, _handle_shutdown_signal)
-    signal.signal(signal.SIGINT, _handle_shutdown_signal)
+    signal.signal(signal.SIGTERM, handle_shutdown_signal)
+    signal.signal(signal.SIGINT, handle_shutdown_signal)
 
     ensure_singleton(allow_restart="--restart" in sys.argv)
     try:
@@ -963,4 +866,4 @@ if __name__ == "__main__":
         uvicorn.run(app, host=BRAIN_HOST, port=BRAIN_PORT, access_log=False)
     finally:
         # uvicorn no garantiza el retorno normal: limpiar el lock si llegamos aquí
-        _remove_lock()
+        remove_lock()

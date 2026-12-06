@@ -46,8 +46,9 @@ assert not target.exists()
 def test_singleton_aborts_startup_if_lock_cannot_be_written(tmp_path, monkeypatch):
     target = tmp_path / "directory-is-not-a-lock-file"
     target.mkdir()
-    monkeypatch.setattr(brain_main, "BRAIN_LOCK_FILE", str(target))
-    monkeypatch.setattr(brain_main, "_port_in_use", lambda _port: False)
+    import singleton as brain_singleton
+    monkeypatch.setattr(brain_singleton, "BRAIN_LOCK_FILE", str(target))
+    monkeypatch.setattr(brain_singleton, "_port_in_use", lambda _port: False)
     with pytest.raises(OSError):
-        brain_main.ensure_singleton()
+        brain_singleton.ensure_singleton()
     assert target.is_dir()

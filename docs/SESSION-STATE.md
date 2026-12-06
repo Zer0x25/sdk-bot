@@ -3371,3 +3371,13 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Patrón: helpers puros a `*Format.ts` + subcomponentes presentacionales; el
   estado, los refs de `React.memo` y el focus trap se mantienen.
 - Verificación final: Panel 140/140, lint/typecheck/build verdes.
+
+## U6b — Singleton/lock de brain/main.py — 2026-12-06
+
+- Nuevo `apps/brain/singleton.py` autocontenido (logger/puerto/lock propios;
+  ensure_singleton/handle_shutdown_signal/read/write/remove_lock). `main.py`
+  reexporta los nombres usados por `test_instance_lock.py`, actualizado para
+  monkeypatch sobre `singleton`. `main.py` 966 → 869 LOC.
+- Rutas IA a `APIRouter` (routes_ai.py) se dejan para U6c (acopladas al store
+  global).
+- Verificación: `ruff check .` limpio; `pytest tests/ -q` 111/111 (exit 0).
