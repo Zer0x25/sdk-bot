@@ -17,6 +17,7 @@ const { createAssistantToolStore } = require('./assistantTools');
 const { createControlPolicy } = require('./controlPolicy');
 const { createAiContext } = require('./aiContext');
 const { createOutboundQuery } = require('./outboundQuery');
+const { createControlQuery } = require('./controlQuery');
 const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024;
 const ATTACHMENT_RETENTION_MS = 90 * 86400000;
 const OUTBOUND_RESULT_RETENTION_MS = 90 * 86400000;
@@ -93,6 +94,8 @@ const aiContextStore = createAiContext({ assertValid, one, all, fail });
 const { aiContext } = aiContextStore;
 const outboundQueryStore = createOutboundQuery({ assertValid, one, all, fail, stable, createHash });
 const { outboundIntentFromRow, outboundIntent, outboundIntentMatchesPayload, outboundIntents } = outboundQueryStore;
+const controlQueryStore = createControlQuery({ assertValid, one, all, fail, controlStateFromRow, lookup });
+const { controlState, controlOperationFromRow, controlOperation, pendingControlOperations, controlTargets, controlByIdentity } = controlQueryStore;
 function searchBodySql(alias) {
     return `substr(trim(COALESCE(json_extract(${alias}.payload,'$.content.text'),'') || ' ' ||
         COALESCE(json_extract(${alias}.payload,'$.content.caption'),'') || ' ' ||
@@ -993,11 +996,6 @@ function controlStateFromRow(row) {
         requiresReview: row.requires_review === 1,
         reviewReasons: row.control_review_reason ? row.control_review_reason.split(',').filter(Boolean) : [] };
 }
-function controlState(conversationId) {
-    assertValid('Id', conversationId);
-    const row = one('SELECT * FROM conversations WHERE id=?', conversationId);
-    return row ? controlStateFromRow(row) : null;
-}
 function resumeCandidateText(message) {
     const content = message.content;
     if (content.type === 'text') return content.text;
@@ -1490,21 +1488,6 @@ function reconcileOutboundIntentRow(row, input, requireConversation = false) {
     if (input.state === 'accepted' && ['human','ai'].includes(intent.source)) markInboundHandled(intent);
     return { status: 'reconciled', intent };
 }
-function controlOperationFromRow(row) {
-    if (!row) return null;
-    return { id: row.id, conversationId: row.conversation_id, actorId: row.actor_id, type: row.type,
-        status: row.status, controlVersion: row.control_version,
-        uncertainMessageIds: JSON.parse(row.uncertain_message_ids), createdAt: row.created_at,
-        completedAt: row.completed_at };
-}
-function controlOperation(operationId) {
-    assertValid('Id', operationId);
-    return controlOperationFromRow(one('SELECT * FROM control_operations WHERE id=?', operationId));
-}
-function pendingControlOperations() {
-    return all("SELECT * FROM control_operations WHERE status='taking_control' ORDER BY created_at,id")
-        .map(controlOperationFromRow);
-}
 function appendOperationEvent(operation, aggregateVersion, now) {
     const cursor = snapshot();
     cursor.seq = String(BigInt(cursor.seq) + 1n);
@@ -1567,32 +1550,6 @@ function completeControlTakeover(input) {
     const operationEvent = appendOperationEvent(operation,
         String(BigInt(one('SELECT aggregate_version FROM conversations WHERE id=?', row.conversation_id).aggregate_version)), now);
     return { status: 'completed', operation, control: changed.control, events: [changed.event, operationEvent] };
-}
-function controlTargets(input) {
-    if (!input || !['whatsapp','telegram'].includes(input.channel) || !Array.isArray(input.candidates)
-        || !input.candidates.length || input.candidates.length > 512) fail('INVALID_CONTROL_TARGET');
-    if (input.accountId !== undefined && input.accountId !== null) assertValid('Id', input.accountId);
-    const ids = new Set();
-    for (const candidate of input.candidates) {
-        assertValid('IdentityKey', candidate);
-        if (candidate.channel !== input.channel || (input.accountId && candidate.accountId !== input.accountId)) fail('INVALID_CONTROL_TARGET');
-        const row = lookup(candidate);
-        if (row) ids.add(row.conversation_id);
-    }
-    return [...ids].sort().map(conversationId => {
-        const row = one('SELECT c.id AS conversation_id,c.account_id,a.channel,c.* FROM conversations c JOIN accounts a ON a.id=c.account_id WHERE c.id=?', conversationId);
-        const identities = all('SELECT kind,exact_value FROM identities WHERE conversation_id=? ORDER BY kind,exact_value', conversationId)
-            .map(identity => ({ kind: identity.kind, exactValue: identity.exact_value }));
-        return { conversationId, accountId: row.account_id, channel: row.channel, identities, control: controlStateFromRow(row) };
-    });
-}
-function controlByIdentity(identity) {
-    assertValid('IdentityKey', identity);
-    const found = lookup(identity);
-    if (!found) return null;
-    const row = one('SELECT c.id AS conversation_id,c.account_id,a.channel,c.* FROM conversations c JOIN accounts a ON a.id=c.account_id WHERE c.id=?', found.conversation_id);
-    return { conversationId: found.conversation_id, accountId: row.account_id, channel: row.channel,
-        control: controlStateFromRow(row) };
 }
 function importReportSummary(report) {
     const { entries, ...summary } = report;

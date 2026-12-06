@@ -3134,3 +3134,15 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `f58Acceptance` 17/17; `cd apps/gateway && npm run check` con Panel 140/140 y
   Gateway 670/670 (exit 0).
 - Acumulado U2: `worker.js` 2887 → 2357 (−530); 8 módulos-dominio fuera.
+
+## U2 (cont.) — Extraer lectura de control (takeover) de worker.js — 2026-12-06
+
+- Nuevo `services/conversations/controlQuery.js` (`createControlQuery`:
+  controlState, controlOperationFromRow, controlOperation, pendingControlOperations,
+  controlTargets, controlByIdentity) con inyección (assertValid, one/all, fail,
+  controlStateFromRow, lookup). Se desestructura en `worker.js` (los writes de
+  takeover siguen usándolo). `worker.js` 2357 → 2314 LOC.
+- Verificación: typecheck/lint limpios; `controlService`+`controlJobs`+
+  `f63ConversationFlow` 15/15; `cd apps/gateway && npm run check` con Panel
+  140/140 y Gateway 670/670 (exit 0).
+- Acumulado U2: `worker.js` 2887 → 2314 (−573); 9 módulos-dominio fuera.
