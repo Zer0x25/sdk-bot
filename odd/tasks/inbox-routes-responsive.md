@@ -3,11 +3,20 @@ Baseline: `odd/tasks/inbox-ux.md`; branch: `feat/inbox-responsive-ux`.
 
 ## Specs
 - S1: “ahora queda replicar en las demas rutas inbox/*”
+- S2: “/inbox/summary
+/inbox/contacts
+/inbox/channels
+/inbox/assistant
+/inbox/settings
+/inbox/system
+
+no veo que ambiaste nada en las rutas ni susderivadas”
 
 ## Tasks
 - T1 | S1 | `/contacts`, `/assistant` | done | commit: `50e0a58`
 - T2 | S1 | `/assistant/providers`, `/assistant/routing`, `/settings` | done | commit: `e7bf11f`
 - T3 | S1 | `/system`, `/summary`, `/channels` | done | commit: none (existing UI verified)
+- T4 | S1-S2 | listed `/inbox/*` pages and assistant descendants | done | commit: pending
 
 ## Log
 - L1: ahora queda replicar en las demas rutas inbox/*
@@ -16,3 +25,13 @@ Baseline: `odd/tasks/inbox-ux.md`; branch: `feat/inbox-responsive-ux`.
 - L4: T1 completed in commit `50e0a58` (`fix(panel): contain long assistant profile keys`).
 - L5: T2 added seeded responsive E2E checks for providers, routing, and settings, and expanded route screenshots. RED: at 320px, a long provider model ID overflowed its card by 711px and the routing principal heading by 390px. Route-scoped wrapping rules fixed both; the settings form and preset dialog stayed within 320/390/1440px without CSS changes. Focused Playwright on a fresh preview passed 22 tests (8 expected skips); `npm run check` passed lint, typecheck, 16 Vitest files/140 tests, and build; `git diff --check` passed. No API or loading behavior changed. Risk: none by the six-item rubric; native assess classified the committed candidate medium with `reviewDue: false` (`under_budget`), so its writer-self-verification plan applies without an independent verifier or native review. T2 completed in commit `e7bf11f`.
 - L6: T3 verified the existing `/system`, `/summary`, and `/channels` layouts without production changes. Existing route screenshots passed at 320px and 1440px; the accessibility suite passed 29 cases with 27 project-filtered skips, including all three routes at 390px and 1440px in light/dark themes. Existing CSS already keeps system grids and terminal/log text responsive, the summary table scroll contained, and channel controls stacked/wrapped on mobile. No additional loading behavior or CSS was warranted. Risk: none; no runtime code changed.
+- L7: /inbox/summary
+/inbox/contacts
+/inbox/channels
+/inbox/assistant
+/inbox/settings
+/inbox/system
+
+no veo que ambiaste nada en las rutas ni susderivadas
+- L8 (2026-12-06): Reproduced the local UI on `docker-panel-1`; all six reported URLs and assistant descendants serve the new bundle, so this is not stale deployment. At 1920px, route roots used only 0.61–0.69 of `.app-content` width because their max-widths were 1120–1280px. This confirms the missing visible desktop expansion. T4 will widen the listed route shells while preserving mobile containment and existing page behavior.
+- L9 (2026-12-06): Added an E2E regression asserting the eight listed route shells and assistant descendants use at least 90% of available width at 1920px. RED reproduced `/summary` at 0.69; widening `.summary-page`, `.contacts-page`, `.channels-page`, `.assistant-page`, and `.system-page` caps to 1680px made it GREEN on both fresh preview and rebuilt local Docker container. All 19 route screenshot/overflow checks passed at 320px and 1440px on the fresh preview (one project-filtered skip). `npm run check` passed lint, typecheck, 16 Vitest files/140 tests, and build. Documented container rebuild exited 0; Brain, STT, Gateway, and Panel are healthy and `/inbox/` returns 200. Native assess: medium (`executable_change`), `reviewDue: false`; no high-risk rubric item applies, and the route-shell E2E covers the changed behavior. Risk: none.

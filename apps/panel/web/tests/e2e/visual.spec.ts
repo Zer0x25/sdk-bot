@@ -28,6 +28,39 @@ for (const path of pages) {
   });
 }
 
+test('las rutas secundarias aprovechan el ancho disponible en escritorio', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== '1440-system');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.route('**/api/**', route => route.abort());
+  await page.route('**/api/v1/session**', route => route.fulfill({ json: {
+    actor: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', displayName: 'Operador', capabilities: ['conversations:read', 'admin:write'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+  } }));
+
+  const routes = [
+    ['/summary', '.summary-page'],
+    ['/contacts', '.contacts-page'],
+    ['/channels', '.channels-page'],
+    ['/assistant', '.assistant-page'],
+    ['/assistant/providers', '.settings-page'],
+    ['/assistant/routing', '.settings-page'],
+    ['/settings', '.settings-page'],
+    ['/system', '.system-page:not(.settings-page)']
+  ];
+  for (const [path, selector] of routes) {
+    await page.goto(`${BASE_URL.replace(/\/$/, '')}${path}`, { waitUntil: 'domcontentloaded' });
+    const pageRoot = page.locator(selector);
+    await expect(pageRoot).toBeVisible();
+    const ratio = await page.evaluate((sel) => {
+      const root = document.querySelector(sel)!;
+      const availableWidth = document.querySelector('.app-content')!.clientWidth;
+      return root.getBoundingClientRect().width / availableWidth;
+    }, selector);
+    expect(ratio, `${path} debe usar al menos 90% del ancho disponible`).toBeGreaterThanOrEqual(0.9);
+  }
+});
+
 test('toggle de tema accesible por teclado', async ({ page }, testInfo) => {
   if (testInfo.project.name !== 'a11y-keyboard') {
     test.skip();

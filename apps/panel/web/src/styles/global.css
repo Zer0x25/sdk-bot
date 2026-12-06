@@ -324,7 +324,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .section-placeholder h1 { margin: 8px 0; font-size: 26px; letter-spacing: -.04em; }
 .section-placeholder > p:last-child { max-width: 370px; margin: 0; color: var(--muted); }
 
-.summary-page { width: min(100%, 1280px); min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 38px clamp(20px, 4vw, 48px) 48px; }
+.summary-page { width: min(100%, 1680px); min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 38px clamp(20px, 4vw, 48px) 48px; }
 .summary-header { border-bottom: 1px solid var(--line); padding-bottom: 22px; }
 .summary-heading-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
 .summary-heading-row h1 { margin: 10px 0 4px; font-size: 30px; font-weight: 730; letter-spacing: -.045em; line-height: 1.15; }
@@ -364,7 +364,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .summary-state-error { color: var(--danger); }
 .summary-retry { display: inline-flex; min-height: 35px; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 8px; padding: 0 11px; color: var(--ink-secondary); background: var(--surface); font-size: 11px; cursor: pointer; }
 .summary-retry:hover { background: var(--surface-hover); }
-.contacts-page { display: flex; width: min(100%, 1280px); height: 100vh; height: 100dvh; min-height: 0; flex-direction: column; overflow: hidden; margin: 0 auto; padding: 38px clamp(20px, 4vw, 48px) 24px; }
+.contacts-page { display: flex; width: min(100%, 1680px); height: 100vh; height: 100dvh; min-height: 0; flex-direction: column; overflow: hidden; margin: 0 auto; padding: 38px clamp(20px, 4vw, 48px) 24px; }
 .contacts-header, .contacts-privacy-note, .contacts-toolbar, .contacts-page > .contacts-error { flex: 0 0 auto; }
 .contacts-header { border-bottom: 1px solid var(--line); padding-bottom: 19px; }
 .contacts-header .eyebrow { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--accent-strong); }
@@ -404,7 +404,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .contacts-pagination-error { display: grid; justify-items: center; gap: 4px; color: var(--danger); }
 .contacts-error { border: 1px solid var(--danger-border); border-radius: 8px; margin: 10px 0; padding: 9px 11px; color: var(--danger); background: var(--danger-soft); font-size: 11px; }
 
-.channels-page { width: min(100%, 1120px); min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 38px clamp(20px, 4vw, 48px) 48px; }
+.channels-page { width: min(100%, 1680px); min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 38px clamp(20px, 4vw, 48px) 48px; }
 .channels-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--line); padding-bottom: 19px; }
 .channels-header .eyebrow { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--accent-strong); }
 .channels-header h1 { margin: 10px 0 4px; font-size: 30px; font-weight: 730; letter-spacing: -.045em; line-height: 1.15; }
@@ -455,7 +455,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .channels-readonly-note { border: 1px solid var(--line); border-radius: 9px; margin: 16px 0 0; padding: 11px 13px; color: var(--muted); background: var(--surface); font-size: 10px; line-height: 1.55; }
 .channels-inline-error { margin: 0 0 12px; font-size: 10px; }
 
-.assistant-page { width: min(100%, 1240px); min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 38px clamp(20px, 4vw, 48px) 48px; }
+.assistant-page { width: min(100%, 1680px); min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 38px clamp(20px, 4vw, 48px) 48px; }
 .assistant-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--line); padding-bottom: 19px; }
 .assistant-header .eyebrow { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--accent-strong); }
 .assistant-header h1 { margin: 10px 0 4px; font-size: 30px; font-weight: 730; letter-spacing: -.045em; line-height: 1.15; }
@@ -519,7 +519,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .assistant-prompt p { color: var(--muted); font-size: 10px; }
 .assistant-prompt pre { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 11px; color: var(--ink-secondary); background: var(--surface-soft); font-size: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.system-page { width: min(100%, 1240px); min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 38px clamp(20px, 4vw, 48px) 48px; }
+.system-page { width: min(100%, 1680px); min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 38px clamp(20px, 4vw, 48px) 48px; }
 .system-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--line); padding-bottom: 19px; }
 .system-header .eyebrow, .system-section-heading .eyebrow, .system-factory-heading .eyebrow { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--accent-strong); }
 .system-header h1 { margin: 10px 0 4px; font-size: 30px; font-weight: 730; letter-spacing: -.045em; line-height: 1.15; }
