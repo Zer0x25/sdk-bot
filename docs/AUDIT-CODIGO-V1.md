@@ -70,9 +70,10 @@ reducir la superficie de bugs futuros.
   - Intents de salida (lectura) → `outboundQuery.js` (`createOutboundQuery`; se desestructura).
   - Control (lectura) → `controlQuery.js` (`createControlQuery`; se desestructura).
   - Escritura de intents de salida → `outboundWrites.js` (`createOutboundWrites`; se desestructura).
+  - Escritura de takeover + clearAIContext → `takeoverWrites.js` (`createTakeoverWrites`; se desestructura).
   El store de blobs `./attachments.js` (init/store/close) queda intacto.
-  `worker.js` 2887 → 2063 LOC; `dispatch` sigue como fachada. Siguientes
-  dominios: writes de takeover, mantenimiento.
+  `worker.js` 2887 → 1879 LOC; `dispatch` sigue como fachada. Siguientes
+  dominios: mantenimiento, captura Telegram, ediciones de mensajes, resume, import/cutover.
 - **U3 — Dividir `sessionApi.js`** en routers (`ai`, `profiles`, `inheritance`).
 - **U4 — Separar transporte y rutas en `internalBus.js`.**
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).

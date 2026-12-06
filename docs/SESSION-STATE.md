@@ -3159,3 +3159,15 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `controlService`+`whatsappCapture` 54/54; `cd apps/gateway && npm run check` con
   Panel 140/140 y Gateway 670/670 (exit 0).
 - Acumulado U2: `worker.js` 2887 → 2063 (−824, ~29%); 10 módulos-dominio fuera.
+
+## U2 (cont.) — Extraer escritura de takeover de worker.js — 2026-12-06
+
+- Nuevo `services/conversations/takeoverWrites.js` (`createTakeoverWrites`:
+  releaseControl, clearAIContext, writeControlState, begin/completeControlTakeover
+  + appendOperationEvent interno) con inyección (helpers, snapshot, createHash,
+  randomUUID, control*, pendingResumeSnapshot, legacyResumeRouting,
+  pruneRetainedEvents). Se desestructura en `worker.js`. `worker.js` 2063 → 1879 LOC.
+- Verificación: typecheck/lint limpios; `controlService`+`controlJobs`+
+  `conversationControlMigration`+`settingsControlIsolation` 24/24; `cd apps/gateway
+  && npm run check` con Panel 140/140 y Gateway 670/670 (exit 0).
+- Acumulado U2: `worker.js` 2887 → 1879 (−1008, ~35%); 11 módulos-dominio fuera.
