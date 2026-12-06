@@ -3112,3 +3112,13 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `settingsControlIsolation` 15/15; `cd apps/gateway && npm run check` con Panel
   140/140 y Gateway 670/670 (exit 0).
 - Acumulado U2: `worker.js` 2887 → 2462 (−425); 6 dominios fuera.
+
+## U2 (cont.) — Extraer contexto IA de worker.js — 2026-12-05
+
+- Nuevo `services/conversations/aiContext.js` (`createAiContext`: aiContext) con
+  inyección (assertValid, one/all, fail). En `worker.js` se desestructura para no
+  tocar el caso `dispatch`. `worker.js` 2462 → 2403 LOC.
+- Verificación: typecheck/lint limpios; `conversationAssistance`+
+  `f63ConversationFlow`+`conversationEnrichment` 14/14; `cd apps/gateway &&
+  npm run check` con Panel 140/140 y Gateway 670/670 (exit 0).
+- Acumulado U2: `worker.js` 2887 → 2403 (−484); 7 dominios fuera.
