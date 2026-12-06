@@ -3481,3 +3481,18 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Verificación: `npm run check` en `apps/panel/` (141/141 Vitest, lint, typecheck,
   build) y E2E focalizado desktop/móvil (2/2). Se reconstruyó y recreó solo el
   contenedor `panel`, healthy; no se reiniciaron Gateway, Brain ni WhatsApp.
+
+## Proveedores IA — jerarquía y densidad visual — 2026-12-06
+
+- Las tarjetas de `/inbox/assistant/providers` ahora separan identidad, posición
+  en cascada, habilitación y estado de acceso. Los modelos aparecen en filas
+  legibles con badges, fechas y errores; se quitó el estilo de viñetas del navegador.
+- Las pruebas de audio quedan en un disclosure nativo cerrado por defecto, para
+  que listas grandes no alarguen cada tarjeta; siguen disponibles por modelo al
+  expandirlo. Se conserva el selector para elegir qué modelo activar.
+- Validación: `cd apps/panel && npm run check` (lint, typecheck, 141/141 Vitest,
+  build). En Docker se reconstruyó y recreó solo `panel`; quedó healthy y la ruta
+  respondió HTTP 200. Gateway continuó healthy sin reinicio. El navegador confirmó
+  estados de cascada, listas sin viñetas, pruebas de audio plegadas y vista móvil
+  a 390 px sin desbordamiento horizontal. No se dispararon pruebas reales de
+  proveedores ni se modificó su configuración.

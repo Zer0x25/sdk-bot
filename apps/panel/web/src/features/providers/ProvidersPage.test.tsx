@@ -277,6 +277,9 @@ describe('proveedores y cascada IA', () => {
     const user = userEvent.setup();
     const { calls } = installApi();
     renderAt('/assistant/providers');
+    expect(await screen.findByText('Gemini')).toBeInTheDocument();
+    expect(screen.getByText('Audio nativo: verificado')).not.toBeVisible();
+    await user.click(screen.getAllByText(/Pruebas de audio por modelo/)[0]);
     expect(await screen.findByText('Audio nativo: verificado')).toBeInTheDocument();
     const probeButtons = screen.getAllByRole('button', { name: 'Probar audio' });
     await user.click(probeButtons[0]);

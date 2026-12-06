@@ -448,52 +448,83 @@ export function ProvidersPage() {
             {config?.providers.map(provider => {
               const modelId = selectedModel(provider);
               const routeIndex = config.cascade.findIndex(entry => entry.providerId === provider.id && entry.modelId === modelId);
-              return <article className="system-maintenance-card" key={provider.id}>
-                <h3>{provider.name}</h3>
-                <p><code>{describeKind(provider.kind)}</code> · {provider.modelIds.length} ID(s) guardado(s)</p>
-                <p>Clave: {provider.secretConfigured ? `configurada (${provider.secretSource})` : 'sin configurar'}</p>
-                {!provider.enabled && <p>Deshabilitado; actívalo desde Editar para usarlo.</p>}
-                {provider.enabled && !provider.secretConfigured && provider.auth !== 'none' && <p>Agrega una clave API para activar este proveedor.</p>}
-                <p>{routeIndex === 0 ? 'Principal actual' : routeIndex > 0 ? `Reserva · paso ${routeIndex + 1}` : 'Fuera de la cascada'}</p>
+              const routeLabel = routeIndex === 0 ? 'Principal'
+                : routeIndex > 0 ? `Reserva · paso ${routeIndex + 1}` : 'Fuera de la cascada';
+              const secretLabel = provider.secretConfigured ? `Configurada · ${provider.secretSource}`
+                : provider.auth === 'none' ? 'No requiere clave' : 'Sin configurar';
+              return <article className={`provider-card${routeIndex === 0 ? ' is-primary' : ''}`} key={provider.id}>
+                <header className="provider-card-header">
+                  <div className="provider-card-identity">
+                    <h3>{provider.name}</h3>
+                    <p className="provider-card-meta">
+                      <span>{describeKind(provider.kind)}</span>
+                      <span>{provider.modelIds.length} ID(s)</span>
+                    </p>
+                  </div>
+                  <div className="provider-card-status">
+                    <span className={`provider-status-pill ${routeIndex === 0 ? 'is-primary' : routeIndex > 0 ? 'is-reserve' : 'is-unrouted'}`}>
+                      {routeLabel}
+                    </span>
+                    <span className={`provider-status-pill ${provider.enabled ? 'is-enabled' : 'is-disabled'}`}>
+                      {provider.enabled ? 'Habilitado' : 'Deshabilitado'}
+                    </span>
+                  </div>
+                </header>
+                <p className={`provider-secret-status${provider.secretConfigured || provider.auth === 'none' ? '' : ' is-missing'}`}>
+                  <span>Acceso</span><strong>{secretLabel}</strong>
+                </p>
+                {!provider.enabled && <p className="provider-inline-warning">Actívalo desde Editar para poder usarlo.</p>}
+                {provider.enabled && !provider.secretConfigured && provider.auth !== 'none'
+                  && <p className="provider-inline-warning">Agrega una clave API antes de activar este proveedor.</p>}
                 {routeIndex >= 0 && <p className="provider-impact">Impacto: este proveedor sostiene {config.cascade.filter(entry => entry.providerId === provider.id).length} paso(s) de la cascada. Deshabilitarlo o cambiar su modelo exige retirarlo de la cascada primero.{' '}<Link to="/assistant/routing" onClick={guardLink}>Ver cascada</Link></p>}
                 {providerInUseId === provider.id && <p ref={providerInUseNoticeRef} tabIndex={-1}
                   className="system-feedback is-error" role="alert">
                   Este proveedor aparece en la cascada. Primero retira todas sus filas (modelo principal y reservas),
                   guarda la cascada y vuelve a eliminarlo.{' '}<Link to="/assistant/routing" onClick={guardLink}>Abrir cascada</Link>
                 </p>}
-                {provider.modelIds.length > 0 && <label className="provider-model-choice">Modelo guardado
-                  <select aria-label={`Modelo para activar de ${provider.name}`} value={modelId}
-                    onChange={event => {
-                      const value = event.currentTarget.value;
-                      setPrimaryModelByProvider(current => ({ ...current, [provider.id]: value }));
-                    }}>
-                    {provider.modelIds.map(model => <option key={model} value={model}>{model}</option>)}
-                  </select>
-                </label>}
-                <ul className="provider-model-list" aria-label={`Estado de modelos de ${provider.name}`}>
-                  {provider.models.map(item => {
-                    const checkedAt = formatCheckedAt(item.lastTest);
-                    return <li key={item.modelId} className={`provider-model-item is-${item.state}`}>
-                      <code>{item.modelId}</code>
-                      <span className="provider-model-badge">{verificationBadgeLabel(item.state)}</span>
-                      {checkedAt && <span className="provider-model-time">Última prueba: {checkedAt}</span>}
-                      {item.code && <span className="provider-model-code">{item.code}</span>}
-                    </li>;
-                  })}
-                </ul>
-                <ul className="provider-audio-list" aria-label={`Capacidad de audio de ${provider.name}`}>
-                  {provider.modelIds.map(model => {
-                    const status = audioStatus(provider.id, model);
-                    return <li key={model} className={`provider-audio-item is-${status}`}>
-                      <code>{model}</code>
-                      <span className="provider-audio-badge">{audioBadgeLabel(status)}</span>
-                      <button className="system-secondary-button" type="button" disabled={probeAudio.isPending}
-                        onClick={() => probeAudio.mutate({ providerId: provider.id, modelId: model })}>
-                        {probeAudio.isPending ? 'Probando…' : 'Probar audio'}
-                      </button>
-                    </li>;
-                  })}
-                </ul>
+                <section className="provider-model-section" aria-label={`Modelos de ${provider.name}`}>
+                  <div className="provider-section-heading">
+                    <h4>Modelos configurados</h4><span>{provider.modelIds.length}</span>
+                  </div>
+                  {provider.modelIds.length > 0 ? <>
+                    <label className="provider-model-choice">Modelo para activar como principal
+                      <select aria-label={`Modelo para activar de ${provider.name}`} value={modelId}
+                        onChange={event => {
+                          const value = event.currentTarget.value;
+                          setPrimaryModelByProvider(current => ({ ...current, [provider.id]: value }));
+                        }}>
+                        {provider.modelIds.map(model => <option key={model} value={model}>{model}</option>)}
+                      </select>
+                    </label>
+                    <ul className="provider-model-list" aria-label={`Estado de modelos de ${provider.name}`}>
+                      {provider.models.map(item => {
+                        const checkedAt = formatCheckedAt(item.lastTest);
+                        return <li key={item.modelId} className={`provider-model-item is-${item.state}`}>
+                          <code>{item.modelId}</code>
+                          <span className={`provider-model-badge is-${item.state}`}>{verificationBadgeLabel(item.state)}</span>
+                          {checkedAt && <span className="provider-model-time">Última prueba: {checkedAt}</span>}
+                          {item.code && <span className="provider-model-code">{item.code}</span>}
+                        </li>;
+                      })}
+                    </ul>
+                    <details className="provider-audio-details">
+                      <summary>Pruebas de audio por modelo <span>{provider.modelIds.length}</span></summary>
+                      <ul className="provider-audio-list" aria-label={`Capacidad de audio de ${provider.name}`}>
+                        {provider.modelIds.map(model => {
+                          const status = audioStatus(provider.id, model);
+                          return <li key={model} className={`provider-audio-item is-${status}`}>
+                            <code>{model}</code>
+                            <span className="provider-audio-badge">{audioBadgeLabel(status)}</span>
+                            <button className="system-secondary-button" type="button" disabled={probeAudio.isPending}
+                              onClick={() => probeAudio.mutate({ providerId: provider.id, modelId: model })}>
+                              {probeAudio.isPending ? 'Probando…' : 'Probar audio'}
+                            </button>
+                          </li>;
+                        })}
+                      </ul>
+                    </details>
+                  </> : <p className="provider-empty-models">No hay IDs guardados. Usa «Ver modelos» para descubrirlos.</p>}
+                </section>
                 <div className="system-card-actions">
                   <button className="system-secondary-button" type="button" disabled={discover.isPending}
                     onClick={() => loadDraft(toDraft(provider))}>Editar</button>
