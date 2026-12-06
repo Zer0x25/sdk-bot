@@ -3202,3 +3202,12 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Live solo lectura en `127.0.0.1:5201`: `/inbox/assistant/routing`,
   `/inbox/assistant/providers` y `/inbox/assistant` cargan (config v46),
   **0 mutaciones** y **0 errores de página**.
+
+## U3 (parcial) — Helpers de cursor/SSE de sessionApi.js — 2026-12-06
+
+- Nuevo `services/sessionApiStream.js` (`createStreamHelpers(invalid)`: stableHash,
+  encodeCursor, decodeCursor, requireEpoch, lastEventCursor, sseFrame, resyncEvent)
+  con `invalid` inyectado. `sessionApi.js` 1526 → 1450 LOC.
+- Verificación: lint/typecheck limpios; `sessionApiIdentityFallback`+
+  `conversationEvents`+`aiProviders`+`profileInheritance` 18/18; `cd apps/gateway &&
+  npm run check` con Panel 140/140 y Gateway 670/670 (exit 0).
