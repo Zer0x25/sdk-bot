@@ -3510,3 +3510,18 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   estados de cascada, listas sin viñetas, pruebas de audio plegadas y vista móvil
   a 390 px sin desbordamiento horizontal. No se dispararon pruebas reales de
   proveedores ni se modificó su configuración.
+
+## Cascada de proveedores — jerarquía y auditoría compacta — 2026-12-06
+
+- Se compactó el resumen del principal y se agruparon proveedor/modelo y controles
+  de orden en tarjetas de paso claras. El contador y las etiquetas distinguen
+  principal de reservas; en móvil los campos se apilan sin desbordamiento.
+- La auditoría ahora está plegada inicialmente, se consulta al abrir y limita su
+  lista visible a 30 filas con scroll interno. El encabezado indica el total
+  disponible y los errores de carga ya no parecen una auditoría vacía.
+- Validación: `cd apps/panel && npm run check` pasó (lint, typecheck, 142/142
+  pruebas y build). El navegador comprobó escritorio 1280 × 804 y móvil 390 × 844,
+  sin overflow horizontal; página de 1051 px frente a 2603 px previos. Al abrir la
+  auditoría se mostraron 30 de 47 registros en un área desplazable. Solo se
+  reconstruyó `panel`, healthy con HTTP 200; Gateway y Brain siguieron healthy,
+  sin reiniciarse. No se guardaron cambios en la cascada.
