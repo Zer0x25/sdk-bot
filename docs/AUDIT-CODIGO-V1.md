@@ -65,9 +65,10 @@ reducir la superficie de bugs futuros.
   - Conversaciones (lectura) → `conversationQuery.js` (`createConversationQuery`).
   - Mensajes (lectura + markRead) → `messageQuery.js` (`createMessageQuery`).
   - Herramientas IA (auditoría idempotente) → `assistantTools.js` (`createAssistantToolStore`).
+  - Política de control → `controlPolicy.js` (`createControlPolicy`; se desestructura).
   El store de blobs `./attachments.js` (init/store/close) queda intacto.
-  `worker.js` 2887 → 2493 LOC; `dispatch` sigue como fachada. Siguientes
-  dominios: control (política/outbounds/takeover), mantenimiento.
+  `worker.js` 2887 → 2462 LOC; `dispatch` sigue como fachada. Siguientes
+  dominios: outbounds, takeover, mantenimiento.
 - **U3 — Dividir `sessionApi.js`** en routers (`ai`, `profiles`, `inheritance`).
 - **U4 — Separar transporte y rutas en `internalBus.js`.**
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).

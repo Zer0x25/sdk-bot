@@ -14,6 +14,7 @@ const { createEventStore } = require('./events');
 const { createConversationQuery } = require('./conversationQuery');
 const { createMessageQuery } = require('./messageQuery');
 const { createAssistantToolStore } = require('./assistantTools');
+const { createControlPolicy } = require('./controlPolicy');
 const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024;
 const ATTACHMENT_RETENTION_MS = 90 * 86400000;
 const OUTBOUND_RESULT_RETENTION_MS = 90 * 86400000;
@@ -84,6 +85,8 @@ const events = createEventStore({ assertValid, snapshot, one, all, fail });
 const conversationQuery = createConversationQuery({ assertValid, snapshot, one, all, fail });
 const messageQuery = createMessageQuery({ assertValid, snapshot, one, all, run, fail, normalizeSearchQuery });
 const assistantTools = createAssistantToolStore({ assertValid, one, all, run, fail });
+const controlPolicyStore = createControlPolicy({ assertValid, one, run, fail, snapshot, pruneRetainedEvents });
+const { controlPolicy, writeControlPolicy, controlAuthority } = controlPolicyStore;
 function searchBodySql(alias) {
     return `substr(trim(COALESCE(json_extract(${alias}.payload,'$.content.text'),'') || ' ' ||
         COALESCE(json_extract(${alias}.payload,'$.content.caption'),'') || ' ' ||
@@ -1223,11 +1226,6 @@ function writeControlState(input) {
     pruneRetainedEvents();
     return { status: 'updated', control: next, event };
 }
-function controlPolicy() {
-    const row = one('SELECT * FROM control_policy WHERE id=1');
-    return { globalMode: row.global_mode, globalProfileKey: row.global_profile_key,
-        policyVersion: row.policy_version, requiresReview: row.requires_review === 1, reviewReason: row.review_reason };
-}
 function outboundIntentFromRow(row) {
     if (!row) return null;
     return { id: row.id, idempotencyKey: row.idempotency_key, requestFingerprint: row.request_fingerprint,
@@ -1597,31 +1595,6 @@ function reconcileOutboundIntentRow(row, input, requireConversation = false) {
     if (input.state === 'accepted' && ['human','ai'].includes(intent.source)) markInboundHandled(intent);
     return { status: 'reconciled', intent };
 }
-function writeControlPolicy(input) {
-    assertValid('Id', input?.actorId);
-    assertValid('Version', input?.expectedVersion);
-    if (!['allowed_all','ignored_all'].includes(input?.globalMode)) fail('INVALID_GLOBAL_MODE');
-    const profile = input.globalProfileKey ?? null;
-    if (profile !== null && (typeof profile !== 'string' || !/^[A-Za-z0-9_.-]{1,80}$/.test(profile))) fail('INVALID_GLOBAL_PROFILE');
-    const current = controlPolicy();
-    if (input.expectedVersion !== current.policyVersion) return { status: 'conflict', policy: current };
-    if (input.globalMode === current.globalMode && profile === current.globalProfileKey && !current.requiresReview) {
-        return { status: 'unchanged', policy: current };
-    }
-    const policyVersion = String(BigInt(current.policyVersion) + 1n);
-    const now = new Date().toISOString();
-    run('UPDATE control_policy SET global_mode=?,global_profile_key=?,policy_version=?,requires_review=0,review_reason=NULL WHERE id=1',
-        input.globalMode, profile, policyVersion);
-    const cursor = snapshot();
-    cursor.seq = String(BigInt(cursor.seq) + 1n);
-    const event = assertValid('Event', { schemaVersion: 1, cursor, type: 'policy.updated', occurredAt: now,
-        data: { policyVersion } });
-    run('INSERT INTO events(seq,conversation_id,message_id,created_at,actor_id,payload) VALUES(?,?,NULL,?,?,?)',
-        cursor.seq, null, now, input.actorId, JSON.stringify(event));
-    run('UPDATE archive_meta SET seq=? WHERE id=1', cursor.seq);
-    pruneRetainedEvents();
-    return { status: 'updated', policy: controlPolicy(), event };
-}
 function controlOperationFromRow(row) {
     if (!row) return null;
     return { id: row.id, conversationId: row.conversation_id, actorId: row.actor_id, type: row.type,
@@ -1725,10 +1698,6 @@ function controlByIdentity(identity) {
     const row = one('SELECT c.id AS conversation_id,c.account_id,a.channel,c.* FROM conversations c JOIN accounts a ON a.id=c.account_id WHERE c.id=?', found.conversation_id);
     return { conversationId: found.conversation_id, accountId: row.account_id, channel: row.channel,
         control: controlStateFromRow(row) };
-}
-function controlAuthority() {
-    const row = one('SELECT mode,migration_id,service_ready,changed_at FROM control_authority WHERE id=1');
-    return { mode: row.mode, migrationId: row.migration_id, serviceReady: row.service_ready === 1, changedAt: row.changed_at };
 }
 function importReportSummary(report) {
     const { entries, ...summary } = report;

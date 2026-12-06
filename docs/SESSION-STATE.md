@@ -3100,3 +3100,15 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `conversationRecovery` 16/16; `cd apps/gateway && npm run check` con Panel
   140/140 y Gateway 670/670 (exit 0).
 - Acumulado U2: `worker.js` 2887 → 2493 (−394); 5 dominios fuera.
+
+## U2 (cont.) — Extraer política de control de worker.js — 2026-12-05
+
+- Nuevo `services/conversations/controlPolicy.js` (`createControlPolicy`:
+  controlPolicy, writeControlPolicy, controlAuthority). En `worker.js` se
+  desestructura (`const { controlPolicy, writeControlPolicy, controlAuthority }`)
+  para no tocar las múltiples llamadas internas ni los casos de `dispatch`.
+  `worker.js` 2493 → 2462 LOC.
+- Verificación: typecheck/lint limpios; `controlService`+`controlJobs`+
+  `settingsControlIsolation` 15/15; `cd apps/gateway && npm run check` con Panel
+  140/140 y Gateway 670/670 (exit 0).
+- Acumulado U2: `worker.js` 2887 → 2462 (−425); 6 dominios fuera.
