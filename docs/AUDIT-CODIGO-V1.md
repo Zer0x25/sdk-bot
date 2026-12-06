@@ -135,9 +135,11 @@ reducir la superficie de bugs futuros.
     como señal advisory de hotspots (no bloquea; máx actual 270 en el router de
     conversaciones).
   - `knip` (código muerto) se añade como **advisory** (`knip.json` con
-    workspaces + script `check:deadcode` + paso CI no bloqueante). Señala ~32
-    archivos (tests no reconocidos aún), 61 exports y 40 tipos sin uso; afinar
-    plugins/entry y bloquear es follow-up.
+    workspaces + script `check:deadcode` + paso CI no bloqueante). Afinado:
+    `worker.js` y tests como entries (requeridos dinámicos / Vitest),
+    `pino-roll`/`web-vitals` en `ignoreDependencies`, `deploy/**` ignorado.
+    Baseline: **1 archivo muerto real** (`SectionPlaceholder.tsx`), 56 exports y
+    39 tipos sin uso (advisory); 0 deps sin uso, 0 imports sin resolver.
 
 ## 4. U1 — Detalle y verificación
 

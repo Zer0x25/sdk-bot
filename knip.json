@@ -1,17 +1,21 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignore": ["deploy/**"],
   "workspaces": {
-    ".": {
-      "entry": ["index.js"],
-      "project": ["*.{ts,js}"]
+    "packages/contracts": {
+      "entry": ["tests/**/*.ts"],
+      "project": ["*.{ts,js}", "tests/**/*.ts"]
     },
     "apps/gateway": {
-      "entry": ["index.js"],
-      "project": ["**/*.js"]
+      "entry": ["services/conversations/worker.js"],
+      "project": ["**/*.js"],
+      "ignoreDependencies": ["pino-roll"]
     },
     "apps/panel": {
-      "entry": ["web/src/main.tsx"],
-      "project": ["web/src/**/*.{ts,tsx}", "webApp.js"]
+      "entry": ["web/src/**/*.test.{ts,tsx}", "web/src/vitestSetup.ts"],
+      "project": ["web/src/**/*.{ts,tsx}", "webApp.js"],
+      "ignore": ["web/vite.config.mts"],
+      "ignoreDependencies": ["web-vitals"]
     },
     "apps/brain": {
       "ignore": ["**"]

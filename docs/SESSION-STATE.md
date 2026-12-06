@@ -3400,3 +3400,13 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `app.include_router(...)`; imports IA sobrantes eliminados.
 - `main.py` 869 → 607 LOC (−42% desde 1041).
 - Verificación: `ruff check .` limpio; `pytest tests/ -q` 111/111 (exit 0).
+
+## knip — Afinado — 2026-12-06
+
+- `knip.json` afinado: workspaces (contracts/gateway/panel; brain ignorado),
+  `worker.js` y tests como entries (requeridos dinámicos / Vitest),
+  `pino-roll`/`web-vitals` en `ignoreDependencies`, `deploy/**` ignorado,
+  `web/vite.config.mts` ignorado (falso positivo de ruta).
+- Baseline advisory: 1 archivo muerto real (SectionPlaceholder.tsx), 56 exports
+  y 39 tipos sin uso; 0 deps sin uso, 0 imports sin resolver, 0 hints.
+- Verificación: `npm run check:deadcode` exit 0.
