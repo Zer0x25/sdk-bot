@@ -3458,5 +3458,7 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Se conserva el enlace a Contactos y se muestra el conteo como parcial hasta cargar
   todas las páginas; así no se presenta la primera página como el total.
 - Verificación: `cd apps/panel && npm run check` (lint, typecheck, 141/141 Vitest,
-  build) y `git diff --check`. La validación visual con el navegador no se completó:
-  el proceso local sirvió el build anterior.
+  build) y `git diff --check`. Después se reconstruyó y recreó solo `panel` con
+  Compose (`build panel`, `up -d --no-deps panel`); quedó healthy y el navegador
+  confirmó el bundle nuevo, el resumen al final y el diálogo abierto. La API devolvió
+  «No hay conversaciones abiertas»; Gateway, Brain y WhatsApp no se reiniciaron.
