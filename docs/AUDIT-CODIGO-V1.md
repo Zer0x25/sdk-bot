@@ -67,9 +67,10 @@ reducir la superficie de bugs futuros.
   - Herramientas IA (auditoría idempotente) → `assistantTools.js` (`createAssistantToolStore`).
   - Política de control → `controlPolicy.js` (`createControlPolicy`; se desestructura).
   - Contexto IA → `aiContext.js` (`createAiContext`; se desestructura).
+  - Intents de salida (lectura) → `outboundQuery.js` (`createOutboundQuery`; se desestructura).
   El store de blobs `./attachments.js` (init/store/close) queda intacto.
-  `worker.js` 2887 → 2403 LOC; `dispatch` sigue como fachada. Siguientes
-  dominios: outbounds, takeover, mantenimiento.
+  `worker.js` 2887 → 2357 LOC; `dispatch` sigue como fachada. Siguientes
+  dominios: writes de outbounds, takeover, mantenimiento.
 - **U3 — Dividir `sessionApi.js`** en routers (`ai`, `profiles`, `inheritance`).
 - **U4 — Separar transporte y rutas en `internalBus.js`.**
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).

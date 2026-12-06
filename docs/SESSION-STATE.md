@@ -3122,3 +3122,15 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `f63ConversationFlow`+`conversationEnrichment` 14/14; `cd apps/gateway &&
   npm run check` con Panel 140/140 y Gateway 670/670 (exit 0).
 - Acumulado U2: `worker.js` 2887 → 2403 (−484); 7 dominios fuera.
+
+## U2 (cont.) — Extraer intents de salida (lectura) de worker.js — 2026-12-06
+
+- Nuevo `services/conversations/outboundQuery.js` (`createOutboundQuery`:
+  outboundIntentFromRow, outboundIntent, outboundIntentMatchesPayload,
+  outboundIntents) con inyección (assertValid, one/all, fail, stable, createHash).
+  Se desestructura en `worker.js` para que los writes (begin/claim/finish/
+  reconcile) sigan usándolo. `worker.js` 2403 → 2357 LOC.
+- Verificación: typecheck/lint limpios; `outboundIntent`+`aiContext`+
+  `f58Acceptance` 17/17; `cd apps/gateway && npm run check` con Panel 140/140 y
+  Gateway 670/670 (exit 0).
+- Acumulado U2: `worker.js` 2887 → 2357 (−530); 8 módulos-dominio fuera.
