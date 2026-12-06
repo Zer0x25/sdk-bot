@@ -31,6 +31,8 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run check:dup
+      - run: npm --prefix apps/gateway ci
+      - run: npm --prefix apps/panel ci
       - run: npm run check:deadcode
 
   gateway:
