@@ -3340,3 +3340,11 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   20/20; lint/typecheck/build verdes. `main` sincronizado.
 - Follow-ups: U4b (routeApi+pairing), U5b (otras páginas), U6b (singleton/rutas
   IA), knip. Ver `docs/AUDIT-CODIGO-V1.md`.
+
+## U5b (cont.) — ConversationThread descompuesto — 2026-12-06
+
+- `inbox/threadFormat.ts` (authorNames/mediaNames/messageBody/formatTime/
+  formatSearchTime/deliveryLabel + límites), `inbox/ErrorPanel.tsx`,
+  `inbox/ContactDetailsDrawer.tsx` (con drawerRef para el focus trap),
+  `inbox/MessageSearchPanel.tsx`. `ConversationThread.tsx` 815 → 712 LOC.
+- Verificación: panel lint/typecheck/build verdes; `npm run check` 140/140.

@@ -1,11 +1,18 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Bell, Bot, Info, MessageSquareText, Search, SendHorizontal, Sparkles, UserRound, X } from 'lucide-react';
+import { ArrowLeft, Bell, Bot, Info, MessageSquareText, Search, SendHorizontal, Sparkles, UserRound } from 'lucide-react';
 import type { Account, Actor, Conversation, ConversationAssistanceResponse, Message, MessageSearchHit,
   OutboundReconciliationItem, PendingResumeResponse } from './api';
 import { PanelApiError } from './api';
 import { contactDisplayLabel } from './contactDisplayLabel';
+import {
+  authorNames, mediaNames, messageBody, formatTime, formatSearchTime, deliveryLabel,
+  MAX_OUTGOING_MESSAGE_CODE_POINTS, MAX_OUTGOING_MESSAGE_UTF8_BYTES
+} from './threadFormat';
+import { ErrorPanel } from './ErrorPanel';
+import { ContactDetailsDrawer } from './ContactDetailsDrawer';
+import { MessageSearchPanel } from './MessageSearchPanel';
 
 interface Props {
   conversationId?: string;
@@ -85,72 +92,6 @@ interface Props {
   onSubmitMessage(text: string, onConfirmed: () => void): void;
   onRetryUncertainSend(): void;
   onRestoreUncertainDraft(text: string): void;
-}
-
-const authorNames: Record<Message['authorKind'], string> = {
-  customer: 'Cliente',
-  ai: 'Asistente',
-  operator: 'Equipo',
-  external_self: 'Enviado desde el canal',
-  system: 'Sistema',
-  unknown: 'Autor sin confirmar'
-};
-
-const mediaNames = {
-  audio: 'Audio',
-  image: 'Imagen',
-  video: 'Video',
-  document: 'Documento',
-  unsupported: 'Archivo'
-} as const;
-
-function messageBody(content: Message['content']) {
-  if (content.type === 'text') return content.text;
-  if (content.type === 'oversized') return 'Este mensaje supera el límite de texto visible.';
-  if (content.caption) return content.caption;
-  if (content.transcript) return content.transcript;
-  if (content.type === 'audio' && content.transcriptionStatus === 'pending') return 'Audio recibido · transcripción pendiente';
-  if (content.availability === 'failed') return `${mediaNames[content.type]} no disponible`;
-  if (content.availability === 'expired') return `${mediaNames[content.type]} vencido`;
-  return `${mediaNames[content.type]} recibido`;
-}
-
-const timeFormatter = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit' });
-const searchTimeFormatter = new Intl.DateTimeFormat('es-CL', { dateStyle: 'short', timeStyle: 'short' });
-const MAX_OUTGOING_MESSAGE_CODE_POINTS = 4096;
-const MAX_OUTGOING_MESSAGE_UTF8_BYTES = 16 * 1024;
-
-function formatTime(timestamp: string) {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return '';
-  return timeFormatter.format(date);
-}
-
-function formatSearchTime(timestamp: string) {
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return '';
-  return searchTimeFormatter.format(date);
-}
-
-function deliveryLabel(message: Message) {
-  if (message.direction !== 'outbound') return '';
-  if (message.deliveryStatus === 'queued') return 'En cola';
-  if (message.deliveryStatus === 'sending') return 'Enviando';
-  if (message.deliveryStatus === 'failed') return 'No enviado';
-  if (message.deliveryStatus === 'delivery_unknown') return 'Entrega sin confirmar';
-  if (message.deliveryStatus === 'cancelled') return 'Cancelado';
-  return 'Enviado';
-}
-
-function ErrorPanel({ error, onRetry, title }: { error: Error; onRetry(): void; title: string }) {
-  const expired = error instanceof PanelApiError && (error.code === 'CURSOR_EXPIRED' || error.code === 'DATA_EPOCH_MISMATCH');
-  return (
-    <div className="thread-message-state" role="alert">
-      <h3>{title}</h3>
-      <p>{error.message}</p>
-      <button className="text-button" type="button" onClick={onRetry}>{expired ? 'Actualizar' : 'Volver a intentar'}</button>
-    </div>
-  );
 }
 
 function ConversationThreadComponent(props: Props) {
@@ -393,42 +334,18 @@ function ConversationThreadComponent(props: Props) {
       </header>
 
       {conversationId && searchOpen && (
-        <section className="thread-search-panel" role="search" aria-label="Buscar mensajes de esta conversación">
-          <label className="thread-search-field" htmlFor="thread-message-search">
-            <Search aria-hidden="true" size={16} />
-            <input id="thread-message-search" type="search" maxLength={256} value={messageSearchInput}
-              placeholder="Buscar palabras en este chat" onChange={event => onMessageSearchInputChange(event.target.value)} />
-            {messageSearchInput && <button className="text-button" type="button" onClick={() => onMessageSearchInputChange('')}>Limpiar</button>}
-          </label>
-          {messageSearchInput.trim().length > 0 && messageSearchInput.trim() !== messageSearchTerm && (
-            <p className="thread-search-hint" role="status">Preparando búsqueda…</p>
-          )}
-          {messageSearchTerm && messageSearchInput.trim() === messageSearchTerm && (
-            <>
-              {messageSearchLoading && <p className="thread-search-hint" role="status">Buscando mensajes…</p>}
-              {messageSearchError && <ErrorPanel error={messageSearchError} onRetry={onRetryMessageSearch} title="No se pudo buscar" />}
-              {!messageSearchLoading && !messageSearchError && messageSearchHits.length === 0 && (
-                <p className="thread-search-hint" role="status">No hay mensajes que coincidan.</p>
-              )}
-              {messageSearchHits.length > 0 && (
-                <ul className="thread-search-results" aria-label="Coincidencias">
-                  {messageSearchHits.map(hit => (
-                    <li key={hit.message.id}>
-                      <span className="thread-search-meta">{authorNames[hit.message.authorKind]} · {formatSearchTime(hit.message.occurredAt)}</span>
-                      <p>{hit.snippet}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {messageSearchHasMore && (
-                <button className="text-button thread-search-more" type="button" disabled={messageSearchLoadingMore}
-                  onClick={() => { void onLoadMoreMessageSearch(); }}>
-                  {messageSearchLoadingMore ? 'Cargando…' : 'Cargar más resultados'}
-                </button>
-              )}
-            </>
-          )}
-        </section>
+        <MessageSearchPanel
+          input={messageSearchInput}
+          term={messageSearchTerm}
+          loading={messageSearchLoading}
+          error={messageSearchError}
+          hits={messageSearchHits}
+          hasMore={messageSearchHasMore}
+          loadingMore={messageSearchLoadingMore}
+          onInputChange={onMessageSearchInputChange}
+          onRetry={onRetryMessageSearch}
+          onLoadMore={() => { void onLoadMoreMessageSearch(); }}
+        />
       )}
 
       {!conversationId && (
@@ -786,27 +703,7 @@ function ConversationThreadComponent(props: Props) {
       )}
       {conversationId && !detailLoading && !detailError && !conversation && <div className="thread-message-state" role="status">No se encontró esta conversación.</div>}
       {detailsOpen && conversationId && (
-        <div className="details-drawer-backdrop" role="presentation" onClick={() => setDetailsOpen(false)}>
-          <aside ref={detailsDrawerRef} id="contact-details-drawer" className="details-drawer" role="dialog" aria-modal="true" aria-label="Detalles del contacto" tabIndex={-1} onClick={e => e.stopPropagation()}>
-            <header className="details-drawer-header">
-              <h2>Detalles del contacto</h2>
-              <button className="icon-button" type="button" aria-label="Cerrar detalles" onClick={() => setDetailsOpen(false)}><X aria-hidden="true" size={19} /></button>
-            </header>
-            <div className="details-drawer-body">
-              <div className="contact-profile">
-                <div className="contact-profile-avatar" aria-hidden="true"><UserRound size={24} /></div>
-                <h3>{conversation ? contactDisplayLabel(conversation) : 'Contacto sin nombre'}</h3>
-              </div>
-              <dl className="detail-list">
-                <div><dt>Teléfono</dt><dd>{conversation?.contactPhone ? `+${conversation.contactPhone}` : 'No disponible'}</dd></div>
-                <div><dt>Estado</dt><dd>{conversation?.control.lifecycle === 'open' ? 'Abierta' : 'Resuelta'}</dd></div>
-                <div><dt>Permiso</dt><dd>{conversation?.control.accessPolicy === 'allowed' ? 'Permitido' : conversation?.control.accessPolicy === 'ignored' ? 'Ignorado' : 'Neutro'}</dd></div>
-                <div><dt>Atención</dt><dd>{conversation?.control.automationMode === 'human' ? 'Humana' : conversation?.control.automationMode === 'off' ? 'Pausada' : 'IA'}</dd></div>
-                <div><dt>Mensajes sin leer</dt><dd>{conversation?.unreadCount ?? 0}</dd></div>
-              </dl>
-            </div>
-          </aside>
-        </div>
+        <ContactDetailsDrawer conversation={conversation} drawerRef={detailsDrawerRef} onClose={() => setDetailsOpen(false)} />
       )}
     </section>
   );
