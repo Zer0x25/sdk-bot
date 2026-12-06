@@ -421,7 +421,7 @@ export function ProvidersPage() {
           <nav className="assistant-subnav" aria-label="Secciones del asistente">
             <Link to="/assistant" onClick={guardLink}>Perfiles</Link>
             <span aria-current="page">Proveedores</span>
-            <Link to="/assistant/routing" onClick={guardLink}>Modelo principal y reservas</Link>
+            <Link to="/assistant/routing" onClick={guardLink}>Modelo y Fallback 2</Link>
           </nav>
         </div>
         {canManage ? <span className="system-permission">Versión {config?.configVersion ?? '—'}</span>

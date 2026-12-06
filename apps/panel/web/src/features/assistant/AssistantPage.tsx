@@ -344,7 +344,7 @@ export function AssistantPage() {
             <span aria-current="page">Perfiles</span>
             {canManage && <>
               <Link to="/assistant/providers" onClick={guardAssistantLink}>Proveedores</Link>
-              <Link to="/assistant/routing" onClick={guardAssistantLink}>Modelo principal y reservas</Link>
+              <Link to="/assistant/routing" onClick={guardAssistantLink}>Modelo y Fallback 2</Link>
             </>}
           </nav>
         </div>

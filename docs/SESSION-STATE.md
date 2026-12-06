@@ -3525,3 +3525,10 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   auditoría se mostraron 30 de 47 registros en un área desplazable. Solo se
   reconstruyó `panel`, healthy con HTTP 200; Gateway y Brain siguieron healthy,
   sin reiniciarse. No se guardaron cambios en la cascada.
+
+## Etiqueta unificada de cascada en navegación — 2026-12-06
+
+- El acceso a la página de routing ahora se llama «Modelo y Fallback 2» tanto
+  cuando está activo como cuando aparece como enlace desde Perfiles o Proveedores.
+- Verificación: `cd apps/panel && npm run check` pasó (143/143 pruebas, lint,
+  typecheck y build). Se comprobó el cambio entre vistas en una prueba UI.

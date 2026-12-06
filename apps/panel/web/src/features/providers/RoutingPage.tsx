@@ -203,7 +203,7 @@ export function RoutingPage() {
           <nav className="assistant-subnav" aria-label="Secciones del asistente">
             <Link to="/assistant" onClick={guardLink}>Perfiles</Link>
             <Link to="/assistant/providers" onClick={guardLink}>Proveedores</Link>
-            <span aria-current="page">Cascada</span>
+            <span aria-current="page">Modelo y Fallback 2</span>
           </nav>
         </div>
         {canManage ? <span className="system-permission">Versión {config?.configVersion ?? '—'}</span>

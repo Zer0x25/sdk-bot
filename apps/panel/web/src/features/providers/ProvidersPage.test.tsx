@@ -463,6 +463,20 @@ describe('proveedores y cascada IA', () => {
     expect(screen.getByText('1 registro')).toBeInTheDocument();
   });
 
+  it('keeps the routing navigation label consistent when active and inactive', async () => {
+    const user = userEvent.setup();
+    installApi();
+    renderAt('/assistant');
+
+    await user.click(await screen.findByRole('link', { name: 'Modelo y Fallback 2' }));
+    expect(await screen.findByRole('heading', { name: 'Cascada de proveedores' })).toBeInTheDocument();
+    expect(screen.getByText('Modelo y Fallback 2').closest('span')).toHaveAttribute('aria-current', 'page');
+
+    await user.click(screen.getByRole('link', { name: 'Proveedores' }));
+    expect(await screen.findByRole('heading', { name: 'Proveedores de IA' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Modelo y Fallback 2' })).toBeInTheDocument();
+  });
+
   it('surfaces audit loading failures instead of showing an empty audit', async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
