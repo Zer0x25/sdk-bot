@@ -3184,3 +3184,13 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Nota: una corrida previa colgó `db.test.js` por contención (pasa aislado 3/3);
   la repetición limpia quedó 670/670, 0 cancelled.
 - Acumulado U2: `worker.js` 2887 → 1835 (−1052, ~36%); 12 módulos-dominio fuera.
+
+## Cierre U2 — 2026-12-06
+
+- U2 cerrada con 12 dominios extraídos de `worker.js` (**2887 → 1835 LOC, −36%**).
+  `dispatch` intacto como fachada; `attachments.js` (blobs) intacto.
+- Se dejan fuera a propósito `recoveryCheckpoint`, `pauseMaintenance`, captura
+  Telegram, ediciones de mensajes, `resume` e import/cutover (bajo valor / alto
+  acoplamiento). Ver `docs/AUDIT-CODIGO-V1.md`.
+- Verificación final: typecheck/lint/build verdes; Panel 140/140; Gateway 670/670
+  (exit 0). `main` sincronizado.

@@ -59,7 +59,7 @@ reducir la superficie de bugs futuros.
 - **U1 (hecha) — Consolidar el cliente HTTP del panel.** `lib/http.ts` centraliza
   `isRecord`, `requestJson` y `jsonInit`; cada feature conserva su clase de error
   y mensajes vía `makeError`. Elimina 5 copias y 6 `isRecord`.
-- **U2 (en curso) — Partir `worker.js` por dominio.** Dominios extraídos:
+- **U2 (cerrada) — Partir `worker.js` por dominio.** 12 dominios extraídos:
   - Metadatos de adjuntos → `attachmentMeta.js` (`createAttachmentMetaStore`).
   - Eventos (lectura) → `events.js` (`createEventStore`).
   - Conversaciones (lectura) → `conversationQuery.js` (`createConversationQuery`).
@@ -73,8 +73,10 @@ reducir la superficie de bugs futuros.
   - Escritura de takeover + clearAIContext → `takeoverWrites.js` (`createTakeoverWrites`; se desestructura).
   - Mantenimiento (purge/diagnostics/backup) → `maintenance.js` (`createMaintenanceStore`).
   El store de blobs `./attachments.js` (init/store/close) queda intacto.
-  `worker.js` 2887 → 1835 LOC; `dispatch` sigue como fachada. Siguientes
-  dominios: captura Telegram, ediciones de mensajes, resume, import/cutover.
+  `worker.js` **2887 → 1835 LOC (−36%)**; `dispatch` sigue como fachada.
+  Se dejan fuera, a propósito, `recoveryCheckpoint` (grande y muy acoplado),
+  `pauseMaintenance` (estado del módulo), captura Telegram, ediciones de mensajes,
+  subdominio `resume` e import/cutover: bajo valor / alto acoplamiento.
 - **U3 — Dividir `sessionApi.js`** en routers (`ai`, `profiles`, `inheritance`).
 - **U4 — Separar transporte y rutas en `internalBus.js`.**
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).
