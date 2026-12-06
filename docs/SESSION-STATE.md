@@ -3275,3 +3275,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 
 - Reconstrucción y recreación única de `gateway` (panel/brain/stt intactos).
   WhatsApp `statusCode=405 loggedOut=false` → reconectado. Contenedores healthy.
+
+## U4a — Dominios cohesivos de internalBus.js — 2026-12-06
+
+- Nuevo `services/internalBusLogs.js` (`streamLogs`, `findActiveLogFile`,
+  `LOG_DIRS`, `LOG_PATTERNS`): tail SSE de logs con historial/heartbeat.
+- Nuevo `services/internalBusContacts.js` (`createContactStore({getContactsDB,
+  findKeyByDigits,setNumberState,setContactProfile})`): lista/detalle/estado/
+  perfil de contactos.
+- `internalBus.js` 1264 → 1057 LOC (−16%). `routeApi` y la máquina de estado
+  pairing/QR se dejan para U4b (alto acoplamiento, camino WhatsApp).
+- Verificación: lint/typecheck limpios; `internalBus`+`internalBusNotify`+
+  `internalBusReset`+`adminLogs`+`adminPairing`+`panelBoundary` 76/76;
+  `cd apps/gateway && npm run check` con Panel 140/140 y Gateway 670/670.

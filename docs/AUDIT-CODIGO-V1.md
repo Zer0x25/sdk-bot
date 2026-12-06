@@ -91,7 +91,14 @@ reducir la superficie de bugs futuros.
   `sessionApi.js` 1321 → 514 LOC (−61%). Los helpers de proyección
   (`contactProjection`, `projectConversation`, `capabilityFor`) se quedan en
   `sessionApi.js` (los importan tests) y se inyectan al router.
-- **U4 — Separar transporte y rutas en `internalBus.js`.**
+- **U4 (parcial) — Separar transporte y rutas en `internalBus.js`.** U4a extrae
+  dominios cohesivos de bajo acoplamiento:
+  - Tail SSE de logs → `internalBusLogs.js` (`streamLogs`, `findActiveLogFile`).
+  - Dominio de contactos → `internalBusContacts.js` (`createContactStore`).
+  `internalBus.js` 1264 → 1057 LOC (−16%). **Pausada aquí**: el corte
+  transporte/rutas (`routeApi`, ~387 LOC) y la máquina de estado pairing/QR
+  (setSock/handleConnectionUpdate/`/qr/refresh`) quedan para U4b por su alto
+  acoplamiento y criticidad (camino WhatsApp).
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).
 - **U6 — Dividir `brain/main.py`.**
 - **U7 — Puertas de salud en CI:** `knip` (código muerto), complejidad en ESLint

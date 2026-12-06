@@ -31,7 +31,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { URL } = require('url');
-const { GATEWAY_STATE_DIR, BRAIN_STATE_DIR } = require('../lib/repoPaths');
+const { GATEWAY_STATE_DIR } = require('../lib/repoPaths');
 const { gatewayUnit, systemdUnitAction, systemctlArgv } = require('../lib/systemdScope');
 const { createVerifier } = require('../lib/panelContext');
 const { readBytes, sendError, BoundaryError } = require('../lib/httpBoundary');
@@ -56,6 +56,11 @@ const { runAdminCommand } = require('./adminCommandRunner');
 const { listCommandCatalog } = require('../handlers/commandCatalog');
 const { findKeyByDigits } = require('./contactsRepository');
 const { setNumberState, setContactProfile } = require('./stateService');
+const { createContactStore } = require('./internalBusContacts');
+const { streamLogs, findActiveLogFile, LOG_DIRS } = require('./internalBusLogs');
+const { listContacts, getContactDetail, setContactEstado, setContactPerfil } = createContactStore({
+    getContactsDB, findKeyByDigits, setNumberState, setContactProfile
+});
 const { num } = require('../tuning');
 const {
     lockFiles, requestCoordinatedFactoryReset, restartGatewayProcess
@@ -65,99 +70,6 @@ const { cat, errMsg, safeErrorLabel } = require('./logger');
 
 const log = cat('CORE');
 const logError = cat('ERROR');
-
-/** Mapea el valor de estado de ContactRecord o acción UI al stateType de setNumberState */
-const ESTADO_TO_TYPE = {
-    neutro: 'neutral',
-    neutral: 'neutral',
-    permitido: 'allowed',
-    permitir: 'allowed',
-    allowed: 'allowed',
-    ignorado: 'ignored',
-    ignorar: 'ignored',
-    ignored: 'ignored',
-    handoff: 'handoff'
-};
-
-/** @param {string} key @param {import('./contactsRepository.js').ContactRecord} c */
-function publicContact(key, c) {
-    return {
-        key,
-        phone: c.phone || null,
-        lid: c.lid || null,
-        savedName: c.savedName || null,
-        estado: c.estado || 'neutro',
-        perfil: c.perfil || null,
-        isContact: !!c.isContact,
-        firstSeen: c.firstSeen || null,
-        lastSeen: c.lastSeen || null
-    };
-}
-
-/** @param {import('./contactsRepository.js').ContactRecord} c @param {string} q */
-function contactMatches(c, q) {
-    if (!q) return true;
-    const hay = [c.savedName, c.phone, c.lid].filter(Boolean).join(' ').toLowerCase();
-    return hay.includes(q.toLowerCase());
-}
-
-/**
- * GET /contacts?q=&estado=&page=&limit=
- * @param {URLSearchParams} params
- */
-function listContacts(params) {
-    const q = (params.get('q') || '').trim();
-    const estado = (params.get('estado') || '').trim();
-    const limit = Math.min(Math.max(Number(params.get('limit')) || 50, 1), 200);
-    const page = Math.max(Number(params.get('page')) || 1, 1);
-
-    let items = [];
-    for (const [key, c] of Object.entries(getContactsDB())) {
-        if (c && contactMatches(c, q) && (!estado || (c.estado || 'neutro') === estado)) {
-            items.push(publicContact(key, c));
-        }
-    }
-    items.sort((a, b) => (a.savedName || '').localeCompare(b.savedName || '') || a.key.localeCompare(b.key));
-
-    const total = items.length;
-    const slice = items.slice((page - 1) * limit, page * limit);
-    return { total, page, limit, contacts: slice };
-}
-
-/** @param {string} key */
-function getContactDetail(key) {
-    const clean = String(key).replace(/[^0-9]/g, '');
-    if (!clean) return null;
-    const found = findKeyByDigits(clean);
-    if (!found) return null;
-    return publicContact(found, getContactsDB()[found]);
-}
-
-/** @param {string} key @param {string} estado @param {{channel?:string,accountId?:string|null}} [context] */
-async function setContactEstado(key, estado, context = {}) {
-    const stateType = ESTADO_TO_TYPE[estado];
-    if (!stateType) return { success: false, message: `Estado inválido: ${estado}` };
-    return setNumberState(key, stateType, { channel: context.channel || 'whatsapp', accountId: context.accountId || null });
-}
-
-/** @param {string} key @param {string} perfil @param {{channel?:string,accountId?:string|null}} [context] */
-async function setContactPerfil(key, perfil, context = {}) {
-    if (perfil === '' || perfil === 'default' || perfil === 'none' || perfil === null) {
-        return setContactProfile(key, 'default', { channel: context.channel || 'whatsapp', accountId: context.accountId || null });
-    }
-    if (!perfil || !/^[a-z0-9_-]{1,32}$/i.test(perfil)) {
-        return { success: false, message: 'Perfil no válido' };
-    }
-    return setContactProfile(key, perfil, { channel: context.channel || 'whatsapp', accountId: context.accountId || null });
-}
-
-// Rutas de logs con override por env (tests con archivos fake, nunca tocar los reales)
-const LOG_DIRS = {
-    get gateway() { return process.env.SDK_ADMIN_WEB_LOG_GATEWAY || path.join(GATEWAY_STATE_DIR, 'logs'); },
-    get brain() { return process.env.SDK_ADMIN_WEB_LOG_BRAIN || path.join(BRAIN_STATE_DIR, 'logs'); }
-};
-const LOG_PATTERNS = { gateway: /^gateway(\.\d+)?\.log(\.\d+)?$/, brain: /^brain(\.\d+)?\.log(\.\d+)?$/ };
-const LINE_CAP = 8192;
 
 // --- estado del QR (idéntico al de adminWebServer, ahora en el bus) ---
 const AUTH_DIR_RESOLVER = () => process.env.SDK_AUTH_DIR || path.join(GATEWAY_STATE_DIR, 'auth_info_baileys');
@@ -622,125 +534,6 @@ async function performRestart(scheduleRestart = () => restartGatewayProcess()) {
     scheduleRestart();
     resetInProgress = true;
     return { success: true, message: 'Lanzando gateway…' };
-}
-
-/**
- * Encuentra la ruta del archivo de log activo más reciente para un componente.
- * @param {'gateway'|'brain'} component
- * @returns {string|null}
- */
-function findActiveLogFile(component) {
-    const dir = LOG_DIRS[component];
-    const pattern = LOG_PATTERNS[component];
-    /** @type {string|null} */
-    let best = null;
-    let bestMtime = -1;
-    let files;
-    try { files = fs.readdirSync(dir); } catch { return null; }
-    for (const f of files) {
-        if (!pattern.test(f)) continue;
-        const p = path.join(dir, f);
-        let st;
-        try { st = fs.statSync(p); } catch { continue; }
-        if (st.mtimeMs > bestMtime) {
-            bestMtime = st.mtimeMs;
-            best = p;
-        }
-    }
-    return best;
-}
-
-// --- SSE de logs (lee el archivo de log en vivo y difunde JSON { component, line }) ---
-/**
- * @param {http.ServerResponse} res
- * @param {URLSearchParams} params
- */
-function streamLogs(res, params) {
-    const component = params.get('component') === 'brain' ? 'brain' : 'gateway';
-    const rawHist = params.get('history');
-    const history = rawHist == null ? 100 : Math.min(Math.max(Number(rawHist) || 0, 0), 500);
-    const dir = LOG_DIRS[component];
-    const pattern = LOG_PATTERNS[component];
-
-    res.writeHead(200, {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
-        'X-Accel-Buffering': 'no'
-    });
-    res.write('retry: 3000\n\n');
-
-    let closed = false;
-    /** @type {Map<string, {size: number, mtimeMs: number}>} posición por archivo */
-    const positions = new Map();
-
-    const send = (line) => {
-        if (closed) return;
-        const text = line.length > LINE_CAP ? line.slice(0, LINE_CAP) + '…' : line;
-        res.write(`data: ${JSON.stringify({ component, line: text })}\n\n`);
-    };
-
-    // Heartbeat: mantiene la conexión viva a través de proxies
-    const hb = setInterval(() => { if (!closed) res.write(': ping\n\n'); }, 15000).unref();
-
-    /**
-     * Lee las últimas N líneas del archivo más reciente como historial.
-     */
-    function sendHistory() {
-        const best = findActiveLogFile(component);
-        if (!best) return;
-        let st;
-        try { st = fs.statSync(best); } catch { return; }
-        const chunk = Math.max(0, st.size - 64 * 1024);
-        const fd = fs.openSync(best, 'r');
-        const buf = Buffer.alloc(st.size - chunk);
-        try { fs.readSync(fd, buf, 0, buf.length, chunk); } finally { fs.closeSync(fd); }
-        const lines = buf.toString('utf8').split('\n').filter(Boolean);
-        const hist = history > 0 ? lines.slice(-history) : [];
-        for (const l of hist) send(l);
-        positions.set(best, { size: st.size, mtimeMs: st.mtimeMs });
-    }
-
-    /**
-     * Lee las líneas nuevas de todos los archivos que crecieron, se truncaron
-     * o se reescribieron (mismo tamaño pero mtime distinto).
-     */
-    function tick() {
-        if (closed) return;
-        let files;
-        try { files = fs.readdirSync(dir); } catch { return; }
-        const seen = new Set();
-        for (const f of files) {
-            if (!pattern.test(f)) continue;
-            const p = path.join(dir, f);
-            seen.add(p);
-            let st;
-            try { st = fs.statSync(p); } catch { positions.delete(p); continue; }
-            const prev = positions.get(p);
-            if (!prev) { positions.set(p, { size: st.size, mtimeMs: st.mtimeMs }); continue; }
-            let start;
-            if (st.size < prev.size) start = 0;                      // truncación real (clear-logs) -> recarga todo
-            else if (st.size > prev.size) start = prev.size;         // crecimiento normal -> solo lo nuevo
-            else if (st.mtimeMs !== prev.mtimeMs) start = 0;         // igual tamaño pero mtime distinto = re-escritura -> recarga todo
-            else continue;                                           // igual tamaño y mtime: sin cambios
-            const fd = fs.openSync(p, 'r');
-            const buf = Buffer.alloc(st.size - start);
-            try { fs.readSync(fd, buf, 0, buf.length, start); } finally { fs.closeSync(fd); }
-            const lines = buf.toString('utf8').split('\n');
-            for (const l of lines) if (l) send(l);
-            positions.set(p, { size: st.size, mtimeMs: st.mtimeMs });
-        }
-        for (const p of positions.keys()) if (!seen.has(p)) positions.delete(p);
-    }
-
-    const iv = setInterval(tick, 1000).unref();
-    res.on('close', () => {
-        closed = true;
-        clearInterval(iv);
-        clearInterval(hb);
-    });
-    sendHistory();
-    tick();
 }
 
 function sendJson(res, code, obj) {
