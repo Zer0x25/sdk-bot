@@ -3194,3 +3194,11 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   acoplamiento). Ver `docs/AUDIT-CODIGO-V1.md`.
 - Verificación final: typecheck/lint/build verdes; Panel 140/140; Gateway 670/670
   (exit 0). `main` sincronizado.
+
+## Despliegue cierre U2 — 2026-12-06
+
+- Reconstrucción y recreación única de `panel` y `gateway` (brain/stt intactos).
+  WhatsApp `statusCode=405 loggedOut=false` y reconectado. Contenedores healthy.
+- Live solo lectura en `127.0.0.1:5201`: `/inbox/assistant/routing`,
+  `/inbox/assistant/providers` y `/inbox/assistant` cargan (config v46),
+  **0 mutaciones** y **0 errores de página**.
