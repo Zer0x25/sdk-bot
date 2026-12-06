@@ -3348,3 +3348,12 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `inbox/ContactDetailsDrawer.tsx` (con drawerRef para el focus trap),
   `inbox/MessageSearchPanel.tsx`. `ConversationThread.tsx` 815 → 712 LOC.
 - Verificación: panel lint/typecheck/build verdes; `npm run check` 140/140.
+
+## U5b (cont.) — ProvidersPage helpers puros — 2026-12-06
+
+- `providers/providersFormat.ts`: tipos (Draft, ModelCatalogPage, CatalogRequest,
+  CatalogMutationRequest, PendingActivation, RoutingUpdate) + presets + mapeos
+  puros (emptyDraft/toDraft/parseModelIds/addModelId/toInput/toTestInput/
+  catalogFromTest/describeKind/verificationBadgeLabel/formatCheckedAt).
+  `ProvidersPage.tsx` 793 → 653 LOC.
+- Verificación: panel lint/typecheck/build verdes; `npm run check` 140/140.
