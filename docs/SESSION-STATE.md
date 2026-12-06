@@ -3330,3 +3330,13 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   warnings, máx 270 en el router de conversaciones).
 - `knip` se deja como follow-up (afinar ignores); no bloqueante.
 - Verificación: contratos 20/20; `npm run check:dup` exit 0; lint gateway exit 0.
+
+## Cierre auditoría V1 (U1–U7) — 2026-12-06
+
+- U1 HTTP panel; U2 worker.js −36%; U3+U3b sessionApi.js −66%; U4a internalBus.js
+  −16%; U5 panel (selectores/formatters + FactoryResetModal); U6 brain models.py;
+  U7 puertas CI (jscpd 2% + complejidad advisory).
+- Verificación final: Panel 140/140, Gateway 670/670, Brain 111/111, Contratos
+  20/20; lint/typecheck/build verdes. `main` sincronizado.
+- Follow-ups: U4b (routeApi+pairing), U5b (otras páginas), U6b (singleton/rutas
+  IA), knip. Ver `docs/AUDIT-CODIGO-V1.md`.

@@ -144,16 +144,21 @@ reducir la superficie de bugs futuros.
 - Una unidad por commit, con evidencia en `SESSION-STATE.md`.
 - No mover credenciales, sesiones, JSON, SQLite ni locks (inventario intacto).
 
-## 6. Consolidación (cierre de esta tanda)
+## 6. Consolidación (cierre de la auditoría V1)
 
 - **U1** cliente HTTP del panel; **U2** `worker.js` −36% (12 dominios);
   **U3+U3b** `sessionApi.js` 1526 → 514 (−66%, 5 submódulos);
-  **U4a** `internalBus.js` −16% (logs + contactos).
+  **U4a** `internalBus.js` −16% (logs + contactos);
+  **U5** panel (selectores/formatters puros + `FactoryResetModal`);
+  **U6** `brain/main.py` → `models.py` (1041 → 966);
+  **U7** puertas CI (jscpd duplicación 2% + complejidad advisory).
 - Verificación final: Panel **140/140**, Gateway **670/670** (exit 0),
-  lint/typecheck/build verdes; `main` sincronizado. `gateway` redesplegado en
-  el cierre de U3b (U4a es refactor puro, sin cambio de runtime).
-- Pendiente explícito: **U4b** (`routeApi` + máquina de estado pairing/QR de
-  `internalBus.js`, alto acoplamiento y camino crítico de WhatsApp) y
-  **U5–U7** sin empezar.
+  Brain **111/111**, Contratos **20/20**, lint/typecheck/build verdes;
+  `main` sincronizado. `gateway` redesplegado en el cierre de U3b (resto de
+  unidades son refactor puro/tooling, sin cambio de runtime).
+- Follow-ups explícitos (fuera de V1): **U4b** (`routeApi` + máquina pairing/QR
+  de `internalBus.js`), **U5b** (`ConversationThread`/`ProvidersPage`/
+  `SettingsPage`), **U6b** (singleton/rutas IA de `main.py`), **knip** (código
+  muerto) como gate.
 - Los submódulos nuevos siguen el patrón de inyección de dependencias; no se
   movieron credenciales, sesiones, JSON, SQLite ni locks.
