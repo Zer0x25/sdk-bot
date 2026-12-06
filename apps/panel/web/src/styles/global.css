@@ -71,7 +71,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .brand-mark:hover { background: var(--rail-hover-strong, rgb(255 255 255 / 15%)); }
 
 .rail-navigation, .rail-footer { display: flex; width: 100%; flex-direction: column; align-items: center; gap: 8px; }
-.rail-navigation { margin-top: 38px; }
+.rail-navigation { flex: 1; margin-top: 38px; }
 .rail-footer { margin-top: auto; }
 
 .rail-link {
@@ -656,8 +656,6 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .system-factory-write .system-help { margin-bottom: 2px; }
 .system-factory-uncertain { border: 1px solid var(--danger-border); border-radius: 8px; padding: 10px; background: var(--danger-soft); }
 .system-factory-uncertain p { margin: 0 0 9px; color: var(--danger); }
-.mobile-system-link { display: none; }
-
 /* Drawer de detalles (móvil y tablet). */
 .details-toggle { display: none; }
 .details-drawer-backdrop { position: fixed; z-index: 40; inset: 0; display: none; place-items: end center; background: var(--overlay); padding: 0; }
@@ -679,10 +677,10 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 @media (max-width: 760px) {
   .app-frame { display: block; height: 100vh; height: 100dvh; min-height: 100vh; min-height: 100dvh; overflow: hidden; }
   .workspace-rail { position: fixed; top: auto; right: 0; bottom: 0; left: 0; width: 100%; height: calc(104px + env(safe-area-inset-bottom)); flex: 0 0 auto; flex-direction: row; justify-content: center; overflow: visible; padding: 4px max(6px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); box-shadow: 0 -8px 24px rgb(20 46 38 / 8%); }
-  .brand-mark, .rail-footer { display: none; }
+  .brand-mark { display: none; }
   .rail-navigation { display: grid; width: 100%; height: 100%; min-width: 0; flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(44px, 1fr)); align-content: center; justify-content: stretch; gap: 0; margin: 0; }
+  .rail-footer { display: contents; margin-top: 0; }
   .rail-link { width: 100%; min-width: 44px; min-height: 44px; height: 44px; }
-  .mobile-system-link { display: grid; }
   .rail-link.is-active::before { top: -8px; left: 50%; width: 22px; height: 3px; transform: translateX(-50%); border-radius: 0 0 4px 4px; }
   .rail-link-label { position: static; width: auto; max-width: 100%; height: auto; overflow: visible; clip: auto; margin-top: -9px; font-size: 10px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
   .rail-link { grid-template-rows: 22px 14px; gap: 0; }

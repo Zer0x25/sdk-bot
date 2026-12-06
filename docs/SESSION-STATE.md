@@ -3473,3 +3473,11 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Se reconstruyó y recreó solo el contenedor `panel`; quedó healthy. En navegador,
   con documento de 1089 px y viewport de 910 px, el rail midió 910 px; en móvil
   390 × 844, permaneció fijo abajo con alto de 104 px. Sin reiniciar Gateway/Brain.
+
+## Toggle de tema junto a Sistema — 2026-12-06
+
+- `ThemeToggle` comparte el pie del rail con el enlace Sistema: debajo en escritorio
+  y en la celda contigua en móvil, sin duplicar el botón.
+- Verificación: `npm run check` en `apps/panel/` (141/141 Vitest, lint, typecheck,
+  build) y E2E focalizado desktop/móvil (2/2). Se reconstruyó y recreó solo el
+  contenedor `panel`, healthy; no se reiniciaron Gateway, Brain ni WhatsApp.
