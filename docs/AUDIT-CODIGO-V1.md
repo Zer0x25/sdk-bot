@@ -138,8 +138,9 @@ reducir la superficie de bugs futuros.
     workspaces + script `check:deadcode` + paso CI no bloqueante). Afinado:
     `worker.js` y tests como entries (requeridos dinámicos / Vitest),
     `pino-roll`/`web-vitals` en `ignoreDependencies`, `deploy/**` ignorado.
-    Baseline: **1 archivo muerto real** (`SectionPlaceholder.tsx`), 56 exports y
-    39 tipos sin uso (advisory); 0 deps sin uso, 0 imports sin resolver.
+    Baseline: **0 archivos sin uso** (se borró `SectionPlaceholder.tsx`),
+    56 exports y 39 tipos sin uso (advisory); 0 deps sin uso, 0 imports sin
+    resolver.
 
 ## 4. U1 — Detalle y verificación
 
