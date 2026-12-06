@@ -31,6 +31,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run check:dup
+      - run: npm run check:deadcode
 
   gateway:
     name: Gateway (lint + tests)

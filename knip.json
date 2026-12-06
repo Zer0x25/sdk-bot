@@ -1,0 +1,20 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["index.js"],
+      "project": ["*.{ts,js}"]
+    },
+    "apps/gateway": {
+      "entry": ["index.js"],
+      "project": ["**/*.js"]
+    },
+    "apps/panel": {
+      "entry": ["web/src/main.tsx"],
+      "project": ["web/src/**/*.{ts,tsx}", "webApp.js"]
+    },
+    "apps/brain": {
+      "ignore": ["**"]
+    }
+  }
+}

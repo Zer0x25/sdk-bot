@@ -3381,3 +3381,12 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Rutas IA a `APIRouter` (routes_ai.py) se dejan para U6c (acopladas al store
   global).
 - Verificación: `ruff check .` limpio; `pytest tests/ -q` 111/111 (exit 0).
+
+## knip — Gate advisory de código muerto — 2026-12-06
+
+- `knip` (devDep raíz) + `knip.json` (workspaces: raíz/gateway/panel; brain
+  ignorado) + script `check:deadcode` (`knip --no-exit-code`, advisory) + paso
+  en el job `contracts` de CI.
+- Señala ~32 archivos (tests aún no reconocidos), 61 exports y 40 tipos sin uso;
+  afinar plugins/entry y convertirlo en bloqueante es follow-up.
+- Verificación: contratos 20/20; `check:dup` exit 0; `check:deadcode` exit 0.

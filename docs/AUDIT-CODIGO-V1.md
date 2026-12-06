@@ -130,8 +130,10 @@ reducir la superficie de bugs futuros.
   - Complejidad: regla `complexity` `warn` (umbral 40) en el ESLint del gateway
     como señal advisory de hotspots (no bloquea; máx actual 270 en el router de
     conversaciones).
-  - `knip` (código muerto) se deja como follow-up: requiere afinar ignores para
-    no generar ruido; no se añade como gate bloqueante en esta unidad.
+  - `knip` (código muerto) se añade como **advisory** (`knip.json` con
+    workspaces + script `check:deadcode` + paso CI no bloqueante). Señala ~32
+    archivos (tests no reconocidos aún), 61 exports y 40 tipos sin uso; afinar
+    plugins/entry y bloquear es follow-up.
 
 ## 4. U1 — Detalle y verificación
 
