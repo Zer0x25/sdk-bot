@@ -3045,3 +3045,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `cd apps/gateway && npm run check` con Gateway **670/670**.
 - Siguiente unidad sugerida: U2 (partir `worker.js` por dominio) con los tests
   `conversation*`/`control*` como guardrail.
+
+## U2 (parcial) — Extraer metadatos de adjuntos de worker.js — 2026-12-05
+
+- Nuevo `services/conversations/attachmentMeta.js` (`createAttachmentMetaStore`)
+  con inyección de dependencias (assertValid, one/run/all, fail,
+  appendMessageEvent, límites). `worker.js` 2887 → 2764 LOC; `dispatch` sigue como
+  fachada (`attachments.*`).
+- El store de blobs `./attachments.js` (init/store/close) NO se tocó; se restauró
+  tras un sobrescrito accidental durante la extracción.
+- Verificación: typecheck limpio; `conversationAttachments` 5/5;
+  `conversationArchive`+`conversationMultimedia`+`conversationControlImport` 30/30;
+  `cd apps/gateway && npm run check` con Panel **140/140** y Gateway **670/670**.
+- Siguiente: continuar U2 con el dominio de control (takeover/release/política).

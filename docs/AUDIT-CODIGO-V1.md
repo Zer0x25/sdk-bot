@@ -59,9 +59,12 @@ reducir la superficie de bugs futuros.
 - **U1 (hecha) — Consolidar el cliente HTTP del panel.** `lib/http.ts` centraliza
   `isRecord`, `requestJson` y `jsonInit`; cada feature conserva su clase de error
   y mensajes vía `makeError`. Elimina 5 copias y 6 `isRecord`.
-- **U2 — Partir `worker.js` por dominio** (adjuntos, control, conversaciones,
-  mensajes, eventos, mantenimiento) manteniendo `dispatch` como fachada y los
-  tests existentes como guardrail. Incremental, dominio a dominio.
+- **U2 (en curso) — Partir `worker.js` por dominio.** Primer dominio extraído:
+  metadatos de adjuntos → `services/conversations/attachmentMeta.js`
+  (`createAttachmentMetaStore` con inyección de dependencias). El store de blobs
+  `./attachments.js` (otro módulo, con `init/store/close`) queda intacto.
+  `dispatch` sigue como fachada. Siguientes dominios: control, conversaciones,
+  mensajes, eventos, mantenimiento.
 - **U3 — Dividir `sessionApi.js`** en routers (`ai`, `profiles`, `inheritance`).
 - **U4 — Separar transporte y rutas en `internalBus.js`.**
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).
