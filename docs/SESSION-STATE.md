@@ -3058,3 +3058,12 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `conversationArchive`+`conversationMultimedia`+`conversationControlImport` 30/30;
   `cd apps/gateway && npm run check` con Panel **140/140** y Gateway **670/670**.
 - Siguiente: continuar U2 con el dominio de control (takeover/release/política).
+
+## U2 (cont.) — Extraer dominio de eventos de worker.js — 2026-12-05
+
+- Nuevo `services/conversations/events.js` (`createEventStore`: `events`,
+  `eventPage`) con inyección (assertValid, snapshot, one/all, fail). `worker.js`
+  2764 → 2743 LOC; `dispatch` usa `events.*`.
+- Verificación: typecheck/lint limpios; `conversationEvents`+`conversationArchive`
+  26/26; `cd apps/gateway && npm run check` con Panel 140/140 y Gateway 670/670.
+- Acumulado U2: `worker.js` 2887 → 2743 (−144); dominios adjuntos y eventos fuera.

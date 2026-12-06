@@ -10,6 +10,7 @@ const { retentionCutoff } = require('./eventRetention');
 const { normalizeSearchQuery } = require('./searchQuery');
 const schema = require('./schema');
 const { createAttachmentMetaStore } = require('./attachmentMeta');
+const { createEventStore } = require('./events');
 const MAX_ATTACHMENT_BYTES = 16 * 1024 * 1024;
 const ATTACHMENT_RETENTION_MS = 90 * 86400000;
 const OUTBOUND_RESULT_RETENTION_MS = 90 * 86400000;
@@ -76,6 +77,7 @@ const attachments = createAttachmentMetaStore({
     assertValid, one, run, all, fail, appendMessageEvent,
     maxAttachmentBytes: MAX_ATTACHMENT_BYTES, attachmentRetentionMs: ATTACHMENT_RETENTION_MS
 });
+const events = createEventStore({ assertValid, snapshot, one, all, fail });
 function searchBodySql(alias) {
     return `substr(trim(COALESCE(json_extract(${alias}.payload,'$.content.text'),'') || ' ' ||
         COALESCE(json_extract(${alias}.payload,'$.content.caption'),'') || ' ' ||
@@ -2591,24 +2593,6 @@ function purge(input) {
             || outboundExpired === limit || outboundRedacted === limit || outboundDeleted === limit,
         controlOperations, outboundExpired, outboundRedacted, outboundDeleted };
 }
-function eventPage(input) {
-    const after = input.after ?? '0';
-    assertValid('Sequence', after);
-    const current = snapshot();
-    const through = input.through ?? current.seq;
-    assertValid('Sequence', through);
-    const afterValue = BigInt(after), throughValue = BigInt(through), currentValue = BigInt(current.seq);
-    if (afterValue > throughValue || throughValue > currentValue) fail('INVALID_EVENT_RANGE');
-    const limit = input.limit ?? 1000;
-    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) fail('INVALID_LIMIT');
-    const oldestSeq = one('SELECT seq FROM events ORDER BY length(seq),seq LIMIT 1')?.seq ?? null;
-    const items = all(`SELECT payload FROM events
-        WHERE (length(seq)>length(?) OR (length(seq)=length(?) AND seq>?))
-        AND (length(seq)<length(?) OR (length(seq)=length(?) AND seq<=?))
-        ORDER BY length(seq),seq LIMIT ?`, after, after, after, through, through, through, limit)
-        .map(row => JSON.parse(row.payload));
-    return { items, snapshot: current, oldestSeq };
-}
 function dispatch(method, input) {
     if (workerData.readOnly && !READ_ONLY_METHODS.has(method)) fail('READ_ONLY_ARCHIVE');
     if (!workerData.readOnly && ['pendingResumeMessages','releaseControl'].includes(method)) expireResumeMetadata();
@@ -2701,13 +2685,8 @@ function dispatch(method, input) {
         case 'expireAttachment': return transaction(() => attachments.expireAttachment(input));
         case 'pendingAttachmentDeletions': return attachments.pendingAttachmentDeletions(input ?? {});
         case 'finishAttachmentDeletion': return transaction(() => attachments.finishAttachmentDeletion(input));
-        case 'events': {
-            const after = input.after ?? '0'; assertValid('Sequence', after);
-            const limit = input.limit ?? 100;
-            if (!Number.isInteger(limit) || limit < 1 || limit > 1000) fail('INVALID_LIMIT');
-            return all('SELECT payload FROM events WHERE length(seq)>length(?) OR (length(seq)=length(?) AND seq>?) ORDER BY length(seq),seq LIMIT ?', after, after, after, limit).map(r => JSON.parse(r.payload));
-        }
-        case 'eventsPage': return eventPage(input ?? {});
+        case 'events': return events.events(input ?? {});
+        case 'eventsPage': return events.eventPage(input ?? {});
         case 'diagnostics': return { ...snapshot(), messages: one('SELECT COUNT(*) n FROM messages').n,
             events: one('SELECT COUNT(*) n FROM events').n, quarantine: one('SELECT COUNT(*) n FROM quarantine').n,
             aliases: one('SELECT COUNT(*) n FROM aliases').n, provenance: one('SELECT COUNT(*) n FROM provenance').n,
