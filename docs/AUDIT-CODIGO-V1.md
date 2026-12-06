@@ -83,6 +83,14 @@ reducir la superficie de bugs futuros.
   - Sub-router de perfiles → `sessionApiProfiles.js` (`createProfilesRouter`).
   `sessionApi.js` 1526 → 1321 LOC. **Pausada aquí**: el router de conversaciones
   (~500 LOC, lo más acoplado) queda para una unidad dedicada (U3b).
+- **U3b (hecha) — Router de conversaciones de `sessionApi.js`.** Extraídos:
+  - Stream SSE `/v1/events` → `sessionApiEvents.js` (`createEventStream`).
+  - Router de conversaciones (adjuntos, bandeja, detalle, assistance, mensajes,
+    control/takeover, conciliación de salidas, búsqueda, lectura, operaciones) →
+    `sessionApiConversations.js` (`createConversationsRouter`).
+  `sessionApi.js` 1321 → 514 LOC (−61%). Los helpers de proyección
+  (`contactProjection`, `projectConversation`, `capabilityFor`) se quedan en
+  `sessionApi.js` (los importan tests) y se inyectan al router.
 - **U4 — Separar transporte y rutas en `internalBus.js`.**
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).
 - **U6 — Dividir `brain/main.py`.**

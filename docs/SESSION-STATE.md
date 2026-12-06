@@ -3250,3 +3250,23 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   WhatsApp `statusCode=405 loggedOut=false` → reconectado. Contenedores healthy.
 - Live solo lectura: `/inbox/assistant/routing`, `/providers`, `/inbox/assistant`
   cargan (config v46). **0 mutaciones**, **0 errores de página**.
+
+## U3b — Router de conversaciones de sessionApi.js — 2026-12-06
+
+- Nuevo `services/sessionApiEvents.js` (`createEventStream({rejectQuery,
+  lastEventCursor,sseFrame,resyncEvent,invalid})`: stream SSE `/v1/events`
+  (replay/resync/heartbeat/caducidad por grant) intacto.
+- Nuevo `services/sessionApiConversations.js` (`createConversationsRouter(deps)`:
+  routeConversations) con adjuntos, bandeja, detalle, assistance, mensajes
+  GET/POST, read, takeover/release, conciliación de salidas, búsqueda y
+  operaciones. Los helpers de proyección (`contactProjection`,
+  `projectConversation`, `capabilityFor`) se quedan en `sessionApi.js` (los
+  importan tests) y se inyectan al router.
+- `sessionApi.js` 1321 → 514 LOC (−61%).
+- Fix: el dispatch del router usa `return await routeConversations(...)`; sin
+  `await`, el `try/catch` externo no capturaba rechazos async y los errores de
+  validación (422 esperados) se convertían en 503 (fallaban
+  `conversationArchive` y `conversationSearch`).
+- Verificación: lint/typecheck limpios; `conversationSearch`+`conversationArchive`
+  25/25; `cd apps/gateway && npm run check` con Panel 140/140 y Gateway 670/670
+  (exit 0).
