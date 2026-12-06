@@ -6,6 +6,10 @@
   "scripts": {
     "check": "npm run check --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
-    "contracts:generate": "npm run generate --workspace=@sdk-bot/contracts"
+    "contracts:generate": "npm run generate --workspace=@sdk-bot/contracts",
+    "check:dup": "jscpd apps/gateway/services apps/panel/web/src apps/brain --config jscpd.json"
+  },
+  "devDependencies": {
+    "jscpd": "^4.0.5"
   }
 }

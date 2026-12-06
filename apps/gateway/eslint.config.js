@@ -45,7 +45,9 @@ module.exports = [
         },
         rules: {
             'no-unused-vars': ['warn', { argsIgnorePattern: '^_', caughtErrors: 'none' }],
-            'no-empty': ['error', { allowEmptyCatch: true }]
+            'no-empty': ['error', { allowEmptyCatch: true }],
+            // U7: señal advisory de hotspots de complejidad (no bloquea).
+            'complexity': ['warn', 40]
         }
     }
 ];

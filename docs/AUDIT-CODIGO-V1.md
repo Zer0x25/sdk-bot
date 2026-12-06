@@ -115,8 +115,15 @@ reducir la superficie de bugs futuros.
   rompería `test_instance_lock.py` (hace monkeypatch de `main.BRAIN_LOCK_FILE`
   y llama `main._write_lock`), y las rutas IA a un `APIRouter` están muy
   acopladas al store global; se dejan para U6b con revisión dedicada.
-- **U7 — Puertas de salud en CI:** `knip` (código muerto), complejidad en ESLint
-  y detección de duplicación (`jscpd`) con umbrales.
+- **U7 (hecha) — Puertas de salud en CI.**
+  - Duplicación: `jscpd` (devDep raíz) + `jscpd.json` (umbral 2%, min 6 líneas/60
+    tokens, excluye tests/dist/estado). Script `npm run check:dup` y paso en el
+    job `contracts` de CI. Actual **1.2%** → pasa hoy y bloquea regresiones.
+  - Complejidad: regla `complexity` `warn` (umbral 40) en el ESLint del gateway
+    como señal advisory de hotspots (no bloquea; máx actual 270 en el router de
+    conversaciones).
+  - `knip` (código muerto) se deja como follow-up: requiere afinar ignores para
+    no generar ruido; no se añade como gate bloqueante en esta unidad.
 
 ## 4. U1 — Detalle y verificación
 

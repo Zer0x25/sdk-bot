@@ -3320,3 +3320,13 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   que hace monkeypatch de `main.BRAIN_LOCK_FILE` y llama `main._write_lock`) ni las
   rutas IA a un `APIRouter` (acopladas al store global); futura U6b.
 - Verificación: `ruff check .` limpio; `pytest tests/ -q` 111/111 (exit 0).
+
+## U7 — Puertas de salud en CI — 2026-12-06
+
+- Duplicación: `jscpd` (devDep raíz) + `jscpd.json` (umbral 2%, min 6 líneas/60
+  tokens, excluye tests/dist/estado). Script `npm run check:dup` y paso en el job
+  `contracts` de CI. Actual 1.2% (pasa hoy; gate real: exit 1 si se supera).
+- Complejidad: `complexity` `warn` umbral 40 en ESLint gateway (advisory; 17
+  warnings, máx 270 en el router de conversaciones).
+- `knip` se deja como follow-up (afinar ignores); no bloqueante.
+- Verificación: contratos 20/20; `npm run check:dup` exit 0; lint gateway exit 0.

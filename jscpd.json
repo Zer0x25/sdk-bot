@@ -1,0 +1,22 @@
+{
+  "$schema": "https://github.com/kucherenko/jscpd/raw/master/schema.json",
+  "threshold": 2,
+  "minLines": 6,
+  "minTokens": 60,
+  "format": ["javascript", "typescript", "python"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/web/dist/**",
+    "**/tests/**",
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/auth_info_baileys/**",
+    "**/logs/**",
+    "**/__pycache__/**",
+    "**/venv/**",
+    "**/playwright-report/**",
+    "**/test-results/**"
+  ],
+  "reporters": ["console"]
+}
