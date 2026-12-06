@@ -126,10 +126,13 @@ reducir la superficie de bugs futuros.
 ## 6. Consolidación (cierre de esta tanda)
 
 - **U1** cliente HTTP del panel; **U2** `worker.js` −36% (12 dominios);
-  **U3 parcial** `sessionApi.js` −13% (3 submódulos).
+  **U3+U3b** `sessionApi.js` 1526 → 514 (−66%, 5 submódulos);
+  **U4a** `internalBus.js` −16% (logs + contactos).
 - Verificación final: Panel **140/140**, Gateway **670/670** (exit 0),
-  lint/typecheck/build verdes; `main` sincronizado.
-- Pendiente explícito: **U3b** router de conversaciones de `sessionApi.js`
-  (~500 LOC, alto acoplamiento) y **U4–U7** sin empezar.
+  lint/typecheck/build verdes; `main` sincronizado. `gateway` redesplegado en
+  el cierre de U3b (U4a es refactor puro, sin cambio de runtime).
+- Pendiente explícito: **U4b** (`routeApi` + máquina de estado pairing/QR de
+  `internalBus.js`, alto acoplamiento y camino crítico de WhatsApp) y
+  **U5–U7** sin empezar.
 - Los submódulos nuevos siguen el patrón de inyección de dependencias; no se
   movieron credenciales, sesiones, JSON, SQLite ni locks.

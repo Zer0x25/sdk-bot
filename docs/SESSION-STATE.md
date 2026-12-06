@@ -3288,3 +3288,13 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Verificación: lint/typecheck limpios; `internalBus`+`internalBusNotify`+
   `internalBusReset`+`adminLogs`+`adminPairing`+`panelBoundary` 76/76;
   `cd apps/gateway && npm run check` con Panel 140/140 y Gateway 670/670.
+
+## Consolidación cierre tanda (U1/U2/U3/U3b/U4a) — 2026-12-06
+
+- Unidades entregadas y verificadas: U1 (HTTP panel), U2 (worker.js −36%),
+  U3+U3b (sessionApi.js 1526→514, −66%), U4a (internalBus.js −16%).
+- Verificación final: Panel 140/140, Gateway 670/670 (exit 0), lint/typecheck/
+  build verdes. `main` sincronizado. `gateway` redesplegado en el cierre de U3b
+  (U4a es refactor puro sin cambio de runtime).
+- Pendiente explícito: U4b (routeApi + máquina pairing/QR de internalBus.js,
+  alto acoplamiento) y U5–U7 sin empezar. Ver `docs/AUDIT-CODIGO-V1.md`.
