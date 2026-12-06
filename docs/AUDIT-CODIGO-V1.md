@@ -109,7 +109,12 @@ reducir la superficie de bugs futuros.
     `latestInboundSeq`, `asError`). `InboxPage.tsx` 840 → 824 LOC.
   - `ConversationThread`, `ProvidersPage` y `SettingsPage` no se tocan en esta
     unidad por su alto acoplamiento de estado; se dejan para una futura U5b.
-- **U6 — Dividir `brain/main.py`.**
+- **U6 (parcial) — Dividir `brain/main.py`.** Extraído `models.py` con los 12
+  esquemas Pydantic (contrato HTTP intacto; `main.py` los reexporta). `main.py`
+  1041 → 966 LOC. **Pausada aquí**: mover los singletons/lock a `singleton.py`
+  rompería `test_instance_lock.py` (hace monkeypatch de `main.BRAIN_LOCK_FILE`
+  y llama `main._write_lock`), y las rutas IA a un `APIRouter` están muy
+  acopladas al store global; se dejan para U6b con revisión dedicada.
 - **U7 — Puertas de salud en CI:** `knip` (código muerto), complejidad en ESLint
   y detección de duplicación (`jscpd`) con umbrales.
 

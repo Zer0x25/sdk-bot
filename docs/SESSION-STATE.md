@@ -3311,3 +3311,12 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   acoplamiento de estado); futura U5b.
 - Verificación: panel lint/typecheck/build verdes; `npm run check` con
   Panel 140/140 (exit 0).
+
+## U6 (parcial) — Dividir brain/main.py — 2026-12-06
+
+- Nuevo `apps/brain/models.py`: los 12 esquemas Pydantic (contrato HTTP intacto;
+  `main.py` los reexporta). `main.py` 1041 → 966 LOC.
+- No se mueve el singleton/lock a `singleton.py` (rompería `test_instance_lock.py`,
+  que hace monkeypatch de `main.BRAIN_LOCK_FILE` y llama `main._write_lock`) ni las
+  rutas IA a un `APIRouter` (acopladas al store global); futura U6b.
+- Verificación: `ruff check .` limpio; `pytest tests/ -q` 111/111 (exit 0).
