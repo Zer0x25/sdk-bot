@@ -3270,3 +3270,8 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Verificación: lint/typecheck limpios; `conversationSearch`+`conversationArchive`
   25/25; `cd apps/gateway && npm run check` con Panel 140/140 y Gateway 670/670
   (exit 0).
+
+## Despliegue U3b — 2026-12-06
+
+- Reconstrucción y recreación única de `gateway` (panel/brain/stt intactos).
+  WhatsApp `statusCode=405 loggedOut=false` → reconectado. Contenedores healthy.
