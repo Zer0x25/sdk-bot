@@ -61,6 +61,24 @@ test('las rutas secundarias aprovechan el ancho disponible en escritorio', async
   }
 });
 
+test('el rail lateral mantiene el alto del viewport aunque crezca la página', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== '1440-system');
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant`, { waitUntil: 'domcontentloaded' });
+  await page.locator('.app-content').evaluate(element => { element.style.minHeight = '1400px'; });
+  const layout = await page.evaluate(() => {
+    const rail = document.querySelector<HTMLElement>('.workspace-rail')!;
+    return {
+      documentHeight: document.documentElement.scrollHeight,
+      viewportHeight: window.innerHeight,
+      railHeight: rail.getBoundingClientRect().height,
+      railPosition: getComputedStyle(rail).position
+    };
+  });
+  expect(layout.documentHeight).toBeGreaterThan(layout.viewportHeight);
+  expect(layout.railHeight).toBe(layout.viewportHeight);
+  expect(layout.railPosition).toBe('sticky');
+});
+
 test('toggle de tema accesible por teclado', async ({ page }, testInfo) => {
   if (testInfo.project.name !== 'a11y-keyboard') {
     test.skip();

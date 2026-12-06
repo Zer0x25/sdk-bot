@@ -3462,3 +3462,14 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   Compose (`build panel`, `up -d --no-deps panel`); quedó healthy y el navegador
   confirmó el bundle nuevo, el resumen al final y el diálogo abierto. La API devolvió
   «No hay conversaciones abiertas»; Gateway, Brain y WhatsApp no se reiniciaron.
+
+## Rail de navegación limitado al viewport — 2026-12-06
+
+- `workspace-rail` ya no se estira con la altura del documento: queda sticky con
+  alto de viewport y scroll propio si la pantalla no alcanza para todos los botones.
+  La navegación móvil conserva su barra fija inferior.
+- `visual.spec.ts` añade una regresión con página larga. `npm run check` en
+  `apps/panel/` pasó (141/141 Vitest, lint, typecheck y build); el E2E focalizado pasó 1/1.
+- Se reconstruyó y recreó solo el contenedor `panel`; quedó healthy. En navegador,
+  con documento de 1089 px y viewport de 910 px, el rail midió 910 px; en móvil
+  390 × 844, permaneció fijo abajo con alto de 104 px. Sin reiniciar Gateway/Brain.
