@@ -3482,6 +3482,20 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   build) y E2E focalizado desktop/móvil (2/2). Se reconstruyó y recreó solo el
   contenedor `panel`, healthy; no se reiniciaron Gateway, Brain ni WhatsApp.
 
+## Formulario de proveedores IA — 2026-12-06
+
+- `Nuevo proveedor` / `Editar proveedor` ahora se presenta como un bloque propio:
+  IDs de modelos y clave usan el ancho disponible, timeout y habilitación quedan
+  juntos, y la verificación se distingue de la acción principal de guardar.
+- La ayuda deja explícito que la prueba de generación hace una llamada real al
+  proveedor, pero no guarda ni activa el borrador. No cambió el flujo ni los
+  permisos de edición.
+- Verificación: `cd apps/panel && npm run check` pasó (lint, tipos, 141/141
+  pruebas y build). En navegador, escritorio 1280 × 804 y móvil 390 × 844,
+  formulario apilado y sin desbordamiento horizontal. Se reconstruyó y recreó
+  solo `panel`; quedó healthy y HTTP 200. Gateway continuó healthy sin reinicio.
+  No se hicieron llamadas de prueba reales ni se alteró configuración de proveedor.
+
 ## Proveedores IA — jerarquía y densidad visual — 2026-12-06
 
 - Las tarjetas de `/inbox/assistant/providers` ahora separan identidad, posición

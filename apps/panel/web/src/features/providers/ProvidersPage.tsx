@@ -576,7 +576,7 @@ export function ProvidersPage() {
 
         <section className="system-section" aria-labelledby="providers-form-title">
           <div className="system-section-heading"><h2 id="providers-form-title">{draft.id ? 'Editar proveedor' : 'Nuevo proveedor'}</h2></div>
-          <form className="settings-grid" onSubmit={submit}>
+          <form className="settings-grid provider-form" onSubmit={submit}>
             <label>Tipo<select value={draft.kind} disabled={Boolean(draft.id) || discover.isPending}
               onChange={event => selectPreset(event.currentTarget.value as Draft['kind'])}>
               {PROVIDER_PRESETS.map(preset => <option key={preset.kind} value={preset.kind}>{preset.label}</option>)}
@@ -600,18 +600,18 @@ export function ProvidersPage() {
                 ? 'El endpoint compatible usa tu URL base. Si no publica /models, puedes ingresar IDs manualmente.'
                 : 'La URL y el protocolo se configuran automáticamente para este preset.'}
             </p>
-            <label>Modelos (separados por coma)<input value={draft.modelIds} disabled={discover.isPending}
+            <label className="provider-models-field">Modelos (separados por coma)<input value={draft.modelIds} disabled={discover.isPending}
               onChange={event => field('modelIds', event.currentTarget.value)} placeholder="Descubre modelos o ingrésalos manualmente" /></label>
             <label>Timeout (ms)<input type="number" min={1000} max={300000} value={draft.timeoutMs}
               disabled={discover.isPending} onChange={event => field('timeoutMs', Number(event.currentTarget.value) || 1000)} /></label>
             <label className="settings-check"><input type="checkbox" checked={draft.enabled}
               disabled={discover.isPending}
               onChange={event => field('enabled', event.currentTarget.checked)} /> Habilitado</label>
-            <label>Clave (solo escritura)<input type="password" autoComplete="new-password" value={draft.secret}
+            <label className="provider-secret-field">Clave (solo escritura)<input type="password" autoComplete="new-password" value={draft.secret}
               placeholder={draft.id ? 'Vacía conserva la clave guardada' : 'Ingresa la clave API'}
               disabled={discover.isPending}
               onChange={event => field('secret', event.currentTarget.value)} /></label>
-            {draft.id && <label className="settings-check"><input type="checkbox" checked={draft.clearSecret}
+            {draft.id && <label className="settings-check provider-clear-secret"><input type="checkbox" checked={draft.clearSecret}
               disabled={discover.isPending}
               onChange={event => {
                 const checked = event.currentTarget.checked;
@@ -622,21 +622,23 @@ export function ProvidersPage() {
                   field('clearSecret', false);
                 }
               }} /> Borrar clave guardada y deshabilitar</label>}
-            <div className="system-card-actions">
-              <button className="system-primary-button" type="submit" disabled={save.isPending || discover.isPending}>
-                <Save aria-hidden="true" size={14} /> {save.isPending ? 'Guardando…' : 'Guardar proveedor'}
-              </button>
-              {draft.id && <button className="system-secondary-button" type="button"
-                onClick={() => loadDraft(emptyDraft())}>Nuevo</button>}
-            </div>
-            <div className="provider-verification" aria-labelledby="provider-verify-title">
+            <div className="provider-form-footer">
+              <div className="provider-verification" aria-labelledby="provider-verify-title">
               <h3 id="provider-verify-title">Verificación</h3>
-              <p className="system-help">Probar un borrador no lo guarda; guardar no activa el modelo. La prueba de un proveedor guardado conserva su resultado.</p>
+              <p className="system-help">La prueba de generación hace una llamada real al proveedor con el primer ID; no guarda ni activa el borrador. La prueba de un proveedor guardado conserva su resultado.</p>
               <div className="system-card-actions">
                 <button className="system-secondary-button" type="button" disabled={discover.isPending || test.isPending}
                   onClick={() => discoverDraft(0)}>{discover.isPending ? 'Buscando…' : 'Buscar modelos'}</button>
                 <button className="system-secondary-button" type="button" disabled={test.isPending}
                   onClick={() => test.mutate()}>Probar generación sintética (primer ID)</button>
+              </div>
+              </div>
+              <div className="system-card-actions">
+              <button className="system-primary-button" type="submit" disabled={save.isPending || discover.isPending}>
+                <Save aria-hidden="true" size={14} /> {save.isPending ? 'Guardando…' : 'Guardar proveedor'}
+              </button>
+              {draft.id && <button className="system-secondary-button" type="button"
+                onClick={() => loadDraft(emptyDraft())}>Nuevo</button>}
               </div>
             </div>
           </form>
