@@ -487,7 +487,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .assistant-profile-list button { display: grid; width: 100%; min-width: 0; gap: 2px; border: 1px solid transparent; border-radius: 7px; padding: 7px 8px; color: var(--ink-secondary); background: transparent; text-align: left; cursor: pointer; }
 .assistant-profile-list li.is-selected button, .assistant-profile-list button:hover { border-color: var(--line); background: var(--surface-soft); }
 .assistant-profile-list strong { overflow: hidden; color: var(--ink); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.assistant-profile-list code { color: var(--muted); font-size: 9px; }
+.assistant-profile-list code { overflow-wrap: anywhere; color: var(--muted); font-size: 9px; }
 .assistant-profile-list span { overflow: hidden; color: var(--muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .assistant-empty-list { color: var(--muted); font-size: 10px; }
 .assistant-sidebar-actions { display: flex; flex-wrap: wrap; gap: 6px; border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
