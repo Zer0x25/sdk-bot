@@ -19,8 +19,8 @@ const CONFIG = {
   ],
 };
 
-async function mockApi(page: import('@playwright/test').Page, { cascade = CONFIG.cascade } = {}) {
-  const responseConfig = { ...CONFIG, cascade };
+async function mockApi(page: import('@playwright/test').Page, { cascade = CONFIG.cascade, providers = CONFIG.providers } = {}) {
+  const responseConfig = { ...CONFIG, providers, cascade };
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
   await page.route('**/api/v1/session', route => route.fulfill({ json: {
     actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
@@ -46,6 +46,58 @@ async function mockApi(page: import('@playwright/test').Page, { cascade = CONFIG
   });
   return calls;
 }
+
+function longModelConfig() {
+  const modelId = `model${'x'.repeat(100)}`;
+  const providers = CONFIG.providers.map((provider, index) => ({
+    ...provider,
+    name: `${index === 0 ? 'P' : 'R'}${'x'.repeat(79)}`,
+    modelIds: [modelId],
+    models: [{ modelId, state: 'configured' as const, lastTest: null, code: null }]
+  }));
+  return { providers, cascade: providers.map(provider => ({ providerId: provider.id, modelId })) };
+}
+
+test('proveedores: IDs largos caben en tarjetas en móvil y escritorio', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== '1440-system');
+  await mockApi(page, longModelConfig());
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant/providers`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Proveedores de IA' })).toBeVisible();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+    const layout = await page.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll<HTMLElement>('.settings-presets .system-maintenance-card'));
+      return {
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        cardOverflow: Math.max(0, ...cards.map(card => card.scrollWidth - card.clientWidth))
+      };
+    });
+    expect(layout.pageOverflow, `overflow horizontal en ${width}px`).toBeLessThanOrEqual(1);
+    expect(layout.cardOverflow, `overflow de proveedor en ${width}px`).toBeLessThanOrEqual(1);
+  }
+});
+
+test('cascada: valores largos quedan contenidos en móvil y escritorio', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== '1440-system');
+  await mockApi(page, longModelConfig());
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant/routing`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Cascada de proveedores' })).toBeVisible();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+    const layout = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll<HTMLElement>('.routing-list li'));
+      const principal = document.querySelector<HTMLElement>('.routing-principal');
+      return {
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        rowOverflow: Math.max(0, ...rows.map(row => row.scrollWidth - row.clientWidth)),
+        principalOverflow: principal ? principal.scrollWidth - principal.clientWidth : 0
+      };
+    });
+    expect(layout.pageOverflow, `overflow horizontal en ${width}px`).toBeLessThanOrEqual(1);
+    expect(layout.rowOverflow, `overflow de cascada en ${width}px`).toBeLessThanOrEqual(1);
+    expect(layout.principalOverflow, `overflow del principal en ${width}px`).toBeLessThanOrEqual(1);
+  }
+});
 
 test('proveedores: la clave queda local para guardar después del catálogo', async ({ page }) => {
   const calls = await mockApi(page);

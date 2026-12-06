@@ -960,6 +960,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .settings-presets .system-maintenance-card p { min-height: 0; }
 .provider-model-choice { display: grid; gap: 5px; color: var(--muted); font-size: 10px; }
 .provider-model-choice select { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--ink); background: var(--surface-hover); font: inherit; }
+.settings-page .settings-presets > .system-maintenance-card > h3 { overflow-wrap: anywhere; }
+.provider-model-list { min-width: 0; }
+.provider-model-list code, .provider-audio-item > code { min-width: 0; overflow-wrap: anywhere; }
 .provider-audio-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .provider-audio-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
 .provider-audio-item > code { color: var(--ink); }
@@ -978,6 +981,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .routing-list select { width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 6px; color: var(--ink); background: var(--surface-hover); font: inherit; }
 .routing-index { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; color: var(--on-accent); background: var(--accent); font-size: 10px; font-weight: 700; }
 .routing-list .system-icon-button { min-height: 32px; padding: 0; }
+.routing-principal h3 { overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   .routing-list li { grid-template-columns: 24px 1fr; }
   .routing-list li label { grid-column: 2; }

@@ -10,6 +10,46 @@ const ITEMS = [
 ];
 
 /** U4b — evidencia en navegador con datos sembrados, sin tocar Gateway ni Brain. */
+test('ajustes: controles y vista previa del preset caben en móvil y escritorio', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== '1440-system');
+  await page.route('**/api/v1/session', route => route.fulfill({ json: {
+    actor: { id: '11111111-1111-4111-8111-111111111111', displayName: 'Operador', capabilities: ['admin:write'] },
+    policy: { globalMode: 'allowed_all', globalPaused: false, policyVersion: '1' },
+    snapshot: { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' }
+  } }));
+  await page.route('**/api/v1/config/audit', route => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/v1/config', route => route.fulfill({ json: { items: ITEMS, configVersion: 1 } }));
+
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/settings`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('heading', { name: 'Ajustes' })).toBeVisible();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+    const layout = await page.evaluate(() => {
+      const page = document.querySelector<HTMLElement>('.settings-page')!;
+      const rows = Array.from(page.querySelectorAll<HTMLElement>('.settings-row'));
+      return {
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        rowOverflow: Math.max(0, ...rows.map(row => row.scrollWidth - row.clientWidth)),
+        saveBarOverflow: Math.max(0, ...Array.from(page.querySelectorAll<HTMLElement>('.settings-save-bar')).map(bar => bar.scrollWidth - bar.clientWidth))
+      };
+    });
+    expect(layout.pageOverflow, `overflow horizontal en ${width}px`).toBeLessThanOrEqual(1);
+    expect(layout.rowOverflow, `overflow de un ajuste en ${width}px`).toBeLessThanOrEqual(1);
+    expect(layout.saveBarOverflow, `overflow de acciones en ${width}px`).toBeLessThanOrEqual(1);
+    if (width === 320) {
+      await page.getByRole('button', { name: /Ágil/ }).click();
+      const dialog = page.getByRole('dialog', { name: 'Preset Ágil' });
+      await expect(dialog).toBeVisible();
+      const bounds = await dialog.boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width + 1);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    }
+  }
+});
+
 test('ajustes: preset Ágil aplica un PATCH y muestra la señal de entorno', async ({ page }) => {
   let patchBody: unknown = null;
   await page.route('**/api/v1/session', route => route.fulfill({ json: {

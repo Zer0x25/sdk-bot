@@ -7,7 +7,7 @@ const BASE_URL = process.env.PANEL_BASE_URL ?? 'http://127.0.0.1:5201/inbox/';
  * - Capturas/overflow: solo en projects *-system (320 y 1440).
  * - Teclado (toggle + skip-link): solo en project a11y-keyboard.
  */
-const pages = ['/', '/summary', '/contacts', '/channels', '/assistant', '/system'];
+const pages = ['/', '/summary', '/contacts', '/channels', '/assistant', '/assistant/providers', '/assistant/routing', '/settings', '/system'];
 
 for (const path of pages) {
   test(`captura ${path}`, async ({ page }, testInfo) => {
