@@ -1,0 +1,95 @@
+// Pure formatters, parsers and types for the System page.
+// Extracted from SystemPage.tsx so they can be unit-tested in isolation;
+// behaviour is byte-for-byte identical to the previous inline helpers.
+
+import type { SystemComponent } from './api';
+
+export type RecordValue = Record<string, unknown>;
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+
+export interface SystemLogLine {
+  id: number;
+  level: LogLevel;
+  time: string;
+  category: string;
+  message: string;
+}
+
+export type FactoryStep = 'closed' | 'reading' | 'writing' | 'submitting' | 'uncertain';
+
+export const MAX_COMMAND_LENGTH = 4000;
+export const MAX_LOG_LINES = 800;
+export const MAX_DOCUMENT_BASE64_LENGTH = 8_000_000;
+export const MAX_TERMINAL_ENTRIES = 30;
+export const MAX_COMMAND_HISTORY = 50;
+export const QUICK_COMMAND_KEYS = ['estado', 'listas', 'contactos', 'pausar', 'reanudar'];
+
+export function asRecord(value: unknown): RecordValue {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as RecordValue : {};
+}
+
+export function textValue(value: unknown, fallback = '—') {
+  return typeof value === 'string' && value.trim() ? value : fallback;
+}
+
+export function numberValue(value: unknown, fallback = 0) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+export function formatBytes(value: unknown) {
+  const bytes = numberValue(value);
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function formatUptime(value: unknown) {
+  const total = Math.max(0, Math.floor(numberValue(value)));
+  const days = Math.floor(total / 86_400);
+  const hours = Math.floor((total % 86_400) / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  return days ? `${days} d ${hours} h` : hours ? `${hours} h ${minutes} min` : `${minutes} min`;
+}
+
+export function formatLog(value: unknown, component: SystemComponent, id: number): SystemLogLine | null {
+  if (typeof value !== 'string') return null;
+  let message = value.trimEnd();
+  let time = '';
+  let category = '';
+  let level: LogLevel = 'info';
+
+  if (component === 'gateway' && message.startsWith('{')) {
+    try {
+      const parsed = asRecord(JSON.parse(message));
+      const numericLevel = numberValue(parsed.level);
+      level = numericLevel >= 50 ? 'error' : numericLevel >= 40 ? 'warn' : numericLevel >= 30 ? 'info' : 'debug';
+      const timestamp = numberValue(parsed.time, Date.now());
+      time = new Date(timestamp).toLocaleTimeString('es-CL', { hour12: false });
+      category = typeof parsed.cat === 'string' ? parsed.cat : '';
+      message = typeof parsed.msg === 'string' ? parsed.msg : message;
+    } catch {
+      // Unstructured lines stay visible as plain text.
+    }
+  } else {
+    const match = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:,\d+)?)\s+(\w+)\s+(?:\[([^\]]+)\]\s+)?(.*)$/.exec(message);
+    if (match) {
+      time = match[1].slice(11);
+      const rawLevel = match[2].toLowerCase();
+      level = rawLevel === 'critical' || rawLevel === 'error' ? 'error'
+        : rawLevel === 'warn' || rawLevel === 'warning' ? 'warn'
+          : rawLevel === 'debug' ? 'debug' : 'info';
+      category = match[3] || '';
+      message = match[4];
+    }
+  }
+
+  if (!time) time = new Date().toLocaleTimeString('es-CL', { hour12: false });
+  return { id, level, time, category, message };
+}
+
+export function levelAccepted(level: LogLevel, filter: string) {
+  if (filter === 'all') return true;
+  if (filter === 'error') return level === 'error';
+  const rank = { debug: 0, info: 1, warn: 2, error: 3 };
+  return rank[level] >= rank[filter as keyof typeof rank];
+}

@@ -2,8 +2,8 @@ import { usePanelSession } from '../../app/usePanelSession';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity, Database, Download, HardDrive, Pause, Play, Power, RefreshCw,
-  RotateCcw, ScrollText, Server, ShieldAlert, Terminal, Trash2, X
+  Activity, Download, HardDrive, Pause, Play, Power, RefreshCw,
+  RotateCcw, ScrollText, Server, ShieldAlert, Terminal, Trash2
 } from 'lucide-react';
 import {
   clearSystemLogs,
@@ -19,102 +19,19 @@ import {
   type SystemComponent,
   SystemApiError
 } from './api';
-
-type RecordValue = Record<string, unknown>;
-type LogLevel = 'debug' | 'info' | 'warn' | 'error';
-
-interface SystemLogLine {
-  id: number;
-  level: LogLevel;
-  time: string;
-  category: string;
-  message: string;
-}
+import {
+  asRecord, textValue, numberValue, formatBytes, formatUptime, formatLog, levelAccepted,
+  MAX_COMMAND_LENGTH, MAX_LOG_LINES, MAX_DOCUMENT_BASE64_LENGTH, MAX_TERMINAL_ENTRIES,
+  MAX_COMMAND_HISTORY, QUICK_COMMAND_KEYS,
+  type SystemLogLine, type FactoryStep
+} from './systemFormat';
+import { FactoryResetModal } from './FactoryResetModal';
 
 interface TerminalEntry {
   id: number;
   command: string;
   replies: AdminCommandReply[];
   failed: boolean;
-}
-
-type FactoryStep = 'closed' | 'reading' | 'writing' | 'submitting' | 'uncertain';
-
-const MAX_COMMAND_LENGTH = 4000;
-const MAX_LOG_LINES = 800;
-const MAX_DOCUMENT_BASE64_LENGTH = 8_000_000;
-const MAX_TERMINAL_ENTRIES = 30;
-const MAX_COMMAND_HISTORY = 50;
-const QUICK_COMMAND_KEYS = ['estado', 'listas', 'contactos', 'pausar', 'reanudar'];
-
-function asRecord(value: unknown): RecordValue {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as RecordValue : {};
-}
-
-function textValue(value: unknown, fallback = '—') {
-  return typeof value === 'string' && value.trim() ? value : fallback;
-}
-
-function numberValue(value: unknown, fallback = 0) {
-  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
-}
-
-function formatBytes(value: unknown) {
-  const bytes = numberValue(value);
-  if (bytes < 1024) return `${Math.round(bytes)} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatUptime(value: unknown) {
-  const total = Math.max(0, Math.floor(numberValue(value)));
-  const days = Math.floor(total / 86_400);
-  const hours = Math.floor((total % 86_400) / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  return days ? `${days} d ${hours} h` : hours ? `${hours} h ${minutes} min` : `${minutes} min`;
-}
-
-function formatLog(value: unknown, component: SystemComponent, id: number): SystemLogLine | null {
-  if (typeof value !== 'string') return null;
-  let message = value.trimEnd();
-  let time = '';
-  let category = '';
-  let level: LogLevel = 'info';
-
-  if (component === 'gateway' && message.startsWith('{')) {
-    try {
-      const parsed = asRecord(JSON.parse(message));
-      const numericLevel = numberValue(parsed.level);
-      level = numericLevel >= 50 ? 'error' : numericLevel >= 40 ? 'warn' : numericLevel >= 30 ? 'info' : 'debug';
-      const timestamp = numberValue(parsed.time, Date.now());
-      time = new Date(timestamp).toLocaleTimeString('es-CL', { hour12: false });
-      category = typeof parsed.cat === 'string' ? parsed.cat : '';
-      message = typeof parsed.msg === 'string' ? parsed.msg : message;
-    } catch {
-      // Unstructured lines stay visible as plain text.
-    }
-  } else {
-    const match = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:,\d+)?)\s+(\w+)\s+(?:\[([^\]]+)\]\s+)?(.*)$/.exec(message);
-    if (match) {
-      time = match[1].slice(11);
-      const rawLevel = match[2].toLowerCase();
-      level = rawLevel === 'critical' || rawLevel === 'error' ? 'error'
-        : rawLevel === 'warn' || rawLevel === 'warning' ? 'warn'
-          : rawLevel === 'debug' ? 'debug' : 'info';
-      category = match[3] || '';
-      message = match[4];
-    }
-  }
-
-  if (!time) time = new Date().toLocaleTimeString('es-CL', { hour12: false });
-  return { id, level, time, category, message };
-}
-
-function levelAccepted(level: LogLevel, filter: string) {
-  if (filter === 'all') return true;
-  if (filter === 'error') return level === 'error';
-  const rank = { debug: 0, info: 1, warn: 2, error: 3 };
-  return rank[level] >= rank[filter as keyof typeof rank];
 }
 
 function SystemMetricCard({ title, rows, children }: {
@@ -788,38 +705,18 @@ export function SystemPage() {
       )}
 
       {factoryStep !== 'closed' && (
-        <div className="system-modal-back">
-          <section className="system-factory-modal" role="dialog" aria-modal="true" aria-labelledby="factory-reset-title" aria-describedby="factory-reset-description">
-            <div className="system-factory-heading"><div><p className="eyebrow"><Database aria-hidden="true" size={13} /> Acción destructiva</p><h2 id="factory-reset-title">Reset limpio de fábrica</h2></div>
-              {factoryStep !== 'submitting' && factoryStep !== 'uncertain' && <button className="system-icon-button" type="button" aria-label="Cancelar reset limpio" onClick={closeFactoryReset}><X aria-hidden="true" size={17} /></button>}
-            </div>
-            <div id="factory-reset-description">
-              <p>Se eliminarán los datos operativos antes de reiniciar:</p>
-              <ul>
-                <li>Sesión y credenciales vinculadas de WhatsApp.</li>
-                <li>Agenda, configuración, broadcasts y cola de mensajes.</li>
-                <li>Historial de conversaciones y archivos de SQLite asociados.</li>
-                <li>Memoria del brain, logs de Gateway/Brain y locks runtime.</li>
-              </ul>
-              <p className="system-factory-preserved">Los perfiles Markdown se conservan. El modo global vuelve a <code>ignored_all</code>.</p>
-            </div>
-            {factoryStep === 'reading' && <p className="system-factory-countdown" role="status">Lee el alcance completo. Podrás escribir la palabra en {factorySeconds} s.</p>}
-            {factoryStep === 'writing' && <div className="system-factory-write">
-              <label htmlFor="factory-reset-word">Escribe <code>BORRAR-TODO</code> en los próximos {factorySeconds} s</label>
-              <input id="factory-reset-word" ref={factoryWordInput} value={factoryWord} onChange={event => setFactoryWord(event.currentTarget.value)} autoComplete="off" />
-              <p className="system-help">La confirmación distingue esta operación de un simple reinicio. Si el tiempo vence, no se enviará el reset.</p>
-              <button className="system-danger-button" type="button" onClick={executeFactoryReset} disabled={!cleanConfirmationMatches || factoryMutation.isPending}>
-                <Trash2 aria-hidden="true" size={14} /> Ejecutar reset limpio
-              </button>
-            </div>}
-            {factoryStep === 'submitting' && <p className="system-factory-countdown" role="status">Enviando una sola solicitud de reset…</p>}
-            {factoryStep === 'uncertain' && <div className="system-factory-uncertain" role="alert">
-              <p>El resultado no está confirmado. No envíes otra solicitud hasta verificar el estado del sistema.</p>
-              <button className="system-secondary-button" type="button" onClick={() => { setFactoryStep('closed'); void statusQuery.refetch(); }}>Cerrar y revisar estado</button>
-            </div>}
-            {factoryStep !== 'submitting' && factoryStep !== 'uncertain' && <button className="system-secondary-button" type="button" onClick={closeFactoryReset}>Cancelar</button>}
-          </section>
-        </div>
+        <FactoryResetModal
+          step={factoryStep}
+          seconds={factorySeconds}
+          word={factoryWord}
+          onWordChange={setFactoryWord}
+          wordInputRef={factoryWordInput}
+          confirmationMatches={cleanConfirmationMatches}
+          submitting={factoryMutation.isPending}
+          onExecute={executeFactoryReset}
+          onClose={closeFactoryReset}
+          onReviewStatus={() => { setFactoryStep('closed'); void statusQuery.refetch(); }}
+        />
       )}
     </section>
   );

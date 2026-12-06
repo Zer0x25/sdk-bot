@@ -6,6 +6,7 @@ import { ConversationDetails } from './ConversationDetails';
 import { ConversationList, type InboxFilter } from './ConversationList';
 import { ConversationThread } from './ConversationThread';
 import { useInboxEvents } from './useInboxEvents';
+import { asError, mergeMessages, mergeVisibleMessages, latestInboundSeq as selectLatestInboundSeq } from './inboxSelectors';
 import {
   getAccounts,
   getConversation,
@@ -33,10 +34,6 @@ import {
   type OutboundReconciliationItem,
   type ReconcileOutboundIntentRequest
 } from './api';
-
-function asError(value: unknown) {
-  return value instanceof Error ? value : new Error('No se pudo cargar el contenido.');
-}
 
 export function InboxPage() {
   const { conversationId } = useParams();
@@ -187,19 +184,9 @@ export function InboxPage() {
     enabled: false
   });
   // Live refreshes only fetch the newest page; older paged history stays cached.
-  const messages = useMemo(() => {
-    const archivedMessages = [...messagePages].reverse().flatMap(page => page.items);
-    return [...new Map([...archivedMessages, ...(liveMessagesQuery.data?.items ?? [])]
-      .map(message => [message.id, message] as const)).values()]
-      .sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id));
-  }, [messagePages, liveMessagesQuery.data]);
-  const visibleMessages = useMemo(() => {
-    const confirmedClientMessageIds = new Set(messages.map(message => message.clientMessageId).filter((id): id is string => Boolean(id)));
-    const visibleOptimisticMessages = optimisticMessages.filter(message => message.conversationId === conversationId
-      && !confirmedClientMessageIds.has(message.clientMessageId || ''));
-    return [...messages, ...visibleOptimisticMessages]
-      .sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id));
-  }, [messages, optimisticMessages, conversationId]);
+  const messages = useMemo(() => mergeMessages(messagePages, liveMessagesQuery.data?.items ?? []), [messagePages, liveMessagesQuery.data]);
+  const visibleMessages = useMemo(() => mergeVisibleMessages(messages, optimisticMessages, conversationId),
+    [messages, optimisticMessages, conversationId]);
   async function focusAssistanceReference(messageId: string) {
     const targetConversationId = conversationId;
     if (!targetConversationId) return;
@@ -250,10 +237,7 @@ export function InboxPage() {
     ? asError(conversationsQuery.error)
     : null;
   const moreError = conversationsQuery.isFetchNextPageError ? asError(conversationsQuery.error) : null;
-  const latestInboundSeq = messages.reduce<string | null>((latest, message) => {
-    if (message.direction !== 'inbound' || !message.inboundSeq) return latest;
-    return latest === null || BigInt(message.inboundSeq) > BigInt(latest) ? message.inboundSeq : latest;
-  }, null);
+  const latestInboundSeq = selectLatestInboundSeq(messages);
 
   useEffect(() => {
     if (!conversationId) {

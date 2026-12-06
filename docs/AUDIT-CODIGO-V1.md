@@ -99,7 +99,16 @@ reducir la superficie de bugs futuros.
   transporte/rutas (`routeApi`, ~387 LOC) y la máquina de estado pairing/QR
   (setSock/handleConnectionUpdate/`/qr/refresh`) quedan para U4b por su alto
   acoplamiento y criticidad (camino WhatsApp).
-- **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).
+- **U5 (hecha) — Descomponer páginas grandes del panel.** Extracciones seguras
+  (selectores/formatters puros y subcomponentes presentacionales; el estado y
+  los refs de `React.memo` se mantienen):
+  - `system/systemFormat.ts` (tipos + helpers puros + constantes) y
+    `system/FactoryResetModal.tsx` (modal destructivo). `SystemPage.tsx`
+    826 → 723 LOC.
+  - `inbox/inboxSelectors.ts` (`mergeMessages`, `mergeVisibleMessages`,
+    `latestInboundSeq`, `asError`). `InboxPage.tsx` 840 → 824 LOC.
+  - `ConversationThread`, `ProvidersPage` y `SettingsPage` no se tocan en esta
+    unidad por su alto acoplamiento de estado; se dejan para una futura U5b.
 - **U6 — Dividir `brain/main.py`.**
 - **U7 — Puertas de salud en CI:** `knip` (código muerto), complejidad en ESLint
   y detección de duplicación (`jscpd`) con umbrales.

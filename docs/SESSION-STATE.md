@@ -3298,3 +3298,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   (U4a es refactor puro sin cambio de runtime).
 - Pendiente explícito: U4b (routeApi + máquina pairing/QR de internalBus.js,
   alto acoplamiento) y U5–U7 sin empezar. Ver `docs/AUDIT-CODIGO-V1.md`.
+
+## U5 — Descomponer páginas grandes del panel — 2026-12-06
+
+- `system/systemFormat.ts`: tipos + helpers puros (asRecord/textValue/
+  numberValue/formatBytes/formatUptime/formatLog/levelAccepted) + constantes.
+- `system/FactoryResetModal.tsx`: modal destructivo presentacional.
+  `SystemPage.tsx` 826 → 723 LOC.
+- `inbox/inboxSelectors.ts`: `mergeMessages`, `mergeVisibleMessages`,
+  `latestInboundSeq`, `asError`. `InboxPage.tsx` 840 → 824 LOC.
+- No se tocan `ConversationThread`, `ProvidersPage`, `SettingsPage` (alto
+  acoplamiento de estado); futura U5b.
+- Verificación: panel lint/typecheck/build verdes; `npm run check` con
+  Panel 140/140 (exit 0).
