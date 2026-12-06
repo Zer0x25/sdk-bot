@@ -121,8 +121,12 @@ reducir la superficie de bugs futuros.
   (logger/puerto/lock propios; ensure_singleton/handle_shutdown_signal/
   read/write/remove_lock). `main.py` reexporta los nombres que usa
   `test_instance_lock.py` (actualizado para hacer monkeypatch sobre `singleton`).
-  `main.py` 966 → 869 LOC. **Pausada aquí**: las rutas IA a un `APIRouter`
-  (`routes_ai.py`) quedan para U6c por su acoplamiento al store global.
+  `main.py` 966 → 869 LOC.
+- **U6c (hecha) — Rutas IA.** Extraídas a `routes_ai.py` (`create_ai_router(
+  ai_store, audio_store)` → `APIRouter`; helpers IA como closures, endpoints
+  `/ai/*`). `main.py` hace `app.include_router(...)`; imports IA sobrantes
+  eliminados. `main.py` 869 → 607 LOC (−42% total desde 1041). Contrato HTTP
+  intacto.
 - **U7 (hecha) — Puertas de salud en CI.**
   - Duplicación: `jscpd` (devDep raíz) + `jscpd.json` (umbral 2%, min 6 líneas/60
     tokens, excluye tests/dist/estado). Script `npm run check:dup` y paso en el

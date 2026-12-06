@@ -3390,3 +3390,13 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Señala ~32 archivos (tests aún no reconocidos), 61 exports y 40 tipos sin uso;
   afinar plugins/entry y convertirlo en bloqueante es follow-up.
 - Verificación: contratos 20/20; `check:dup` exit 0; `check:deadcode` exit 0.
+
+## U6c — Rutas IA a APIRouter — 2026-12-06
+
+- Nuevo `apps/brain/routes_ai.py` (`create_ai_router(ai_store_getter,
+  audio_store_getter)` → `APIRouter`): helpers IA como closures y endpoints
+  `/ai/*`. Stores inyectados como getters para respetar el monkeypatch de
+  `main.AI_STORE` en `test_ai_admin_fail_closed`. `main.py` hace
+  `app.include_router(...)`; imports IA sobrantes eliminados.
+- `main.py` 869 → 607 LOC (−42% desde 1041).
+- Verificación: `ruff check .` limpio; `pytest tests/ -q` 111/111 (exit 0).
