@@ -77,11 +77,12 @@ reducir la superficie de bugs futuros.
   Se dejan fuera, a propósito, `recoveryCheckpoint` (grande y muy acoplado),
   `pauseMaintenance` (estado del módulo), captura Telegram, ediciones de mensajes,
   subdominio `resume` e import/cutover: bajo valor / alto acoplamiento.
-- **U3 (en curso) — Dividir `sessionApi.js`.** Extraídos:
+- **U3 (parcial, pausada) — Dividir `sessionApi.js`.** Extraídos:
   - Helpers puros de cursor/SSE → `sessionApiStream.js` (`createStreamHelpers`).
   - Sub-router `/v1/ai/*` → `sessionApiAi.js` (`createAiRouter`).
   - Sub-router de perfiles → `sessionApiProfiles.js` (`createProfilesRouter`).
-  `sessionApi.js` 1526 → 1321 LOC. Siguiente: sub-routers de conversaciones.
+  `sessionApi.js` 1526 → 1321 LOC. **Pausada aquí**: el router de conversaciones
+  (~500 LOC, lo más acoplado) queda para una unidad dedicada (U3b).
 - **U4 — Separar transporte y rutas en `internalBus.js`.**
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).
 - **U6 — Dividir `brain/main.py`.**
@@ -106,3 +107,14 @@ reducir la superficie de bugs futuros.
 - Suite existente verde (mismo número o más pruebas).
 - Una unidad por commit, con evidencia en `SESSION-STATE.md`.
 - No mover credenciales, sesiones, JSON, SQLite ni locks (inventario intacto).
+
+## 6. Consolidación (cierre de esta tanda)
+
+- **U1** cliente HTTP del panel; **U2** `worker.js` −36% (12 dominios);
+  **U3 parcial** `sessionApi.js` −13% (3 submódulos).
+- Verificación final: Panel **140/140**, Gateway **670/670** (exit 0),
+  lint/typecheck/build verdes; `main` sincronizado.
+- Pendiente explícito: **U3b** router de conversaciones de `sessionApi.js`
+  (~500 LOC, alto acoplamiento) y **U4–U7** sin empezar.
+- Los submódulos nuevos siguen el patrón de inyección de dependencias; no se
+  movieron credenciales, sesiones, JSON, SQLite ni locks.

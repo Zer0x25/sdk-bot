@@ -3234,3 +3234,12 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `sessionApiIdentityFallback`+`aiProviders`+`f63ConversationFlow` 14/14;
   `cd apps/gateway && npm run check` con Panel 140/140 y Gateway 670/670 (exit 0).
 - Acumulado U3: `sessionApi.js` 1526 → 1321 (−205); 3 submódulos fuera.
+
+## Consolidación y cierre de la auditoría de código V1 — 2026-12-06
+
+- U1 (cliente HTTP panel), U2 (worker.js −36%, 12 dominios) y U3 parcial
+  (sessionApi.js −13%, 3 submódulos) consolidadas.
+- Verificación final: Panel 140/140, Gateway 670/670 (exit 0), lint/typecheck/build
+  verdes. `main` sincronizado.
+- Pendiente explícito: U3b (router de conversaciones de sessionApi.js, ~500 LOC,
+  alto acoplamiento) y U4–U7 sin empezar. Ver `docs/AUDIT-CODIGO-V1.md`.
