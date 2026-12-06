@@ -3222,3 +3222,15 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `profileInheritance`+`sessionApiIdentityFallback` 49/49; `cd apps/gateway &&
   npm run check` con Panel 140/140 y Gateway 670/670 (exit 0).
 - Acumulado U3: `sessionApi.js` 1526 → 1369 (−157); 2 submódulos fuera.
+
+## U3 (cont.) — Sub-router de perfiles de sessionApi.js — 2026-12-06
+
+- Nuevo `services/sessionApiProfiles.js` (`createProfilesRouter({getProfiles,
+  getPolicy, archive, send, invalid, parseQuery, safeString, rejectQuery,
+  encodeCursor, decodeCursor, requireEpoch})`: routeProfiles) con `/v1/profiles`
+  y `/v1/profiles/inheritance`. En `sessionApi.js` se crea por instancia y se
+  despacha en una línea. `sessionApi.js` 1369 → 1321 LOC.
+- Verificación: lint/typecheck limpios; `profileInheritance`+
+  `sessionApiIdentityFallback`+`aiProviders`+`f63ConversationFlow` 14/14;
+  `cd apps/gateway && npm run check` con Panel 140/140 y Gateway 670/670 (exit 0).
+- Acumulado U3: `sessionApi.js` 1526 → 1321 (−205); 3 submódulos fuera.

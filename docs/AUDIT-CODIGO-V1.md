@@ -79,9 +79,9 @@ reducir la superficie de bugs futuros.
   subdominio `resume` e import/cutover: bajo valor / alto acoplamiento.
 - **U3 (en curso) — Dividir `sessionApi.js`.** Extraídos:
   - Helpers puros de cursor/SSE → `sessionApiStream.js` (`createStreamHelpers`).
-  - Sub-router `/v1/ai/*` → `sessionApiAi.js` (`createAiRouter`; se desestructura con
-    send/invalid/aiQuery/aiBoundaryError).
-  `sessionApi.js` 1526 → 1369 LOC. Siguiente: sub-routers de perfiles/conversaciones.
+  - Sub-router `/v1/ai/*` → `sessionApiAi.js` (`createAiRouter`).
+  - Sub-router de perfiles → `sessionApiProfiles.js` (`createProfilesRouter`).
+  `sessionApi.js` 1526 → 1321 LOC. Siguiente: sub-routers de conversaciones.
 - **U4 — Separar transporte y rutas en `internalBus.js`.**
 - **U5 — Descomponer páginas grandes del panel** (`InboxPage`, `SystemPage`).
 - **U6 — Dividir `brain/main.py`.**

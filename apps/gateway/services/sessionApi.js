@@ -8,6 +8,7 @@ const { executeAssistantTool } = require('./assistantTools');
 const { normalizeSearchQuery } = require('./conversations/searchQuery');
 const { createStreamHelpers } = require('./sessionApiStream');
 const { createAiRouter } = require('./sessionApiAi');
+const { createProfilesRouter } = require('./sessionApiProfiles');
 
 const PAGE_SCAN = 250;
 const PAGE_SCAN_MAX = 5000;
@@ -626,6 +627,10 @@ function archiveBoundary(error) {
 /** @param {() => any} getPolicy @param {any} archive @param {() => any} [getContacts] @param {(channel:string,accountId:string) => any} [getChannelStatus] @param {any} [controlService] @param {(channel:string,accountId:string) => any} [getAdapter] @param {() => Promise<any[]>} [getProfiles] @param {any} [attachmentStore] @param {((input:any) => Promise<any>) | null} [assistConversation] @param {any} [aiService] */
 function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChannelStatus = (_channel, _accountId) => 'disconnected', controlService = null, getAdapter = () => null, getProfiles = async () => [], attachmentStore = null, assistConversation = null, aiService = null) {
     const readRevisions = new Map();
+    const routeProfiles = createProfilesRouter({
+        getProfiles, getPolicy, archive, send, invalid, parseQuery, safeString, rejectQuery,
+        encodeCursor, decodeCursor, requireEpoch
+    });
     return async function route(req, res, context, pathname, requestBody = Buffer.alloc(0)) {
         const capability = capabilityFor(req.method, pathname);
         if (!capability) throw new BoundaryError(404, 'NOT_FOUND', 'Ruta no disponible.');
@@ -696,60 +701,7 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                 })) });
                 return send(res, 200, body, context.requestId);
             }
-            if (req.method === 'GET' && pathname === '/v1/profiles') {
-                rejectQuery(req);
-                const profiles = await getProfiles();
-                const items = (Array.isArray(profiles) ? profiles : []).flatMap(profile => {
-                    if (!profile || typeof profile !== 'object' || typeof profile.key !== 'string'
-                        || !/^[A-Za-z0-9_.-]{1,80}$/.test(profile.key)) return [];
-                    const name = safeString(typeof profile.nombre === 'string' ? profile.nombre
-                        : typeof profile.name === 'string' ? profile.name : profile.key) || profile.key;
-                    const description = safeString(typeof profile.descripcion === 'string' ? profile.descripcion
-                        : typeof profile.description === 'string' ? profile.description : '') || undefined;
-                    return [{ key: profile.key, name: Array.from(name).slice(0, 100).join(''),
-                        ...(description ? { description: Array.from(description).slice(0, 500).join('') } : {}) }];
-                }).sort((left, right) => left.key.localeCompare(right.key)).slice(0, 200);
-                return send(res, 200, assertValid('AutomationProfilesResponse', { items }), context.requestId);
-            }
-            if (req.method === 'GET' && pathname === '/v1/profiles/inheritance') {
-                const query = parseQuery(req, 'ProfileInheritanceQuery');
-                const limit = query.limit ?? 50;
-                const policy = getPolicy();
-                const globalProfileKey = policy.globalProfileKey || 'default';
-                const startSnapshot = await archive.snapshot();
-                let position = null;
-                if (query.cursor) {
-                    const cursor = decodeCursor(query.cursor, 'profile-inheritance');
-                    requireEpoch(cursor, startSnapshot);
-                    if (!cursor.snapshot || cursor.snapshot.seq !== startSnapshot.seq) {
-                        throw new BoundaryError(410, 'CURSOR_EXPIRED', 'La herencia cambió; vuelve a cargar la vista.');
-                    }
-                    assertValid('EventCursor', cursor.snapshot);
-                    const candidate = cursor.position;
-                    if (!candidate || !validate('Id', candidate.id).valid) throw invalid('Cursor inválido.');
-                    position = candidate;
-                }
-                // El resumen de herencia es accionable: solo conversaciones abiertas.
-                const rows = await archive.conversationRows({ before: position, limit: limit + 1, lifecycle: 'open' });
-                const hasMore = rows.length > limit;
-                const pageRows = hasMore ? rows.slice(0, limit) : rows;
-                const items = pageRows.map(row => ({
-                    conversationId: row.id,
-                    profileKey: row.profile_key ?? null,
-                    effectiveProfileKey: row.profile_key || globalProfileKey,
-                    source: row.profile_key ? 'override' : 'global'
-                }));
-                const endSnapshot = await archive.snapshot();
-                if (endSnapshot.dataEpoch !== startSnapshot.dataEpoch || endSnapshot.seq !== startSnapshot.seq) {
-                    throw new BoundaryError(410, 'CURSOR_EXPIRED', 'La herencia cambió durante la lectura; vuelve a cargarla.');
-                }
-                const last = pageRows.at(-1);
-                const nextPosition = hasMore && last ? { lastActivityAt: last.last_activity_at, id: last.id } : null;
-                const nextCursor = nextPosition ? encodeCursor({ v: 1, kind: 'profile-inheritance',
-                    epoch: startSnapshot.dataEpoch, snapshot: startSnapshot, position: nextPosition }) : null;
-                const body = assertValid('ProfileInheritanceResponse', { items, nextCursor, snapshot: startSnapshot });
-                return send(res, 200, body, context.requestId);
-            }
+            if (req.method === 'GET' && (pathname === '/v1/profiles' || pathname === '/v1/profiles/inheritance')) return routeProfiles(req, res, context, pathname);
             if (req.method === 'GET' && pathname === '/v1/summary') {
                 const query = parseQuery(req, 'SummaryQuery');
                 const body = assertValid('SummaryResponse', await archive.summary(query));
