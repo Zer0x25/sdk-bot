@@ -3089,3 +3089,14 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   +`conversationLoad` 10/10; `cd apps/gateway && npm run check` con Panel 140/140 y
   Gateway 670/670 (exit 0).
 - Acumulado U2: `worker.js` 2887 → 2528 (−359); 4 dominios fuera.
+
+## U2 (cont.) — Extraer herramientas IA de worker.js — 2026-12-05
+
+- Nuevo `services/conversations/assistantTools.js` (`createAssistantToolStore`:
+  assistantToolInvocation, assistantToolInvocations, recordAssistantToolInvocation)
+  con inyección (assertValid, one/all/run, fail). `worker.js` 2528 → 2493 LOC;
+  `dispatch` usa `assistantTools.*` (record sigue en transaction).
+- Verificación: typecheck/lint limpios; `conversationAssistance`+
+  `conversationRecovery` 16/16; `cd apps/gateway && npm run check` con Panel
+  140/140 y Gateway 670/670 (exit 0).
+- Acumulado U2: `worker.js` 2887 → 2493 (−394); 5 dominios fuera.
