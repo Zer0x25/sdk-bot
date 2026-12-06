@@ -3146,3 +3146,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `f63ConversationFlow` 15/15; `cd apps/gateway && npm run check` con Panel
   140/140 y Gateway 670/670 (exit 0).
 - Acumulado U2: `worker.js` 2887 → 2314 (−573); 9 módulos-dominio fuera.
+
+## U2 (cont.) — Extraer escritura de intents de salida de worker.js — 2026-12-06
+
+- Nuevo `services/conversations/outboundWrites.js` (`createOutboundWrites`:
+  begin/claim/finishOutboundIntent, reconcileOutboundIntent,
+  reconcileConversationOutboundIntent + normalizeOutboundPolicy, materialize*,
+  markInboundHandled internos) con inyección amplia (helpers, stable, createHash,
+  randomUUID, outboundIntent*, control*, lookup, ingest, appendMessageEvent,
+  maxIntentAgeMs). Se desestructura en `worker.js`. `worker.js` 2314 → 2063 LOC.
+- Verificación: typecheck/lint limpios; `outboundIntent`+`f58Acceptance`+
+  `controlService`+`whatsappCapture` 54/54; `cd apps/gateway && npm run check` con
+  Panel 140/140 y Gateway 670/670 (exit 0).
+- Acumulado U2: `worker.js` 2887 → 2063 (−824, ~29%); 10 módulos-dominio fuera.
