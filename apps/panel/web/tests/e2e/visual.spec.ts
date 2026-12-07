@@ -61,6 +61,46 @@ test('las rutas secundarias aprovechan el ancho disponible en escritorio', async
   }
 });
 
+test('el rail lateral mantiene el alto del viewport aunque crezca la página', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== '1440-system');
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant`, { waitUntil: 'domcontentloaded' });
+  await page.locator('.app-content').evaluate(element => { element.style.minHeight = '1400px'; });
+  const layout = await page.evaluate(() => {
+    const rail = document.querySelector<HTMLElement>('.workspace-rail')!;
+    return {
+      documentHeight: document.documentElement.scrollHeight,
+      viewportHeight: window.innerHeight,
+      railHeight: rail.getBoundingClientRect().height,
+      railPosition: getComputedStyle(rail).position
+    };
+  });
+  expect(layout.documentHeight).toBeGreaterThan(layout.viewportHeight);
+  expect(layout.railHeight).toBe(layout.viewportHeight);
+  expect(layout.railPosition).toBe('sticky');
+});
+
+test('el control de tema queda junto a Sistema en el rail', async ({ page }, testInfo) => {
+  if (!['1440-system', '390-light'].includes(testInfo.project.name)) {
+    test.skip();
+    return;
+  }
+  await page.goto(`${BASE_URL.replace(/\/$/, '')}/assistant`, { waitUntil: 'domcontentloaded' });
+  const system = page.locator('.rail-footer a.rail-link');
+  const theme = page.locator('.rail-footer button.theme-toggle');
+  await expect(system).toBeVisible();
+  await expect(theme).toBeVisible();
+  const [systemBox, themeBox] = await Promise.all([system.boundingBox(), theme.boundingBox()]);
+  expect(systemBox).not.toBeNull();
+  expect(themeBox).not.toBeNull();
+  if (testInfo.project.name === '1440-system') {
+    expect(themeBox!.y).toBeGreaterThan(systemBox!.y);
+    expect(Math.abs((themeBox!.x + themeBox!.width / 2) - (systemBox!.x + systemBox!.width / 2))).toBeLessThan(1);
+  } else {
+    expect(Math.abs(themeBox!.y - systemBox!.y)).toBeLessThan(1);
+    expect(themeBox!.x).toBeGreaterThan(systemBox!.x);
+  }
+});
+
 test('toggle de tema accesible por teclado', async ({ page }, testInfo) => {
   if (testInfo.project.name !== 'a11y-keyboard') {
     test.skip();

@@ -139,6 +139,7 @@ describe('proveedores y cascada IA', () => {
     await screen.findByRole('button', { name: /Bajar gemini/ });
     expect(screen.queryByRole('button', { name: /Restaurar importación legacy/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Bajar gemini/ }));
+    expect(screen.getByText('Cambios pendientes de guardar.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Guardar cascada/ }));
     await waitFor(() => {
       const call = calls.find(item => item.method === 'PUT' && item.path === '/api/v1/ai/routing');
@@ -277,6 +278,9 @@ describe('proveedores y cascada IA', () => {
     const user = userEvent.setup();
     const { calls } = installApi();
     renderAt('/assistant/providers');
+    expect(await screen.findByText('Gemini')).toBeInTheDocument();
+    expect(screen.getByText('Audio nativo: verificado')).not.toBeVisible();
+    await user.click(screen.getAllByText(/Pruebas de audio por modelo/)[0]);
     expect(await screen.findByText('Audio nativo: verificado')).toBeInTheDocument();
     const probeButtons = screen.getAllByRole('button', { name: 'Probar audio' });
     await user.click(probeButtons[0]);
@@ -443,13 +447,55 @@ describe('proveedores y cascada IA', () => {
   });
 
   it('shows operational audit with actor, fields and version', async () => {
-    installApi({ auditItems: [{
+    const user = userEvent.setup();
+    const { calls } = installApi({ auditItems: [{
       actor: 'admin-1', action: 'routing.update', providerId: null, fields: ['cascade'],
       version: 4, requestId: 'req-1', timestamp: new Date().toISOString(),
     }] });
     renderAt('/assistant/routing');
+    await screen.findByRole('button', { name: /Bajar gemini/ });
+    expect(calls.some(call => call.path === '/api/v1/ai/audit')).toBe(false);
+
+    await user.click(screen.getByText('Ver últimos cambios'));
     expect(await screen.findByText('admin-1')).toBeInTheDocument();
     expect(screen.getByText('cascade')).toBeInTheDocument();
     expect(screen.getByText(/v4/)).toBeInTheDocument();
+    expect(screen.getByText('1 registro')).toBeInTheDocument();
+  });
+
+  it('keeps the routing navigation label consistent when active and inactive', async () => {
+    const user = userEvent.setup();
+    installApi();
+    renderAt('/assistant');
+
+    await user.click(await screen.findByRole('link', { name: 'Modelo y Fallback 2' }));
+    expect(await screen.findByRole('heading', { name: 'Cascada de proveedores' })).toBeInTheDocument();
+    expect(screen.getByText('Modelo y Fallback 2').closest('span')).toHaveAttribute('aria-current', 'page');
+
+    await user.click(screen.getByRole('link', { name: 'Proveedores' }));
+    expect(await screen.findByRole('heading', { name: 'Proveedores de IA' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Modelo y Fallback 2' })).toBeInTheDocument();
+  });
+
+  it('surfaces audit loading failures instead of showing an empty audit', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://panel.local');
+      if (url.pathname === '/api/v1/session') return jsonResponse(session);
+      if (url.pathname === '/api/v1/ai/config') return jsonResponse(config);
+      if (url.pathname === '/api/v1/ai/audio-capabilities') return jsonResponse({ items: [] });
+      if (url.pathname === '/api/v1/ai/audit') {
+        return jsonResponse({ error: { code: 'UNAVAILABLE', message: 'x', requestId: 'r' } }, 503);
+      }
+      return jsonResponse({ error: { code: 'NOT_FOUND', message: 'x', requestId: 'r' } }, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderAt('/assistant/routing');
+
+    await screen.findByRole('button', { name: /Bajar gemini/ });
+    await user.click(screen.getByText('Ver últimos cambios'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo completar la operación de IA.');
+    expect(screen.queryByText('Todavía no hay cambios registrados.')).not.toBeInTheDocument();
   });
 });

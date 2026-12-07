@@ -3449,3 +3449,86 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   entrada INP, así que ese valor es solo un lower bound. `git diff --check` limpio.
 - Commit local de implementación: `f425814` (`feat(panel): improve responsive inbox layout`) en `feat/inbox-responsive-ux`; no se hizo push.
 - Native ASSESS de `f425814`: riesgo medium por `executable_change` en `global.css`; `reviewDue=false` (`under_budget`). El plan conserva self-verification y no requiere captura nativa ni verificador independiente.
+
+## U-A1 — herencia paginada bajo demanda — 2026-12-06
+
+- El resumen de overrides queda al final de `/inbox/assistant`. Su lista abre en
+  un diálogo y consulta la primera página solo al abrir; el scroll solicita páginas
+  siguientes automáticamente, con botón manual de respaldo y recuperación ante cursor vencido.
+- Se conserva el enlace a Contactos y se muestra el conteo como parcial hasta cargar
+  todas las páginas; así no se presenta la primera página como el total.
+- Verificación: `cd apps/panel && npm run check` (lint, typecheck, 141/141 Vitest,
+  build) y `git diff --check`. Después se reconstruyó y recreó solo `panel` con
+  Compose (`build panel`, `up -d --no-deps panel`); quedó healthy y el navegador
+  confirmó el bundle nuevo, el resumen al final y el diálogo abierto. La API devolvió
+  «No hay conversaciones abiertas»; Gateway, Brain y WhatsApp no se reiniciaron.
+
+## Rail de navegación limitado al viewport — 2026-12-06
+
+- `workspace-rail` ya no se estira con la altura del documento: queda sticky con
+  alto de viewport y scroll propio si la pantalla no alcanza para todos los botones.
+  La navegación móvil conserva su barra fija inferior.
+- `visual.spec.ts` añade una regresión con página larga. `npm run check` en
+  `apps/panel/` pasó (141/141 Vitest, lint, typecheck y build); el E2E focalizado pasó 1/1.
+- Se reconstruyó y recreó solo el contenedor `panel`; quedó healthy. En navegador,
+  con documento de 1089 px y viewport de 910 px, el rail midió 910 px; en móvil
+  390 × 844, permaneció fijo abajo con alto de 104 px. Sin reiniciar Gateway/Brain.
+
+## Toggle de tema junto a Sistema — 2026-12-06
+
+- `ThemeToggle` comparte el pie del rail con el enlace Sistema: debajo en escritorio
+  y en la celda contigua en móvil, sin duplicar el botón.
+- Verificación: `npm run check` en `apps/panel/` (141/141 Vitest, lint, typecheck,
+  build) y E2E focalizado desktop/móvil (2/2). Se reconstruyó y recreó solo el
+  contenedor `panel`, healthy; no se reiniciaron Gateway, Brain ni WhatsApp.
+
+## Formulario de proveedores IA — 2026-12-06
+
+- `Nuevo proveedor` / `Editar proveedor` ahora se presenta como un bloque propio:
+  IDs de modelos y clave usan el ancho disponible, timeout y habilitación quedan
+  juntos, y la verificación se distingue de la acción principal de guardar.
+- La ayuda deja explícito que la prueba de generación hace una llamada real al
+  proveedor, pero no guarda ni activa el borrador. No cambió el flujo ni los
+  permisos de edición.
+- Verificación: `cd apps/panel && npm run check` pasó (lint, tipos, 141/141
+  pruebas y build). En navegador, escritorio 1280 × 804 y móvil 390 × 844,
+  formulario apilado y sin desbordamiento horizontal. Se reconstruyó y recreó
+  solo `panel`; quedó healthy y HTTP 200. Gateway continuó healthy sin reinicio.
+  No se hicieron llamadas de prueba reales ni se alteró configuración de proveedor.
+
+## Proveedores IA — jerarquía y densidad visual — 2026-12-06
+
+- Las tarjetas de `/inbox/assistant/providers` ahora separan identidad, posición
+  en cascada, habilitación y estado de acceso. Los modelos aparecen en filas
+  legibles con badges, fechas y errores; se quitó el estilo de viñetas del navegador.
+- Las pruebas de audio quedan en un disclosure nativo cerrado por defecto, para
+  que listas grandes no alarguen cada tarjeta; siguen disponibles por modelo al
+  expandirlo. Se conserva el selector para elegir qué modelo activar.
+- Validación: `cd apps/panel && npm run check` (lint, typecheck, 141/141 Vitest,
+  build). En Docker se reconstruyó y recreó solo `panel`; quedó healthy y la ruta
+  respondió HTTP 200. Gateway continuó healthy sin reinicio. El navegador confirmó
+  estados de cascada, listas sin viñetas, pruebas de audio plegadas y vista móvil
+  a 390 px sin desbordamiento horizontal. No se dispararon pruebas reales de
+  proveedores ni se modificó su configuración.
+
+## Cascada de proveedores — jerarquía y auditoría compacta — 2026-12-06
+
+- Se compactó el resumen del principal y se agruparon proveedor/modelo y controles
+  de orden en tarjetas de paso claras. El contador y las etiquetas distinguen
+  principal de reservas; en móvil los campos se apilan sin desbordamiento.
+- La auditoría ahora está plegada inicialmente, se consulta al abrir y limita su
+  lista visible a 30 filas con scroll interno. El encabezado indica el total
+  disponible y los errores de carga ya no parecen una auditoría vacía.
+- Validación: `cd apps/panel && npm run check` pasó (lint, typecheck, 142/142
+  pruebas y build). El navegador comprobó escritorio 1280 × 804 y móvil 390 × 844,
+  sin overflow horizontal; página de 1051 px frente a 2603 px previos. Al abrir la
+  auditoría se mostraron 30 de 47 registros en un área desplazable. Solo se
+  reconstruyó `panel`, healthy con HTTP 200; Gateway y Brain siguieron healthy,
+  sin reiniciarse. No se guardaron cambios en la cascada.
+
+## Etiqueta unificada de cascada en navegación — 2026-12-06
+
+- El acceso a la página de routing ahora se llama «Modelo y Fallback 2» tanto
+  cuando está activo como cuando aparece como enlace desde Perfiles o Proveedores.
+- Verificación: `cd apps/panel && npm run check` pasó (143/143 pruebas, lint,
+  typecheck y build). Se comprobó el cambio entre vistas en una prueba UI.

@@ -28,7 +28,12 @@ export function RoutingPage() {
   const sessionQuery = usePanelSession();
   const canManage = sessionQuery.data?.actor.capabilities.includes('admin:write') === true;
   const configQuery = useQuery({ queryKey: ['ai', 'config'], queryFn: ({ signal }) => api.getAiConfig(signal), enabled: canManage });
-  const auditQuery = useQuery({ queryKey: ['ai', 'audit'], queryFn: ({ signal }) => api.getAiAudit(signal), enabled: canManage });
+  const [auditOpen, setAuditOpen] = useState(false);
+  const auditQuery = useQuery({
+    queryKey: ['ai', 'audit'],
+    queryFn: ({ signal }) => api.getAiAudit(signal),
+    enabled: canManage && auditOpen,
+  });
   const audioCapsQuery = useQuery({ queryKey: ['ai', 'audio-capabilities'], queryFn: ({ signal }) => api.getAiAudioCapabilities(signal), enabled: canManage });
   const [cascade, setCascade] = useState<AiConfig['cascade']>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -183,6 +188,10 @@ export function RoutingPage() {
   const preview = cascade.length
     ? cascade.map((entry, index) => `${index + 1}. ${providerName(providerById.get(entry.providerId), entry.providerId)} · ${entry.modelId || '—'}`).join(' → ')
     : 'cascada vacía';
+  const auditCount = auditQuery.data?.items.length;
+  const auditSummary = auditCount === undefined
+    ? 'Ver últimos cambios'
+    : auditCount > 30 ? `Últimos 30 de ${auditCount}` : `${auditCount} ${auditCount === 1 ? 'registro' : 'registros'}`;
 
   return (
     <section className="system-page settings-page" aria-labelledby="routing-title">
@@ -194,7 +203,7 @@ export function RoutingPage() {
           <nav className="assistant-subnav" aria-label="Secciones del asistente">
             <Link to="/assistant" onClick={guardLink}>Perfiles</Link>
             <Link to="/assistant/providers" onClick={guardLink}>Proveedores</Link>
-            <span aria-current="page">Cascada</span>
+            <span aria-current="page">Modelo y Fallback 2</span>
           </nav>
         </div>
         {canManage ? <span className="system-permission">Versión {config?.configVersion ?? '—'}</span>
@@ -226,7 +235,13 @@ export function RoutingPage() {
         </section>
 
         <section className="system-section" aria-labelledby="routing-list-title">
-          <div className="system-section-heading"><h2 id="routing-list-title">Orden de intento</h2></div>
+          <div className="system-section-heading">
+            <div>
+              <h2 id="routing-list-title">Orden de intento</h2>
+              <p className="system-help">El modelo principal se intenta primero; las reservas siguen este orden.</p>
+            </div>
+            <span className="routing-count">{cascade.length}/{MAX_CASCADE} pasos</span>
+          </div>
           <ol className="routing-list">
             {cascade.map((entry, index) => (
               <li key={`${entry.providerId}:${entry.modelId}`} draggable
@@ -245,43 +260,51 @@ export function RoutingPage() {
                   });
                   setDragIndex(null);
                 }}>
-                <span className="routing-index" aria-hidden="true">{index + 1}</span>
-                {index === 0 && <span className="provider-model-badge is-tested">Principal</span>}
-                <label>
-                  Proveedor
-                  <select value={entry.providerId} onChange={event => {
-                    const value = event.currentTarget.value;
-                    setCascade(current => current.map((item, i) =>
-                      i === index ? { ...item, providerId: value, modelId: '' } : item));
-                  }}>
-                    {providers.filter(provider => provider.enabled).map(provider => (
-                      <option key={provider.id} value={provider.id}>{provider.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Modelo
-                  <select value={entry.modelId} onChange={event => {
-                    const value = event.currentTarget.value;
-                    setCascade(current => current.map((item, i) =>
-                      i === index ? { ...item, modelId: value } : item));
-                  }}>
-                    <option value="">Selecciona…</option>
-                    {(providerById.get(entry.providerId)?.modelIds ?? []).map(model => (
-                      <option key={model} value={model}>{model}</option>
-                    ))}
-                  </select>
-                </label>
+                <div className="routing-step-head">
+                  <span className="routing-index" aria-hidden="true">{index + 1}</span>
+                  <span className={index === 0 ? 'provider-model-badge is-tested' : 'routing-step-name'}>
+                    {index === 0 ? 'Principal' : `Reserva ${index}`}
+                  </span>
+                  <div className="routing-step-actions">
+                    <button className="system-icon-button" type="button" aria-label={`Subir ${entry.providerId}`}
+                      disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" size={15} /></button>
+                    <button className="system-icon-button" type="button" aria-label={`Bajar ${entry.providerId}`}
+                      disabled={index === cascade.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" size={15} /></button>
+                    <button className="system-icon-button" type="button" aria-label={`Quitar ${entry.providerId}`}
+                      onClick={() => removeAt(index)}><Trash2 aria-hidden="true" size={15} /></button>
+                  </div>
+                </div>
+                <div className="routing-step-fields">
+                  <label>
+                    Proveedor
+                    <select value={entry.providerId} onChange={event => {
+                      const value = event.currentTarget.value;
+                      setCascade(current => current.map((item, i) =>
+                        i === index ? { ...item, providerId: value, modelId: '' } : item));
+                    }}>
+                      {providers.filter(provider => provider.enabled).map(provider => (
+                        <option key={provider.id} value={provider.id}>{provider.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Modelo
+                    <select value={entry.modelId} onChange={event => {
+                      const value = event.currentTarget.value;
+                      setCascade(current => current.map((item, i) =>
+                        i === index ? { ...item, modelId: value } : item));
+                    }}>
+                      <option value="">Selecciona…</option>
+                      {(providerById.get(entry.providerId)?.modelIds ?? []).map(model => (
+                        <option key={model} value={model}>{model}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
                 {entry.modelId && <span className={`provider-audio-badge is-${audioStatus(entry.providerId, entry.modelId)}`}
                   title="Capacidad de audio nativo confirmada por un probe real">
                   {audioLabel(audioStatus(entry.providerId, entry.modelId))}
                 </span>}
-                <button className="system-icon-button" type="button" aria-label={`Subir ${entry.providerId}`}
-                  disabled={index === 0} onClick={() => move(index, -1)}><ArrowUp aria-hidden="true" size={15} /></button>
-                <button className="system-icon-button" type="button" aria-label={`Bajar ${entry.providerId}`}
-                  disabled={index === cascade.length - 1} onClick={() => move(index, 1)}><ArrowDown aria-hidden="true" size={15} /></button>
-                <button className="system-icon-button" type="button" aria-label={`Quitar ${entry.providerId}`}
-                  onClick={() => removeAt(index)}><Trash2 aria-hidden="true" size={15} /></button>
               </li>
             ))}
           </ol>
@@ -334,24 +357,35 @@ export function RoutingPage() {
             ? <ul className="routing-errors" role="alert">
               {errors.map(item => <li key={item}>{item}</li>)}
             </ul>
-            : <p className="system-help">Sin errores de validación.</p>}
+            : <p className={`routing-validation${dirty ? ' is-pending' : ''}`}>
+              {dirty ? 'Cambios pendientes de guardar.' : 'La cascada guardada coincide con el orden mostrado.'}
+            </p>}
           {dirty && <p className="routing-preview">Vista previa: {preview}</p>}
-          {!dirty && <p className="system-help">La cascada guardada coincide con el orden mostrado.</p>}
         </section>
 
-        <section className="system-section" aria-labelledby="routing-audit-title">
-          <h2 id="routing-audit-title">Auditoría operativa</h2>
-          {auditQuery.isPending && <div className="system-state" role="status">Cargando auditoría…</div>}
-          {auditQuery.data?.items.length ? <ul className="settings-audit">
-            {auditQuery.data.items.slice().reverse().slice(0, 30).map((item, index) => (
-              <li key={`${item.requestId}-${index}`}><code>{item.action}</code>
-                <span>{item.providerId ?? 'cascada'} · v{item.version}</span>
-                <span>{item.actor}</span>
-                <span>{item.fields.join(', ')}</span>
-                <time>{new Date(item.timestamp).toLocaleString('es-CL')}</time>
-              </li>
-            ))}
-          </ul> : <p className="system-help">Todavía no hay cambios registrados.</p>}
+        <section className="system-section routing-audit-section">
+          <details className="routing-audit" onToggle={event => setAuditOpen(event.currentTarget.open)}>
+            <summary>
+              <h2 id="routing-audit-title">Auditoría operativa</h2>
+              <span>{auditSummary}</span>
+            </summary>
+            <div className="routing-audit-content" aria-labelledby="routing-audit-title">
+              {auditQuery.isPending && <div className="system-state" role="status">Cargando auditoría…</div>}
+              {auditQuery.isError && <p className="system-inline-error" role="alert">
+                {auditQuery.error instanceof Error ? auditQuery.error.message : 'No se pudo cargar la auditoría.'}
+              </p>}
+              {auditQuery.data?.items.length ? <ul className="settings-audit">
+                {auditQuery.data.items.slice().reverse().slice(0, 30).map((item, index) => (
+                  <li key={`${item.requestId}-${index}`}><code>{item.action}</code>
+                    <span>{item.providerId ?? 'cascada'} · v{item.version}</span>
+                    <span>{item.actor}</span>
+                    <span>{item.fields.join(', ')}</span>
+                    <time>{new Date(item.timestamp).toLocaleString('es-CL')}</time>
+                  </li>
+                ))}
+              </ul> : auditQuery.isSuccess && <p className="system-help">Todavía no hay cambios registrados.</p>}
+            </div>
+          </details>
         </section>
       </>}
     </section>
