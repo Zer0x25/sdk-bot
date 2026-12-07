@@ -3532,3 +3532,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   cuando está activo como cuando aparece como enlace desde Perfiles o Proveedores.
 - Verificación: `cd apps/panel && npm run check` pasó (143/143 pruebas, lint,
   typecheck y build). Se comprobó el cambio entre vistas en una prueba UI.
+
+## Rail móvil — alineación del control de tema — 2026-12-07
+
+- En la barra inferior, `rail-navigation` ya no estira sus celdas: el grid centra
+  sus ítems en cada celda y el `ThemeToggle` mantiene 44 × 44 px (la regla base
+  de 38 px pisaba la táctil por orden de cascada). Queda centrado bajo la columna
+  de Sistema, sin invadir el ítem vecino ni generar overflow.
+- Verificación: `cd apps/panel && npm run check` (lint, typecheck, 143/143 Vitest,
+  build) y Playwright focalizado de rail/tema/navegación en 390 y 1440 (4/4).
+  Medición en navegador con el contenedor reconstruido: toggle 44 px centrado en
+  738, 390 y 320 px de ancho, overflow horizontal 0. La prueba axe de `/system`
+  sigue fallando por `scrollable-region-focusable` en `.system-log-box`, un bug
+  preexistente ajeno a este cambio.

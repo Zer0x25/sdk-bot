@@ -678,9 +678,10 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   .app-frame { display: block; height: 100vh; height: 100dvh; min-height: 100vh; min-height: 100dvh; overflow: hidden; }
   .workspace-rail { position: fixed; top: auto; right: 0; bottom: 0; left: 0; width: 100%; height: calc(104px + env(safe-area-inset-bottom)); flex: 0 0 auto; flex-direction: row; justify-content: center; overflow: visible; padding: 4px max(6px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); box-shadow: 0 -8px 24px rgb(20 46 38 / 8%); }
   .brand-mark { display: none; }
-  .rail-navigation { display: grid; width: 100%; height: 100%; min-width: 0; flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(44px, 1fr)); align-content: center; justify-content: stretch; gap: 0; margin: 0; }
+  .rail-navigation { display: grid; width: 100%; height: 100%; min-width: 0; flex: 1; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(44px, 1fr)); align-content: center; align-items: center; justify-content: stretch; justify-items: center; gap: 0; margin: 0; }
   .rail-footer { display: contents; margin-top: 0; }
   .rail-link { width: 100%; min-width: 44px; min-height: 44px; height: 44px; }
+  .rail-footer .theme-toggle { width: 44px; height: 44px; justify-self: center; align-self: center; }
   .rail-link.is-active::before { top: -8px; left: 50%; width: 22px; height: 3px; transform: translateX(-50%); border-radius: 0 0 4px 4px; }
   .rail-link-label { position: static; width: auto; max-width: 100%; height: auto; overflow: visible; clip: auto; margin-top: -9px; font-size: 10px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
   .rail-link { grid-template-rows: 22px 14px; gap: 0; }
