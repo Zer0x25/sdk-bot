@@ -65,6 +65,7 @@ canales reales ni migración.
 | Atención completa v1 | 5–6 | Control humano seguro, envío manual, retorno a IA con contexto y E2E. |
 | Consolidación | 7–8 | Nuevo panel cubre funciones previas; estructura de destino y despliegues coherentes. |
 | Capacidades posteriores | 9–10 | Multimedia y herramientas IA con alcance y pruebas propios. |
+| Memoria contextual | 11 | Memoria por contacto en tres capas, con recuperación bajo demanda. |
 
 La entrega de mayor valor es atención completa v1. No bloquearla por campañas,
 roles de equipo, un rediseño de proveedores o mover todas las carpetas.
@@ -541,6 +542,33 @@ comprensible si el archivo expiró o no está disponible.
   [Evidencia F10.4](F10.4-EVALUACIONES-SINTETICAS.md).
 
 **Aceptación:** asistencia comprobable que respeta control humano y permisos.
+
+## Fase 11 — Memoria contextual por contacto (diseñada, no implementada)
+
+**Depende de:** contexto/autoría robustos (F5.7), semántica de herramientas de
+solo lectura (F10.2) e índice FTS (F9.3). Decisión de diseño:
+[ADR-010](adr/010-memoria-contextual-tres-capas.md). Especificación:
+[SPEC-MEMORIA-CONTEXTUAL-V1.md](SPEC-MEMORIA-CONTEXTUAL-V1.md).
+
+Objetivo: memoria en tres capas por contacto verificado dentro de cada
+bot/cuenta: ventana actual (autoridad del archivo), memoria viva reescribible y
+wiki de hechos con evidencia, recuperable bajo demanda por el bot con una
+llamada extra acotada. Ninguna casilla de esta fase está completada.
+
+- [ ] F11.1: contratos, tablas derivadas, `memoryEpoch`, repositorios y pruebas
+  de aislamiento entre contactos, bots, canales y conversaciones.
+- [ ] F11.2: mantenimiento incremental coalescido, una llamada por ciclo, y
+  resumen vivo reescribible con presupuesto.
+- [ ] F11.3: wiki de hechos con evidencia, FTS5, supersesión/retracción,
+  cuotas, limpieza, olvido selectivo y expiración de evidencia.
+- [ ] F11.4: `memory.search` local de solo lectura, plan/final reanudable,
+  integración con GenerateReply y presupuesto de llamadas.
+- [ ] F11.5: inspección mínima, métricas, evaluaciones sintéticas versionadas y
+  activación gradual.
+
+**Aceptación:** aislamiento probado, una llamada habitual y dos con búsqueda,
+respuesta que reconoce la ausencia de evidencia, limpieza que invalida las tres
+capas y ninguna reimportación del pasado.
 
 ## Cierre obligatorio de cada sesión
 

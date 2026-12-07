@@ -3579,3 +3579,43 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   de fecha sin encabezados repetidos y 25 continuaciones sin hora falsa; SSE quedó
   `En vivo`. Se reconstruyó y recreó solo el contenedor `panel`, healthy; Gateway
   y Brain siguieron healthy sin reinicio.
+
+## Diseño de memoria contextual por contacto — 2026-12-07
+
+- Objetivo del usuario: memoria por contacto en tres capas — ventana actual,
+  memoria viva corta y actualizable, y una wiki con los datos importantes de la
+  conversación — con una llamada del bot para buscar el dato que le falta.
+- **Esta unidad es exclusivamente documental.** No se modificó runtime, esquema
+  de datos, contratos en `packages/contracts`, endpoints ni UI. No se conectó
+  ningún canal ni proveedor.
+- Decisiones del usuario, fijadas en la especificación: ámbito por contacto
+  verificado dentro de cada bot/cuenta (sin unir WhatsApp y Telegram ni compartir
+  entre bots); wiki persistente hasta limpieza u olvido explícito (excepción
+  declarada a la retención del archivo); recuperación solo bajo demanda; y
+  primera entrega de diseño, sin implementación.
+- Artefactos: [ADR-010](adr/010-memoria-contextual-tres-capas.md) con contexto,
+  nueve decisiones, alternativas descartadas y consecuencias;
+  [SPEC-MEMORIA-CONTEXTUAL-V1.md](SPEC-MEMORIA-CONTEXTUAL-V1.md) con el modelo de
+  las tres capas, contratos conceptuales (`MemoryMaintenanceRequest`,
+  `MemoryMaintenanceResult`, `MemorySnapshot`, `MemorySearchRequest`,
+  `MemorySearchResult`), presupuestos, ciclo de vida, limpieza/olvido, límites
+  de llamada y 20 escenarios de aceptación **futuros** (M-01..M-20), ninguno
+  verificado.
+- Diseño transversal touching el runtime vigente: la capa 1 reutiliza la
+  semántica de `aiContext` probada en F5.7; la búsqueda propuesta es local y de
+  solo lectura sobre la memoria derivada del Brain, por lo que no amplía el
+  acceso del Brain al SQLite del Gateway ni a canales o shell. La frontera de
+  ADR-002 se mantiene. La recuperación inicial es claves estructuradas más
+  FTS5/BM25, sin vector DB ni embeddings, que solo se considerarían si una
+  evaluación mostrara pérdida de recall.
+- Enlaces actualizados: `ARCHITECTURE.md` (resumen inicial y subsection 9.1
+  marcada como propuesta no implementada), `ROADMAP.md` (Fase 11 con F11.1..F11.5
+  pendientes y sin marcar ninguna como completada).
+- Verificación: `git diff --check` limpio; revisión de caracteres de ambos
+  documentos sin caracteres inesperados; enlaces relativos comprobados contra
+  el árbol del repositorio. No se ejecutaron suites runtime por tratarse de un
+  cambio solo documental.
+- Siguiente paso exacto: **F11.1** — contratos JSON Schema/OpenAPI de la
+  memoria, tablas derivadas con `memoryEpoch` en la DB del Brain, repositorios y
+  pruebas de aislamiento entre contactos, bots, canales y conversaciones, con su
+  propio commit y evidencia.
