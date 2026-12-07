@@ -838,6 +838,27 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .settings-preset p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .settings-preset.is-active { border-color: var(--accent-strong); box-shadow: 0 0 0 2px var(--accent); }
 .settings-preset:disabled { opacity: .55; cursor: not-allowed; }
+.settings-custom-presets { display: grid; gap: 10px; border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
+.settings-custom-presets-heading h3 { margin: 0; font-size: 11px; }
+.settings-custom-presets-heading p { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
+.settings-custom-preset-form { display: grid; gap: 5px; max-width: 620px; }
+.settings-custom-preset-form > label { color: var(--ink-secondary); font-size: 10px; font-weight: 650; }
+.settings-custom-preset-form-controls { display: flex; flex-wrap: wrap; gap: 7px; }
+.settings-custom-preset-form-controls input { flex: 1 1 220px; min-width: 0; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; color: var(--ink); background: var(--surface); font: inherit; }
+.settings-custom-preset-form-controls input:focus { border-color: var(--accent-strong); outline: 2px solid var(--accent-ring); outline-offset: 1px; }
+.settings-custom-preset-form-controls button { min-height: 36px; }
+.settings-custom-preset-help { color: var(--muted); font-size: 9px; line-height: 1.5; }
+.settings-custom-preset-list { display: grid; gap: 8px; }
+.settings-custom-preset { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 9px 14px; border: 1px solid var(--line); border-radius: 11px; padding: 10px 12px; background: var(--surface); }
+.settings-custom-preset.is-active { border-color: var(--accent-strong); background: var(--accent-tint); }
+.settings-custom-preset-details { min-width: 0; }
+.settings-custom-preset-details h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 0; color: var(--ink); font-size: 11px; overflow-wrap: anywhere; }
+.settings-custom-preset-details p { margin: 3px 0 0; color: var(--muted); font-size: 9px; }
+.settings-custom-preset-active { border-radius: 999px; padding: 2px 6px; color: var(--accent-strong); background: var(--accent-soft); font-size: 8px; font-weight: 700; text-transform: uppercase; }
+.settings-custom-preset-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.settings-custom-preset-actions button { min-height: 36px; }
+.settings-custom-preset-delete { color: var(--danger); }
+.settings-custom-preset-empty { margin: 0; color: var(--muted); font-size: 10px; }
 .settings-ephemeral { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; margin-bottom: 14px; padding: 12px 14px; background: var(--surface-soft); }
 .settings-ephemeral > svg { flex: 0 0 auto; margin-top: 2px; color: var(--accent-strong); }
 .settings-ephemeral strong { display: block; font-size: 11px; }
@@ -968,6 +989,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   .settings-preset-badge { grid-row: auto; grid-column: auto; justify-self: start; }
   .settings-preset-values { justify-content: flex-start; }
   .settings-preset-actions .system-primary-button { width: 100%; margin-left: 0; }
+  .settings-custom-preset-form-controls > button { width: 100%; }
+  .settings-custom-preset-actions { width: 100%; }
+  .settings-custom-preset-actions > button { flex: 1 1 120px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
   .settings-ephemeral { flex-wrap: wrap; }
   .settings-ephemeral-action { width: 100%; margin-left: 0; justify-items: stretch; }
   .settings-ephemeral-action button { width: 100%; }

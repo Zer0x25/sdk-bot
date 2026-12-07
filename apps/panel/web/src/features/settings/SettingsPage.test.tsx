@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App, { createAppQueryClient } from '../../app/App';
+import { CUSTOM_PRESETS_STORAGE_KEY } from './customPresets';
 
 const actorId = '11111111-1111-4111-8111-111111111111';
 const session = {
@@ -109,11 +110,68 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  window.localStorage.removeItem(CUSTOM_PRESETS_STORAGE_KEY);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
   window.history.replaceState({}, '', '/inbox/');
 });
 
 describe('configuración en vivo (U2)', () => {
+  it('guarda un preset con borrador editable, lo conserva al recargar y lo aplica por el flujo existente', async () => {
+    const user = userEvent.setup();
+    const { calls } = installApi();
+    const view = renderSettings();
+    const input = await screen.findByLabelText('Probabilidad de pausa AFK');
+    await user.clear(input);
+    await user.type(input, '50');
+    await user.type(screen.getByLabelText('Nombre del preset'), 'Turno noche');
+    await user.click(screen.getByRole('button', { name: 'Guardar preset' }));
+
+    const stored = JSON.parse(window.localStorage.getItem(CUSTOM_PRESETS_STORAGE_KEY) ?? '[]') as Array<{
+      name: string; values: Record<string, unknown>;
+    }>;
+    expect(stored).toHaveLength(1);
+    expect(stored[0].name).toBe('Turno noche');
+    expect(stored[0].values.GATEWAY_AFK_PROB).toBe(0.5);
+    expect(screen.getByText('Presets personalizados')).toBeInTheDocument();
+    expect(screen.getByText(/1\/3/)).toBeInTheDocument();
+
+    view.unmount();
+    const reloadCalls = installApi();
+    renderSettings();
+    await screen.findByRole('button', { name: 'Aplicar Turno noche' });
+    await user.click(screen.getByRole('button', { name: 'Aplicar Turno noche' }));
+    expect(await screen.findByRole('dialog', { name: 'Preset Turno noche' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Aplicar preset' }));
+    expect(reloadCalls.calls.find(call => call.method === 'PATCH')?.body).toEqual({
+      expectedVersion: 4,
+      updates: [{ key: 'GATEWAY_AFK_PROB', value: 0.5 }]
+    });
+    expect(await screen.findByText(/Se aplicó el preset Turno noche/)).toBeInTheDocument();
+    expect(calls.some(call => call.method === 'PATCH')).toBe(false);
+  });
+
+  it('rechaza nombres vacíos y duplicados y permite eliminar un preset guardado', async () => {
+    const user = userEvent.setup();
+    installApi();
+    renderSettings();
+    await screen.findByLabelText('Probabilidad de pausa AFK');
+    await user.click(screen.getByRole('button', { name: 'Guardar preset' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Escribe un nombre para el preset.');
+
+    await user.type(screen.getByLabelText('Nombre del preset'), 'Mi ajuste');
+    await user.click(screen.getByRole('button', { name: 'Guardar preset' }));
+    expect(await screen.findByRole('button', { name: 'Aplicar Mi ajuste' })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Nombre del preset'), 'mi AJUSTE');
+    await user.click(screen.getByRole('button', { name: 'Guardar preset' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe un preset con ese nombre.');
+    expect(screen.getByRole('button', { name: 'Aplicar Mi ajuste' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Eliminar preset Mi ajuste' }));
+    expect(screen.queryByRole('button', { name: 'Aplicar Mi ajuste' })).not.toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem(CUSTOM_PRESETS_STORAGE_KEY) ?? '[]')).toEqual([]);
+  });
+
   it('restores a runtime value with resetKeys and no updates', async () => {
     const user = userEvent.setup();
     const { calls } = installApi({ extraItems: [{ key: 'GATEWAY_AFK_PROB', source: 'runtime' }] });

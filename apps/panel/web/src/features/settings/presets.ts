@@ -5,17 +5,21 @@ export type PresetId = 'natural' | 'agil' | 'personalizado';
 export type PresetSelectionId = Exclude<PresetId, 'personalizado'>;
 
 export interface Preset {
-  id: PresetId;
+  id: string;
   label: string;
   description: string;
   values: Record<string, ConfigValue>;
+}
+
+interface BuiltinPreset extends Preset {
+  id: PresetId;
 }
 
 /**
  * Presets tocan solo claves sin reinicio. "Personalizado" no fija valores:
  * representa cualquier combinación hecha a mano desde la tabla.
  */
-export const PRESETS: Preset[] = [
+export const PRESETS: BuiltinPreset[] = [
   {
     id: 'natural',
     label: 'Natural',

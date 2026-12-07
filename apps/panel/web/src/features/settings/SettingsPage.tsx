@@ -13,6 +13,7 @@ import {
   Search,
   ShieldAlert,
   SlidersHorizontal,
+  Trash2,
   Undo2,
   X
 } from 'lucide-react';
@@ -30,11 +31,18 @@ import { ConfigField, ReadonlyConfigValue } from './ConfigField';
 import { validateConfigUpdates } from './configValidation';
 import { PresetPreviewDialog } from './PresetPreviewDialog';
 import {
+  deleteCustomPreset as removeCustomPreset,
+  loadCustomPresets,
+  MAX_CUSTOM_PRESETS,
+  saveCustomPreset as persistCustomPreset,
+  validateCustomPresetName,
+  type CustomPreset
+} from './customPresets';
+import {
   PRESETS,
   groupConfigItems,
   matchingPresetId,
-  type Preset,
-  type PresetSelectionId
+  type Preset
 } from './presets';
 import {
   FILTERS, normalizeText, formatRelativeTime, matchesFilter,
@@ -60,6 +68,15 @@ function SourceBadges({ item }: { item: ConfigItem }) {
   );
 }
 
+function presetFromCustom(customPreset: CustomPreset, index: number): Preset {
+  return {
+    id: `custom-${index}`,
+    label: customPreset.name,
+    description: 'Preset personalizado guardado en este navegador.',
+    values: customPreset.values
+  };
+}
+
 export function SettingsPage() {
   const queryClient = useQueryClient();
   const setDraftGuard = useDraftGuard();
@@ -81,8 +98,11 @@ export function SettingsPage() {
 
   const [draft, setDraft] = useState<Record<string, ConfigValue>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [previewPresetId, setPreviewPresetId] = useState<PresetSelectionId | null>(null);
+  const [previewPreset, setPreviewPreset] = useState<Preset | null>(null);
   const [presetUndo, setPresetUndo] = useState<PresetUndo | null>(null);
+  const [customPresets, setCustomPresets] = useState<CustomPreset[]>(() => loadCustomPresets());
+  const [customPresetName, setCustomPresetName] = useState('');
+  const [customPresetNameError, setCustomPresetNameError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState(false);
   const [query, setQuery] = useState('');
@@ -314,36 +334,36 @@ export function SettingsPage() {
   function selectPreset(preset: Preset) {
     if (!configQuery.data) return;
     if (preset.id === 'personalizado') {
-      setPreviewPresetId(null);
+      setPreviewPreset(null);
       setFeedback('Seleccionaste Personalizado. Edita las claves que necesites.');
       setFeedbackError(false);
       return;
     }
     setFeedback(null);
     setFeedbackError(false);
-    setPreviewPresetId(preset.id);
+    setPreviewPreset(preset);
   }
 
   function closePresetPreview() {
-    const triggerId = previewPresetId ? `preset-${previewPresetId}` : null;
-    setPreviewPresetId(null);
+    const triggerId = previewPreset ? `preset-${previewPreset.id}` : null;
+    setPreviewPreset(null);
     if (triggerId) document.getElementById(triggerId)?.focus();
   }
 
   function confirmPresetPreview(updates: Array<{ key: string; value: ConfigValue }>) {
-    if (!previewPresetId) return;
-    const preset = PRESETS.find(candidate => candidate.id === previewPresetId);
+    if (!previewPreset) return;
+    const preset = previewPreset;
     if (!preset || updates.length === 0) return;
     if (!validateBeforePatch(updates)) {
-      setPreviewPresetId(null);
+      setPreviewPreset(null);
       return;
     }
     const restore = updates.map(update => {
       const item = items.find(candidate => candidate.key === update.key);
       return { key: update.key, value: (item?.value ?? 0) as ConfigValue };
     });
-    const triggerId = `preset-${previewPresetId}`;
-    setPreviewPresetId(null);
+    const triggerId = `preset-${previewPreset.id}`;
+    setPreviewPreset(null);
     setFeedback(null);
     setVersionNotice(null);
     patchMutation.mutate({
@@ -354,6 +374,40 @@ export function SettingsPage() {
       restore
     });
     document.getElementById(triggerId)?.focus();
+  }
+
+  function saveCustomPreset(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nameError = validateCustomPresetName(customPresetName, customPresets);
+    if (nameError) {
+      setCustomPresetNameError(nameError);
+      return;
+    }
+    const values = Object.fromEntries(items
+      .filter(item => !isLocked(item))
+      .map(item => [item.key, draft[item.key] ?? item.value] as const));
+    const result = persistCustomPreset(customPresetName, values, customPresets);
+    if (!result.ok) {
+      setCustomPresetNameError(result.error);
+      return;
+    }
+    setCustomPresets(result.presets);
+    setCustomPresetName('');
+    setCustomPresetNameError(null);
+    setFeedback(`Se guardó el preset ${customPresetName.trim()} en este navegador.`);
+    setFeedbackError(false);
+  }
+
+  function deleteSavedPreset(preset: CustomPreset) {
+    const result = removeCustomPreset(preset.name, customPresets);
+    if (!result) {
+      setFeedback('No se pudo eliminar el preset del almacenamiento local.');
+      setFeedbackError(true);
+      return;
+    }
+    setCustomPresets(result);
+    setFeedback(`Se eliminó el preset ${preset.name}.`);
+    setFeedbackError(false);
   }
 
   function undoPreset() {
@@ -413,11 +467,18 @@ export function SettingsPage() {
     URL.revokeObjectURL(url);
   }
 
-  const previewPreset = configQuery.data && previewPresetId
-    ? PRESETS.find(candidate => candidate.id === previewPresetId)
-    : undefined;
-  const activePresetId = configQuery.data ? matchingPresetId(items) : 'personalizado';
-  const activePresetLabel = PRESETS.find(candidate => candidate.id === activePresetId)?.label ?? 'Personalizado';
+  const matchingCustomPreset = customPresets.find(preset => {
+    const editableItems = items.filter(item => !isLocked(item));
+    return editableItems.length > 0
+      && editableItems.every(item => Object.prototype.hasOwnProperty.call(preset.values, item.key)
+        && preset.values[item.key] === item.value);
+  });
+  const activePresetId = matchingCustomPreset
+    ? null
+    : configQuery.data ? matchingPresetId(items) : 'personalizado';
+  const activePresetLabel = matchingCustomPreset?.name
+    ?? PRESETS.find(candidate => candidate.id === activePresetId)?.label
+    ?? 'Personalizado';
   const presetUndoAvailable = presetUndo !== null && presetUndo.version === version && !dirty && !patchMutation.isPending;
 
   const sessionUnavailable = !sessionQuery.isPending && sessionQuery.isError;
@@ -507,6 +568,63 @@ export function SettingsPage() {
                   <p>{preset.description}</p>
                 </button>
               ))}
+            </div>
+            <div className="settings-custom-presets">
+              <div className="settings-custom-presets-heading">
+                <div>
+                  <h3>Presets personalizados</h3>
+                  <p>Guarda los valores editables actuales en este navegador ({customPresets.length}/{MAX_CUSTOM_PRESETS}).</p>
+                </div>
+              </div>
+              <form className="settings-custom-preset-form" onSubmit={saveCustomPreset}>
+                <label htmlFor="custom-preset-name">Nombre del preset</label>
+                <div className="settings-custom-preset-form-controls">
+                  <input id="custom-preset-name" type="text" value={customPresetName}
+                    maxLength={40} autoComplete="off" aria-invalid={Boolean(customPresetNameError)}
+                    aria-describedby={customPresetNameError ? 'custom-preset-name-error' : 'custom-preset-name-help'}
+                    onChange={event => {
+                      setCustomPresetName(event.currentTarget.value);
+                      setCustomPresetNameError(null);
+                    }} />
+                  <button className="system-primary-button" type="submit"
+                    disabled={customPresets.length >= MAX_CUSTOM_PRESETS || patchMutation.isPending}>
+                    <Save aria-hidden="true" size={14} /> Guardar preset
+                  </button>
+                </div>
+                {customPresetNameError
+                  ? <span id="custom-preset-name-error" className="settings-field-error" role="alert">{customPresetNameError}</span>
+                  : <span id="custom-preset-name-help" className="settings-custom-preset-help">
+                    Se incluyen los cambios editables del borrador; aplicar después pedirá confirmación.
+                  </span>}
+                {customPresets.length >= MAX_CUSTOM_PRESETS
+                  && <span className="settings-custom-preset-help">Elimina un preset para guardar otro.</span>}
+              </form>
+              {customPresets.length > 0 ? (
+                <div className="settings-custom-preset-list">
+                  {customPresets.map((preset, index) => {
+                    const isActive = matchingCustomPreset?.name === preset.name;
+                    return (
+                      <article className={`settings-custom-preset${isActive ? ' is-active' : ''}`} key={preset.name}>
+                        <div className="settings-custom-preset-details">
+                          <h4>{preset.name}{isActive && <span className="settings-custom-preset-active">Activo</span>}</h4>
+                          <p>{Object.keys(preset.values).length} ajuste(s) guardado(s)</p>
+                        </div>
+                        <div className="settings-custom-preset-actions">
+                          <button id={`preset-custom-${index}`} className="system-secondary-button" type="button"
+                            onClick={() => selectPreset(presetFromCustom(preset, index))} disabled={patchMutation.isPending}>
+                            Aplicar {preset.name}
+                          </button>
+                          <button className="system-secondary-button settings-custom-preset-delete" type="button"
+                            aria-label={`Eliminar preset ${preset.name}`} onClick={() => deleteSavedPreset(preset)}
+                            disabled={patchMutation.isPending}>
+                            <Trash2 aria-hidden="true" size={14} /> Eliminar
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : <p className="settings-custom-preset-empty">Todavía no guardaste presets personalizados.</p>}
             </div>
             {presetUndo && (
               <div className="settings-preset-undo" role="status">

@@ -3033,6 +3033,23 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   persiste entre recargas. La identidad por operador y el endpoint firmado
   `/api/commands` con contrato v1 quedan para F5/roles.
 
+## Presets personalizados en Ajustes — 2026-12-07
+
+- La pantalla `/inbox/settings` permite guardar hasta tres presets con nombre,
+  capturando valores editables del borrador, conservarlos en `localStorage` del
+  navegador, aplicarlos mediante la vista previa existente y eliminarlos.
+  Los nombres vacíos, duplicados (ignorando mayúsculas/acentos) y los nombres
+  reservados para presets integrados se rechazan.
+- Los presets locales no cambian la autoridad ni persistencia del Gateway.
+  Documentado en [U4-CONFIGURACION-API](U4-CONFIGURACION-API.md).
+- Verificación: `cd apps/panel && npm run check` pasó lint, typecheck, 148
+  pruebas y build. `git diff --check` limpio. El panel del navegador compartido
+  no sirvió la versión recién construida y registró una respuesta 503; la prueba
+  visual en vivo queda pendiente. Sin llamadas a canales/proveedores.
+- Archivos: helper y pruebas de presets, `SettingsPage`, presets integrados y
+  estilos responsive del panel; documentación U4 y este estado.
+- Próximo paso: commit local de esta unidad; no desplegar en vivo.
+
 ## Auditoría de código V1 + U1 (cliente HTTP del panel) — 2026-12-05
 
 - Auditoría de salud/factorización: informe en `docs/AUDIT-CODIGO-V1.md`.

@@ -192,6 +192,13 @@ pisen cambios: el primero gana y el segundo recibe `409`.
 Los presets solo envían claves dinámicas que no estén anuladas por `process.env`
 y que difieran del valor efectivo.
 
+Se pueden guardar hasta tres presets personalizados con nombre (máximo 40
+caracteres, sin nombres vacíos o duplicados). Guardan los valores editables del
+borrador actual en `localStorage` del navegador; no se envían al Gateway ni
+persisten como configuración operativa. Se conservan al recargar en ese mismo
+navegador, se pueden eliminar y, al aplicarlos, usan la misma vista previa y
+confirmación que los presets integrados.
+
 ## Módulos relacionados
 
 La configuración de proveedores/modelos de IA y su cascada tiene persistencia
