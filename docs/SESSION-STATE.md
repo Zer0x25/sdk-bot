@@ -3562,3 +3562,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   738, 390 y 320 px de ancho, overflow horizontal 0. La prueba axe de `/system`
   sigue fallando por `scrollable-region-focusable` en `.system-log-box`, un bug
   preexistente ajeno a este cambio.
+
+## Zona horaria y fechas de logs Brain — 2026-12-07
+
+- Los logs Brain usan timestamps UTC explícitos; el panel antes mostraba la hora
+  literal sin convertirla, mientras Gateway ya la convertía a zona local.
+  `systemFormat.ts` ahora parsea UTC y presenta hora/fecha en zona del navegador.
+- La vista añade un subtítulo con fecha corta cuando cambia el día local; líneas
+  del mismo día no repiten la fecha. Gateway conserva conversión local y también
+  recibe encabezados de fecha.
+- Regresión en `SystemPage.test.tsx`: comprueba conversión con timestamps Brain y
+  solo dos encabezados para tres logs en dos fechas. Focal 12/12; `cd apps/panel
+  && npm run check`: lint/typecheck, 149 pruebas y build; `git diff --check`.
+- Despliegue en contenedor local pendiente de verificación.

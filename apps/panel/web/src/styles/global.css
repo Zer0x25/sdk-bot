@@ -629,6 +629,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .system-log-status { margin-left: auto; padding-bottom: 8px; }
 .system-log-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .system-log-box { height: 340px; overflow: auto; border: 1px solid var(--line-strong); border-radius: 9px; padding: 8px; color: var(--terminal-ink); background: var(--terminal-bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.system-log-date { margin: 8px 0 3px; border-bottom: 1px solid var(--terminal-line); padding: 3px 2px 5px; color: var(--terminal-muted); font: inherit; font-size: 9px; font-weight: 700; line-height: 1.5; }
 .system-log-line { display: grid; grid-template-columns: 65px minmax(0, auto) minmax(0, 1fr); gap: 8px; border-bottom: 1px solid var(--terminal-line); padding: 3px 2px; font-size: 9px; line-height: 1.5; }
 .system-log-line time { color: var(--terminal-muted); white-space: nowrap; }
 .system-log-line code { color: #88c3a0; overflow-wrap: anywhere; }

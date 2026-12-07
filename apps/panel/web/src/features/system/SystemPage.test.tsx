@@ -217,6 +217,35 @@ describe('system operations', () => {
     expect(FakeEventSource.instances[1].closed).toBe(true);
   });
 
+  it('converts Brain UTC timestamps to local time and adds a subtitle only when the local date changes', async () => {
+    installSystemApi({ canManage: true });
+    vi.stubGlobal('EventSource', FakeEventSource);
+    renderSystem();
+
+    await screen.findByRole('heading', { name: 'Logs en vivo' });
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: 'Proceso' }), 'brain');
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
+    const stream = FakeEventSource.instances[1];
+    const firstUtc = new Date('2026-06-07T05:30:00.000Z');
+    const nextDayUtc = new Date('2026-06-08T05:30:00.000Z');
+    act(() => {
+      stream.open();
+      stream.sendLine('2026-06-07 05:30:00 INFO [brain.ai] primera línea');
+      stream.sendLine('2026-06-07 05:31:00 INFO [brain.ai] segunda línea');
+      stream.sendLine('2026-06-08 05:30:00 INFO [brain.ai] siguiente día');
+    });
+
+    expect(await screen.findByText('primera línea')).toBeInTheDocument();
+    expect(screen.getByText('primera línea').closest('.system-log-line')?.querySelector('time'))
+      .toHaveTextContent(firstUtc.toLocaleTimeString('es-CL', { hour12: false }));
+    expect(screen.getByText('siguiente día').closest('.system-log-line')?.querySelector('time'))
+      .toHaveTextContent(nextDayUtc.toLocaleTimeString('es-CL', { hour12: false }));
+    expect([...document.querySelectorAll('.system-log-date')].map(heading => heading.textContent)).toEqual([
+      firstUtc.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+      nextDayUtc.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })
+    ]);
+  });
+
   it('asks before clearing only the selected active log file', async () => {
     const user = userEvent.setup();
     const { calls } = installSystemApi({ canManage: true });

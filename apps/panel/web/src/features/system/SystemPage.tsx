@@ -1,5 +1,5 @@
 import { usePanelSession } from '../../app/usePanelSession';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity, Download, HardDrive, Pause, Play, Power, RefreshCw,
@@ -667,9 +667,15 @@ export function SystemPage() {
                 const element = event.currentTarget;
                 stickToBottom.current = element.scrollTop + element.clientHeight >= element.scrollHeight - 40;
               }}>
-              {visibleLogs.length ? visibleLogs.map(line => <div className={`system-log-line lv-${line.level}`} key={line.id}>
-                <time>{line.time}</time>{line.category && <code>[{line.category}]</code>}<span>{line.message}</span>
-              </div>) : <p className="system-log-empty">{logsPaused ? 'Logs en pausa.' : 'Esperando líneas de log…'}</p>}
+              {visibleLogs.length ? visibleLogs.map((line, index) => (
+                <Fragment key={line.id}>
+                  {line.date && (index === 0 || visibleLogs[index - 1].date !== line.date)
+                    && <h3 className="system-log-date">{line.date}</h3>}
+                  <div className={`system-log-line lv-${line.level}`}>
+                    <time>{line.time}</time>{line.category && <code>[{line.category}]</code>}<span>{line.message}</span>
+                  </div>
+                </Fragment>
+              )) : <p className="system-log-empty">{logsPaused ? 'Logs en pausa.' : 'Esperando líneas de log…'}</p>}
             </div>
           </section>
 
