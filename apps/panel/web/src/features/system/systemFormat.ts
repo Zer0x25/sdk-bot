@@ -112,7 +112,6 @@ export function formatLog(value: unknown, component: SystemComponent, id: number
     }
   }
 
-  if (!time) time = new Date().toLocaleTimeString('es-CL', { hour12: false });
   return { id, level, time, date, category, message };
 }
 

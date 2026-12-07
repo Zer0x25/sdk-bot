@@ -272,6 +272,12 @@ export function SystemPage() {
   const botPaused = bot.paused === true;
   const cleanConfirmationMatches = factoryWord.trim().toUpperCase() === 'BORRAR-TODO';
   const visibleLogs = logs.filter(line => levelAccepted(line.level, logLevel));
+  let previousLogDate: string | null = null;
+  const visibleLogsWithDate = visibleLogs.map(line => {
+    const showDate = line.date !== null && line.date !== previousLogDate;
+    if (line.date !== null) previousLogDate = line.date;
+    return { line, showDate };
+  });
 
   const suggestions = useMemo(() => {
     const text = commandText.trimStart().toLowerCase();
@@ -667,10 +673,9 @@ export function SystemPage() {
                 const element = event.currentTarget;
                 stickToBottom.current = element.scrollTop + element.clientHeight >= element.scrollHeight - 40;
               }}>
-              {visibleLogs.length ? visibleLogs.map((line, index) => (
+              {visibleLogs.length ? visibleLogsWithDate.map(({ line, showDate }) => (
                 <Fragment key={line.id}>
-                  {line.date && (index === 0 || visibleLogs[index - 1].date !== line.date)
-                    && <h3 className="system-log-date">{line.date}</h3>}
+                  {showDate && <h3 className="system-log-date">{line.date}</h3>}
                   <div className={`system-log-line lv-${line.level}`}>
                     <time>{line.time}</time>{line.category && <code>[{line.category}]</code>}<span>{line.message}</span>
                   </div>

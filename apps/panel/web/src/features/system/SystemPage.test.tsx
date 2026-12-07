@@ -232,6 +232,7 @@ describe('system operations', () => {
       stream.open();
       stream.sendLine('2026-06-07 05:30:00 INFO [brain.ai] primera línea');
       stream.sendLine('2026-06-07 05:31:00 INFO [brain.ai] segunda línea');
+      stream.sendLine('continuación sin timestamp');
       stream.sendLine('2026-06-08 05:30:00 INFO [brain.ai] siguiente día');
     });
 
@@ -240,6 +241,8 @@ describe('system operations', () => {
       .toHaveTextContent(firstUtc.toLocaleTimeString('es-CL', { hour12: false }));
     expect(screen.getByText('siguiente día').closest('.system-log-line')?.querySelector('time'))
       .toHaveTextContent(nextDayUtc.toLocaleTimeString('es-CL', { hour12: false }));
+    expect(screen.getByText('continuación sin timestamp').closest('.system-log-line')?.querySelector('time'))
+      .toBeEmptyDOMElement();
     expect([...document.querySelectorAll('.system-log-date')].map(heading => heading.textContent)).toEqual([
       firstUtc.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' }),
       nextDayUtc.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })
