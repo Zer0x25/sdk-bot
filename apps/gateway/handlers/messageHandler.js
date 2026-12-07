@@ -17,6 +17,7 @@ const chatStore = require('../store/chatStore'); // Opción C: store RAM de mens
 const { num, str } = require('../tuning');
 const { getEffectiveSnapshot, MIN_PRESENCE_CLEANUP_INTERVAL_MS } = require('../services/configRegistry');
 const { getChatHistory } = require('../services/brainService');
+const presenceTracker = require('../services/presenceTracker');
 
 // 📢 Logging por categoría ([AI], [DEBOUNCE], [PRESENCIA], [COMANDO], [ERROR])
 const log = cat('DEBOUNCE');
@@ -60,6 +61,7 @@ async function stopForReset() {
     activePresences.clear();
     preloadCache.clear();
     conversationByRemote.clear();
+    presenceTracker.stopAll();
     for (const controller of activeGenerationControllers.values()) controller.abort(reset.signal.reason);
     // Await spawned work as well as the original handler. No detached contact write may outlive the barrier.
     while (activeHandlerWork.size) await Promise.allSettled([...activeHandlerWork]);
@@ -182,6 +184,9 @@ function runRamCleanup(snap) {
         }
     }
     if (cleanedBuffers > 0) log.info(`🧹 [LIMPIEZA RAM] Descartados ${cleanedBuffers} buffers de mensajes huérfanos.`);
+
+    // 🕵️ /seguir: barrido de seguimientos expirados (misma cadencia de limpieza).
+    try { presenceTracker.sweepExpired(); } catch { /* observador: nunca interrumpe */ }
 }
 
 // process.env y .env.tuning no pasan por la validación de PATCH: blindamos
@@ -215,6 +220,10 @@ function handlePresenceUpdate(id, presences) {
     const candidates = getCandidateIdsForPresence(id);
 
     logPresencia.info(`📡 [PRESENCIA RECIBIDA] Estado: ${presenceState}; candidatos revisados: ${candidates.length}.`);
+
+    // 🕵️ /seguir: alimentar seguimientos activos (try/catch: observador puro).
+    try { presenceTracker.recordPresence(id, userPresence, candidates); }
+    catch { /* el seguimiento nunca altera el pipeline de presencia */ }
 
     // 💾 Guardar estado exacto en memoria RAM para todos sus IDs (Phone y LID)
     candidates.forEach(cid => {
@@ -399,6 +408,12 @@ async function processIncomingMessage(stdMsg, { onDurableComplete, deferCleanRes
     // 🔄 Enriquecimiento asíncrono en segundo plano (Foto de Perfil & Bio) solo para WA
     if (stdMsg.channel === 'whatsapp' && adapter.sock) {
         trackHandlerWork(enrichContactExtraData(adapter.sock, stdMsg.rawId, metadata));
+    }
+
+    // 🕵️ /seguir: registrar metadatos del inbound WhatsApp de contactos seguidos.
+    if (stdMsg.channel === 'whatsapp' && !isSelf) {
+        try { presenceTracker.recordInbound(stdMsg); }
+        catch { /* observador: nunca interrumpe el flujo del mensaje */ }
     }
 
     // Self-chat de WhatsApp (JID propio) o canal admin de Telegram: ambos son

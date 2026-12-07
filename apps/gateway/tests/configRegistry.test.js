@@ -49,12 +49,12 @@ test('GET /config publishes authoritative constraints without exposing environme
     }).valid, true);
 });
 
-test('GET /config returns the 48 supported keys with source and version', () => {
+test('GET /config returns the 54 supported keys with source and version', () => {
     const config = getConfig();
     assert.equal(config.configVersion, 1);
-    // La lista blanca real es 48 claves GATEWAY_*/STT_*, no 57.
-    assert.equal(SUPPORTED_KEYS.length, 48);
-    assert.equal(config.items.length, 48);
+    // La lista blanca real es 54 claves GATEWAY_*/STT_*, no 57.
+    assert.equal(SUPPORTED_KEYS.length, 54);
+    assert.equal(config.items.length, 54);
     for (const item of config.items) {
         assert.ok(item.key.startsWith('GATEWAY_') || item.key.startsWith('STT_'));
         assert.ok(['env', 'runtime', 'tuning', 'default'].includes(item.source));

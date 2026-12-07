@@ -17,6 +17,7 @@ const modules = {
     contacts: require('../handlers/commands/contacts'),
     system: require('../handlers/commands/system'),
     broadcast: require('../handlers/commands/broadcast'),
+    tracking: require('../handlers/commands/tracking'),
     profiles: require('../handlers/commands/profiles'),
 };
 
@@ -35,7 +36,7 @@ test('catálogo único: todo comando del registro está catalogado y sin alias d
         }
     }
     assert.strictEqual(count, COMMAND_CATALOG.length, 'el registro y el catálogo tienen el mismo tamaño');
-    assert.strictEqual(seen.size, 75, '75 aliases únicos');
+    assert.strictEqual(seen.size, 78, '78 aliases únicos');
 });
 
 test('buildMenu se deriva del catálogo: categorías y aliases visibles', () => {

@@ -41,7 +41,7 @@ describe('catálogo de ajustes', () => {
     expect(catalog).toEqual(CONFIG_CATALOG);
   });
   it('cubre exactamente todas las claves de la lista blanca del gateway', () => {
-    expect(registryKeys).toHaveLength(48);
+    expect(registryKeys).toHaveLength(54);
     expect(Object.keys(CONFIG_CATALOG).sort()).toEqual([...registryKeys].sort());
   });
 

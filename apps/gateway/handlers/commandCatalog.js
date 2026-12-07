@@ -184,6 +184,13 @@ const COMMAND_CATALOG = [
         aliases: ['/info', '/whoami'],
     },
     {
+        key: 'seguir', category: 'system',
+        description: 'Seguir actividad de un contacto (presencia)',
+        usage: '/seguir <numero> — observa presencia/teclado/voz y envía informe cada 24 h.\n• `/seguir <num> ahora` — informe inmediato\n• `/seguir <num> off` — detener\n• `/seguir` — listar seguimientos\nTambién funciona respondiendo (citando) un mensaje del contacto.',
+        aliases: ['/seguir', '/sig', '/vigilar'],
+        examples: ['/seguir +56 9 4252 3669', '/seguir +56 9 4252 3669 ahora', '/seguir'],
+    },
+    {
         key: 'init', category: 'system',
         description: 'Guía rápida de inicio',
         usage: '/init — guía rápida de inicio para el admin.',

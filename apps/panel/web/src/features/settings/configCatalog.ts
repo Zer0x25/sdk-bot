@@ -51,7 +51,7 @@ export function sourceLabel(source: ConfigSource): string {
 }
 
 /**
- * Catálogo de presentación de las 48 claves de `configRegistry.js`.
+ * Catálogo de presentación de las 54 claves de `configRegistry.js`.
  * Los valores siguen siendo los canónicos del API (fracción, ms, bytes);
  * este catálogo solo describe cómo mostrarlos y editarlos.
  */
@@ -216,6 +216,42 @@ export const CONFIG_CATALOG: Record<string, ConfigCatalogEntry> = {
     description: 'Tiempo máximo que se agrupan mensajes antes de procesar el lote.',
     group: 'presence',
     kind: 'duration'
+  },
+  GATEWAY_PRESENCE_TRACK_MAX: {
+    label: 'Cupo de seguimientos /seguir',
+    description: 'Máximo de contactos con seguimiento de presencia simultáneos.',
+    group: 'presence',
+    kind: 'integer'
+  },
+  GATEWAY_PRESENCE_TRACK_DIGEST_MS: {
+    label: 'Periodo del informe /seguir',
+    description: 'Cada cuánto se envía el informe de seguimiento al self-chat.',
+    group: 'presence',
+    kind: 'duration'
+  },
+  GATEWAY_PRESENCE_TRACK_TTL_MS: {
+    label: 'Caducidad de un seguimiento sin actividad',
+    description: 'Tiempo sin eventos tras el cual un seguimiento expira solo.',
+    group: 'presence',
+    kind: 'duration'
+  },
+  GATEWAY_PRESENCE_TRACK_SUB_REFRESH_MS: {
+    label: 'Renovación de suscripción de presencia',
+    description: 'Cada cuánto se re-emite presenceSubscribe para los seguidos.',
+    group: 'presence',
+    kind: 'duration'
+  },
+  GATEWAY_PRESENCE_TRACK_DRAFT_GAP_MS: {
+    label: 'Umbral de borrador abandonado',
+    description: 'Ráfaga de teclado sin mensaje posterior tras este lapso cuenta como borrador (heurística).',
+    group: 'presence',
+    kind: 'duration'
+  },
+  GATEWAY_PRESENCE_TRACK_BURSTS_TAIL: {
+    label: 'Memoria de ráfagas por seguimiento',
+    description: 'Cantidad máxima de ráfagas recordadas por contacto seguido.',
+    group: 'presence',
+    kind: 'integer'
   },
   GATEWAY_ADMIN_CMD_MAX_PER_MIN: {
     label: 'Comandos de administración por minuto',

@@ -26,6 +26,8 @@ const contactsCommands = /** @type {CommandDef[]} */ (require('./commands/contac
 const systemCommands = /** @type {CommandDef[]} */ (require('./commands/system'));
 /** @type {CommandDef[]} */
 const broadcastCommands = /** @type {CommandDef[]} */ (require('./commands/broadcast'));
+/** @type {CommandDef[]} */
+const trackingCommands = /** @type {CommandDef[]} */ (require('./commands/tracking'));
 const profilesModule = /** @type {any} */ (require('./commands/profiles'));
 
 // -------------------------------------------------------------
@@ -37,6 +39,7 @@ const COMMANDS = [
     ...contactsCommands,
     ...systemCommands,
     ...broadcastCommands,
+    ...trackingCommands,
     ...profilesModule
 ];
 

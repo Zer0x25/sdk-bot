@@ -838,6 +838,11 @@ class WhatsappAdapter extends ChannelAdapter {
             this.sentIds.set(`${session.providerKey}|${individualJid(waJid)}|${result.key.id}`, now + 60000);
         }
         await this.archiveAcceptedSend(session, waJid, content, result);
+        // 🕵️ /seguir: marcar salida hacia contactos seguidos (latencia aproximada).
+        try {
+            const presenceTracker = require('../services/presenceTracker');
+            presenceTracker.noteOutbound(remote);
+        } catch { /* observador: un fallo aquí no afecta el envío */ }
         return result;
     }
 

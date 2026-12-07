@@ -90,6 +90,13 @@ const SUPPORTED_KEYS = [
     { key: 'GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS', type: 'number', default: 600000, restartRequired: false, min: MIN_PRESENCE_CLEANUP_INTERVAL_MS },
     { key: 'GATEWAY_PRESENCE_MAX_AGE_MS', type: 'number', default: 900000, restartRequired: false, min: 0 },
     { key: 'GATEWAY_BUFFER_MAX_AGE_MS', type: 'number', default: 900000, restartRequired: false, min: 0 },
+    // /seguir — seguimiento de presencia (services/presenceTracker.js)
+    { key: 'GATEWAY_PRESENCE_TRACK_MAX', type: 'number', default: 20, restartRequired: false, min: 1 },
+    { key: 'GATEWAY_PRESENCE_TRACK_DIGEST_MS', type: 'number', default: 86400000, restartRequired: false, min: 60000 },
+    { key: 'GATEWAY_PRESENCE_TRACK_TTL_MS', type: 'number', default: 604800000, restartRequired: false, min: 60000 },
+    { key: 'GATEWAY_PRESENCE_TRACK_SUB_REFRESH_MS', type: 'number', default: 21600000, restartRequired: false, min: 60000 },
+    { key: 'GATEWAY_PRESENCE_TRACK_DRAFT_GAP_MS', type: 'number', default: 120000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_PRESENCE_TRACK_BURSTS_TAIL', type: 'number', default: 400, restartRequired: false, min: 10 },
     // QR / pairing
     { key: 'GATEWAY_QR_TTL_MS', type: 'number', default: 140000, restartRequired: true, min: 0 },
     { key: 'GATEWAY_PAIRING_CODE_TTL_MS', type: 'number', default: 180000, restartRequired: true, min: 0 },
