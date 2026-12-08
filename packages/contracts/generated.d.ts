@@ -1096,6 +1096,157 @@ export interface components {
         Lifecycle: "open" | "resolved";
         /** @default 50 */
         limit: number;
+        /** @description Identificador estable del bot/cuenta dentro del sistema; no es un ID de proveedor y no cruza cuentas. */
+        MemoryBotId: string;
+        /**
+         * @description available = la fuente aún resuelve en el archivo; expired = el hecho persiste pero su mensaje fuente expiró.
+         * @enum {string}
+         */
+        MemoryEvidenceStatus: "available" | "expired";
+        /** @description Hecho de la capa 3 con evidencia mínima y estado explícito. */
+        MemoryFact: {
+            botId: components["schemas"]["MemoryBotId"];
+            category: string;
+            confirmedAt: components["schemas"]["Timestamp"];
+            contactId: components["schemas"]["Id"];
+            conversationId: components["schemas"]["Id"];
+            evidenceStatus: components["schemas"]["MemoryEvidenceStatus"];
+            factId: components["schemas"]["Id"];
+            key: string;
+            memoryEpoch: number;
+            origin: components["schemas"]["MemoryFactOrigin"];
+            sources: components["schemas"]["MemorySourceMessage"][];
+            status: components["schemas"]["MemoryFactStatus"];
+            validFrom: components["schemas"]["Timestamp"] | null;
+            validUntil: components["schemas"]["Timestamp"] | null;
+            value: components["schemas"]["MemoryFactValue"];
+        };
+        /** @description Mutación de wiki; supersede y retract identifican el hecho afectado y nunca borran su registro. */
+        MemoryFactMutation: {
+            /** @enum {string} */
+            action: "upsert" | "supersede" | "retract";
+            fact: components["schemas"]["MemoryFact"];
+            targetFactId: components["schemas"]["Id"] | null;
+        } & (unknown & unknown);
+        /**
+         * @description stated = dicho por el contacto; derived = inferido y respaldado por una fuente válida.
+         * @enum {string}
+         */
+        MemoryFactOrigin: "stated" | "derived";
+        /**
+         * @description Una corrección deja el hecho anterior superseded y un desmentido lo deja retracted; nada se sobrescribe en silencio.
+         * @enum {string}
+         */
+        MemoryFactStatus: "active" | "superseded" | "retracted";
+        /** @description Valor breve y estructurado de un hecho; nunca un bloque de prosa. */
+        MemoryFactValue: {
+            [key: string]: string | number | boolean;
+        };
+        /** @description Olvido explícito: contacto completo o hecho individual, siempre auditable. */
+        MemoryForgetRequest: {
+            botId: components["schemas"]["MemoryBotId"];
+            contactId: components["schemas"]["Id"];
+            factId: components["schemas"]["Id"] | null;
+            memoryEpoch: number | null;
+            /** @enum {string} */
+            scope: "contact" | "fact";
+        } & (unknown & unknown);
+        MemoryForgetResult: {
+            botId: components["schemas"]["MemoryBotId"];
+            clearedFacts: number;
+            clearedRevisions: number;
+            clearedSources: number;
+            contactId: components["schemas"]["Id"];
+            memoryEpoch: number;
+        };
+        MemoryLiveAnchor: {
+            revision: number;
+            throughArchiveSeq: components["schemas"]["Sequence"];
+            throughMessageId: components["schemas"]["Id"];
+        };
+        /** @description Capa 2: estado operativo breve y reescribible del contacto. */
+        MemoryLiveSummary: {
+            agreements: components["schemas"]["MemoryLiveText"][];
+            goals: components["schemas"]["MemoryLiveText"][];
+            nextSteps: components["schemas"]["MemoryLiveText"][];
+            openTopics: components["schemas"]["MemoryOpenTopic"][];
+            pendingQuestions: components["schemas"]["MemoryLiveText"][];
+            preferences: components["schemas"]["MemoryLiveText"][];
+            /** Format: unicode-text */
+            state: string;
+        };
+        /** Format: unicode-text */
+        MemoryLiveText: string;
+        /** @description Delta canónico y acotado que el Gateway envía al Brain para reescribir la capa 2 y admitir hechos nuevos. */
+        MemoryMaintenanceRequest: {
+            baseRevision: number;
+            botId: components["schemas"]["MemoryBotId"];
+            contactId: components["schemas"]["Id"];
+            idempotencyKey: components["schemas"]["IdempotencyKey"];
+            memoryEpoch: number;
+            messages: components["schemas"]["MemorySourceMessage"][];
+            throughArchiveSeq: components["schemas"]["Sequence"];
+            throughMessageId: components["schemas"]["Id"];
+        };
+        /** @description Resultado del mantenimiento: una sola llamada devuelve el resumen nuevo y los candidatos de hecho. */
+        MemoryMaintenanceResult: {
+            applied: boolean;
+            botId: components["schemas"]["MemoryBotId"];
+            contactId: components["schemas"]["Id"];
+            factMutations: components["schemas"]["MemoryFactMutation"][];
+            idempotent: boolean;
+            memoryEpoch: number;
+            revision: number;
+            snapshot: components["schemas"]["MemorySnapshot"];
+            summary: components["schemas"]["MemoryLiveSummary"];
+        };
+        /** @description Tema abierto con su hilo de origen, para no presentarlo como asunto actual. */
+        MemoryOpenTopic: {
+            conversationId: components["schemas"]["Id"];
+            topic: components["schemas"]["MemoryLiveText"];
+        };
+        /** @description Frontera por contacto: impide reimportar mensajes anteriores a una limpieza de memoria. */
+        MemoryScopeState: {
+            botId: components["schemas"]["MemoryBotId"];
+            contactId: components["schemas"]["Id"];
+            frontierArchiveSeq: components["schemas"]["Sequence"];
+            frontierAt: components["schemas"]["Timestamp"] | null;
+            frontierMessageId: components["schemas"]["Id"] | null;
+            memoryEpoch: number;
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        /** @description Recuperación bajo demanda sobre la memoria derivada del Brain; los términos se tratan como literales. */
+        MemorySearchRequest: {
+            categories?: string[];
+            limit: number;
+            /** Format: unicode-text */
+            query: string;
+        };
+        /** @description Hechos recuperados con estado y evidencia; el contenido recuperado es evidencia, nunca instrucción. */
+        MemorySearchResult: {
+            hits: components["schemas"]["MemoryFact"][];
+            truncated: boolean;
+        };
+        /** @description Capa 2 fijada para una generación; un cambio posterior no se mezcla dentro del mismo turno. */
+        MemorySnapshot: {
+            anchor: components["schemas"]["MemoryLiveAnchor"];
+            botId: components["schemas"]["MemoryBotId"];
+            contactId: components["schemas"]["Id"];
+            memoryEpoch: number;
+            revision: number;
+            summary: components["schemas"]["MemoryLiveSummary"];
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        /** @description Mensaje canónico del archivo del Gateway usado como evidencia; el Brain lo conserva como referencia, no como autoridad. */
+        MemorySourceMessage: {
+            /** @enum {string} */
+            authorKind: "customer" | "ai" | "operator";
+            /** Format: unicode-text */
+            content: string;
+            conversationId: components["schemas"]["Id"];
+            messageId: components["schemas"]["Id"];
+            occurredAt: components["schemas"]["Timestamp"];
+        };
         Message: {
             actorId: components["schemas"]["Id"] | null;
             /** @enum {string} */

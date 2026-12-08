@@ -65,6 +65,9 @@ def _connect():
                 conn.execute("PRAGMA journal_mode = WAL")
                 conn.execute("PRAGMA synchronous = NORMAL")
                 conn.execute("PRAGMA secure_delete = ON")
+                # Las claves foráneas de la memoria contextual dependen de esta
+                # pragma; sin ella SQLite ignora los ON DELETE CASCADE.
+                conn.execute("PRAGMA foreign_keys = ON")
                 conn.execute(
                     """
                     CREATE TABLE IF NOT EXISTS messages (
@@ -112,6 +115,14 @@ def _connect():
                     """
                 )
                 conn.execute("INSERT OR IGNORE INTO reset_epoch VALUES (1, 0)")
+                # La memoria contextual derivada comparte esta conexión y este
+                # archivo: el reset de fábrica la purga en la misma transacción
+                # y la misma prueba de checkpoint. Import local para no crear
+                # un ciclo con el módulo que la consume.
+                from context_memory import CONTEXT_SCHEMA_STATEMENTS
+
+                for statement in CONTEXT_SCHEMA_STATEMENTS:
+                    conn.execute(statement)
                 conn.commit()
             except BaseException:
                 conn.close()
@@ -233,18 +244,52 @@ def reset_state(reset_id: str):
                     epoch = _epoch(conn)
                     messages = conn.execute("DELETE FROM messages").rowcount
                     generations = conn.execute("DELETE FROM generations").rowcount
+                    # La memoria contextual derivada se purga en la MISMA
+                    # transacción: si el reset fallara a medias, la memoria
+                    # derivada tampoco puede quedar a medias.
+                    from context_memory import purge_context_memory
+
+                    context = purge_context_memory(conn)
                     conn.execute(
                         "INSERT INTO reset_receipts (reset_id, epoch, messages, generations) VALUES (?, ?, ?, ?)",
                         (reset_id, epoch, messages, generations),
                     )
+                    conn.execute(
+                        "INSERT INTO reset_context_receipts (reset_id, facts, sources, revisions, scopes) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (
+                            reset_id,
+                            context["facts"],
+                            context["sources"],
+                            context["revisions"],
+                            context["scopes"],
+                        ),
+                    )
                 else:
                     epoch, messages, generations = receipt
+                    context_row = conn.execute(
+                        "SELECT facts, sources, revisions, scopes FROM reset_context_receipts WHERE reset_id = ?",
+                        (reset_id,),
+                    ).fetchone()
+                    if context_row is not None:
+                        context = {
+                            "facts": context_row["facts"],
+                            "sources": context_row["sources"],
+                            "revisions": context_row["revisions"],
+                            "scopes": context_row["scopes"],
+                        }
+                    else:
+                        context = {"facts": 0, "sources": 0, "revisions": 0, "scopes": 0}
             checkpoint = _checkpoint_wal(conn)
         finally:
             conn.execute("PRAGMA synchronous = NORMAL")
     return {
         "status": "ok", "resetId": reset_id, "epoch": epoch,
         "cleared": {"messages": messages, "generations": generations},
+        # La memoria contextual derivada se reporta aparte: el recibo que
+        # consume el Gateway conserva su forma estable y no persiste este
+        # detalle en su journal.
+        "clearedContext": context,
         "providers": {"policy": "preserve", "reset": False},
         "checkpoint": checkpoint,
     }
@@ -410,3 +455,92 @@ def get_db_stats():
         "max_messages": MAX_HISTORY_MESSAGES,
         "max_tokens": MAX_HISTORY_TOKENS,
     }
+
+
+# ---------------------------------------------------------------------------
+# Memoria contextual por contacto (F11.1)
+#
+# `memory.py` es el dueño de la conexión, del lock y de las transacciones;
+# `context_memory.py` solo opera sobre los datos. Estos envoltorios son la
+# única vía desde el resto del Brain hacia la memoria contextual.
+# ---------------------------------------------------------------------------
+
+
+def context_current_epoch(bot_id: str, contact_id: str) -> int:
+    from context_memory import current_contact_epoch
+
+    conn = _connect()
+    with _lock:
+        return current_contact_epoch(conn, bot_id, contact_id)
+
+
+def context_apply_maintenance(*, epoch=None, **kwargs):
+    """Aplica un delta canónico: reescribe la capa 2 y admite hechos."""
+    from context_memory import apply_maintenance
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn, epoch):
+        return apply_maintenance(conn, **kwargs)
+
+
+def context_snapshot(bot_id: str, contact_id: str, memory_epoch: int, revision=None):
+    from context_memory import get_snapshot
+
+    conn = _connect()
+    with _lock:
+        return get_snapshot(conn, bot_id, contact_id, memory_epoch, revision)
+
+
+def context_scope_state(bot_id: str, contact_id: str, memory_epoch: int):
+    from context_memory import get_scope_state
+
+    conn = _connect()
+    with _lock:
+        return get_scope_state(conn, bot_id, contact_id, memory_epoch)
+
+
+def context_search_facts(*, bot_id, contact_id, memory_epoch, query, limit, categories=None):
+    from context_memory import search_facts
+
+    conn = _connect()
+    with _lock:
+        return search_facts(
+            conn,
+            bot_id=bot_id,
+            contact_id=contact_id,
+            memory_epoch=memory_epoch,
+            query=query,
+            limit=limit,
+            categories=categories,
+        )
+
+
+def context_forget(*, bot_id, contact_id, memory_epoch=None, fact_id=None):
+    from context_memory import forget
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        return forget(
+            conn,
+            bot_id=bot_id,
+            contact_id=contact_id,
+            memory_epoch=memory_epoch,
+            fact_id=fact_id,
+        )
+
+
+def context_bump_epoch(*, bot_id, contact_id):
+    """Limpieza de memoria del contacto: sube su epoch y borra sus derivadas."""
+    from context_memory import bump_contact_epoch
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        return bump_contact_epoch(conn, bot_id, contact_id)
+
+
+def context_stats():
+    from context_memory import context_stats as stats
+
+    conn = _connect()
+    with _lock:
+        return stats(conn)

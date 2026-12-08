@@ -1,11 +1,13 @@
 # ADR-010 — Memoria contextual por contacto en tres capas
 
-Estado: **propuesta de diseño** (2026-12-07). Documenta una decisión de diseño
-acordada con el usuario; **no declara ninguna implementación runtime**. El
-comportamiento vigente del producto sigue siendo el descrito en
-[ARCHITECTURE.md](../ARCHITECTURE.md). La especificación asociada es
-[SPEC-MEMORIA-CONTEXTUAL-V1.md](../SPEC-MEMORIA-CONTEXTUAL-V1.md) y tampoco
-tiene código asociado todavía.
+Estado: **adoptada** (2026-12-07). La decisión de diseño está acordada con el
+usuario. La primera fase (F11.1: contratos, tablas derivadas, epoch por
+contacto, repositorios y pruebas) está implementada con evidencia propia en
+[F11.1-MEMORIA-CONTEXTUAL.md](../F11.1-MEMORIA-CONTEXTUAL.md). **Esta ADR no
+declara ninguna capacidad visible al usuario**: la memoria contextual todavía no
+participa en el turno de respuesta. El comportamiento vigente del producto sigue
+siendo el descrito en [ARCHITECTURE.md](../ARCHITECTURE.md). La especificación
+asociada es [SPEC-MEMORIA-CONTEXTUAL-V1.md](../SPEC-MEMORIA-CONTEXTUAL-V1.md).
 Complementa: ADR-001 (hub multicanal), ADR-002 (procesos y planos), ADR-003 (dueño
 único del transporte), ADR-004 (resiliencia), ADR-005 (plataforma de
 conversaciones), ADR-006 (admisión durable), ADR-009 (efectos externos).
@@ -67,6 +69,12 @@ Consecuencias aceptadas: un mismo contacto con varios chats dentro de un bot
 comparte las capas 2 y 3; la capa 1 nunca cruza conversación. Cada tema abierto
 conserva el `conversationId` de origen para no presentar como actual un asunto
 perteneciente a otro hilo.
+
+El aislamiento es **estructural, no solo de filtro**: la clave de un hecho es
+`(bot/cuenta, contactId, memoryEpoch, factId)` y la idempotencia se indexa por
+`(bot/cuenta, contactId, memoryEpoch, idempotencyKey)`. Así, dos contactos que
+compartan `factId` o clave de idempotencia no pueden pisarse ni recibir el
+resultado del otro, aunque el filtro de las consultas los separe.
 
 ### 3. Capa 1: ventana actual, no copia
 

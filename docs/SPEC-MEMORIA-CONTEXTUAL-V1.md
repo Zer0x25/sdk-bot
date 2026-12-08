@@ -1,8 +1,12 @@
 # SPEC-MEMORIA-CONTEXTUAL-V1 — Memoria contextual por contacto en tres capas
 
-Fecha: 2026-12-07. Estado: **especificación de diseño**, sin implementación
-runtime asociada. Ningún contrato descrito aquí está en `packages/contracts`, no
-existe endpoint, tabla ni prueba que lo respalde todavía. La decisión de
+Fecha: 2026-12-07. Estado: **especificación de diseño con F11.1 implementada**.
+Los contratos, las tablas derivadas, el epoch por contacto y los repositorios ya
+existen en código y tienen pruebas; lo que sigue describing sin implementar es
+el mantenimiento coalescido (F11.2), la recuperación con FTS5 y la expiración de
+evidencia (F11.3), la herramienta `memory.search` integrada en el turno (F11.4) y
+la activación gradual (F11.5). Evidencia de la fase cerrada:
+[F11.1-MEMORIA-CONTEXTUAL.md](F11.1-MEMORIA-CONTEXTUAL.md). La decisión de
 diseño está en [ADR-010](adr/010-memoria-contextual-tres-capas.md).
 Complementa [ARCHITECTURE.md](ARCHITECTURE.md), [ADR-005](adr/005-plataforma-conversaciones.md)
 y [SPEC-OPERATIVA-V1.md](SPEC-OPERATIVA-V1.md).
@@ -48,6 +52,15 @@ memoria: solo arma lotes canónicos y conserva el ancla de versión.
   incrementa; toda escritura con epoch anterior se rechaza.
 - Cada lectura, escritura, búsqueda y borrado valida bot, contacto y epoch. Un
   fallo de esa validación se registra y no se reintenta con otra clave.
+- **La clave de un hecho es `(botId, contactId, memoryEpoch, factId)`, no el
+  `factId` solo.** El `factId` identifica el hecho dentro de su alcance, no la
+  fila: dos contactos pueden usar el mismo `factId` sin pisarse y el olvido de
+  uno no alcanza al homónimo del otro. La evidencia hereda esa clave y depende
+  del hecho por clave foránea, de modo que no puede quedar huérfana.
+- **La idempotencia es por alcance.** La clave de recibo es
+  `(botId, contactId, memoryEpoch, idempotencyKey)`: repetir un delta devuelve
+  el mismo resultado, y dos contactos que compartan clave de idempotencia
+  reciben cada uno su propio resultado.
 
 ### 3.1 Alcance por capa
 
@@ -286,10 +299,14 @@ La wiki persiste más que el historial. Consecuencias asumidas y comunicables:
 3. El borrado del contacto y el factory reset sí eliminan la wiki.
 4. `/limpiar memoria` es la vía ordinaria para dejar de conservar lo aprendido.
 
-## 13. Escenarios de aceptación (futuros)
+## 13. Escenarios de aceptación
 
-Son expectativas de aceptación, no resultados de pruebas del producto. Ninguno
-está verificado todavía.
+Son expectativas de aceptación. Ninguna está verificada como comportamiento de
+producto; F11.1 aporta cobertura de pruebas solo a una parte de ellas (M-04,
+M-05, M-06, M-08, M-09, M-14, M-18 y M-20) sobre el repositorio de memoria, sin
+que la memoria participe todavía en el turno de respuesta. M-06 incluye el caso
+de dos contactos que comparten `factId` o clave de idempotencia: el aislamiento
+está probado sobre la clave real, no solo sobre el filtro de las consultas.
 
 | # | Escenario | Resultado esperado |
 |---|---|---|
@@ -314,15 +331,24 @@ está verificado todavía.
 | M-19 | Presupuesto | Tokens, latencia y llamadas dentro del techo definido |
 | M-20 | Forget del contacto | Toda su memoria derivada desaparece |
 
-## 14. Implementación por fases (no realizada)
+## 14. Implementación por fases
 
-- **F11.1:** contratos, tablas derivadas, epoch, repositorios y pruebas de
-  aislamiento.
+- **F11.1: implementada.** Contratos (`MemoryBotId`, `MemoryFact`,
+  `MemoryFactMutation`, `MemoryMaintenanceRequest`, `MemoryMaintenanceResult`,
+  `MemorySnapshot`, `MemoryScopeState`, `MemorySearchRequest`,
+  `MemorySearchResult`, `MemoryForgetRequest`, `MemoryForgetResult` y sus
+  piezas), tablas derivadas en `brain/memory.db`, `memoryEpoch` por contacto,
+  repositorios y pruebas de aislamiento. La clave de un hecho incluye bot,
+  contacto y epoch, y la idempotencia es por alcance. Evidencia:
+  [F11.1-MEMORIA-CONTEXTUAL.md](F11.1-MEMORIA-CONTEXTUAL.md).
 - **F11.2:** mantenimiento incremental coalescido y resumen vivo.
-- **F11.3:** wiki, FTS5, evidencia, supersesión/retracción, limpieza y olvido.
+- **F11.3:** wiki con FTS5/BM25, evidencia, supersesión/retracción, cuotas,
+  limpieza, olvido selectivo y expiración de evidencia.
 - **F11.4:** `memory.search`, plan/final reanudable e integración con
   GenerateReply.
 - **F11.5:** inspección mínima, métricas, evaluaciones sintéticas y activación
   gradual.
 
-Cada fase exige su propia evidencia y su commit. Nada de esto está implementado.
+Cada fase exige su propia evidencia y su commit. F11.1 no cambia el
+comportamiento visible: la memoria contextual todavía no participa en el turno
+de respuesta.

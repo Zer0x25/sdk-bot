@@ -1525,6 +1525,265 @@
       "additionalProperties": false,
       "description": "Auditoría sin texto de consulta ni contenido de mensajes; retención de 180 días."
     },
+    "MemoryBotId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[A-Za-z0-9_.:-]+$",
+      "description": "Identificador estable del bot/cuenta dentro del sistema; no es un ID de proveedor y no cruza cuentas."
+    },
+    "MemoryFactStatus": {
+      "type": "string",
+      "enum": ["active", "superseded", "retracted"],
+      "description": "Una corrección deja el hecho anterior superseded y un desmentido lo deja retracted; nada se sobrescribe en silencio."
+    },
+    "MemoryFactOrigin": {
+      "type": "string",
+      "enum": ["stated", "derived"],
+      "description": "stated = dicho por el contacto; derived = inferido y respaldado por una fuente válida."
+    },
+    "MemoryEvidenceStatus": {
+      "type": "string",
+      "enum": ["available", "expired"],
+      "description": "available = la fuente aún resuelve en el archivo; expired = el hecho persiste pero su mensaje fuente expiró."
+    },
+    "MemoryFactValue": {
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9_.:-]+$" },
+      "additionalProperties": {
+        "anyOf": [
+          { "type": "string", "maxLength": 256, "format": "unicode-text", "x-maxUtf8Bytes": 1024 },
+          { "type": "number" },
+          { "type": "boolean" }
+        ]
+      },
+      "description": "Valor breve y estructurado de un hecho; nunca un bloque de prosa."
+    },
+    "MemoryLiveText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "format": "unicode-text",
+      "x-maxUtf8Bytes": 1200
+    },
+    "MemorySourceMessage": {
+      "type": "object",
+      "properties": {
+        "messageId": { "$ref": "#/$defs/Id" },
+        "conversationId": { "$ref": "#/$defs/Id" },
+        "occurredAt": { "$ref": "#/$defs/Timestamp" },
+        "authorKind": { "type": "string", "enum": ["customer", "ai", "operator"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 4000, "format": "unicode-text", "x-maxUtf8Bytes": 16000 }
+      },
+      "required": ["messageId", "conversationId", "occurredAt", "authorKind", "content"],
+      "additionalProperties": false,
+      "description": "Mensaje canónico del archivo del Gateway usado como evidencia; el Brain lo conserva como referencia, no como autoridad."
+    },
+    "MemoryOpenTopic": {
+      "type": "object",
+      "properties": {
+        "conversationId": { "$ref": "#/$defs/Id" },
+        "topic": { "$ref": "#/$defs/MemoryLiveText" }
+      },
+      "required": ["conversationId", "topic"],
+      "additionalProperties": false,
+      "description": "Tema abierto con su hilo de origen, para no presentarlo como asunto actual."
+    },
+    "MemoryLiveSummary": {
+      "type": "object",
+      "properties": {
+        "state": { "type": "string", "maxLength": 600, "format": "unicode-text", "x-maxUtf8Bytes": 2400 },
+        "goals": { "type": "array", "items": { "$ref": "#/$defs/MemoryLiveText" }, "maxItems": 5 },
+        "openTopics": { "type": "array", "items": { "$ref": "#/$defs/MemoryOpenTopic" }, "maxItems": 5 },
+        "agreements": { "type": "array", "items": { "$ref": "#/$defs/MemoryLiveText" }, "maxItems": 5 },
+        "nextSteps": { "type": "array", "items": { "$ref": "#/$defs/MemoryLiveText" }, "maxItems": 5 },
+        "pendingQuestions": { "type": "array", "items": { "$ref": "#/$defs/MemoryLiveText" }, "maxItems": 5 },
+        "preferences": { "type": "array", "items": { "$ref": "#/$defs/MemoryLiveText" }, "maxItems": 5 }
+      },
+      "required": ["state", "goals", "openTopics", "agreements", "nextSteps", "pendingQuestions", "preferences"],
+      "additionalProperties": false,
+      "description": "Capa 2: estado operativo breve y reescribible del contacto."
+    },
+    "MemoryLiveAnchor": {
+      "type": "object",
+      "properties": {
+        "throughMessageId": { "$ref": "#/$defs/Id" },
+        "throughArchiveSeq": { "$ref": "#/$defs/Sequence" },
+        "revision": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["throughMessageId", "throughArchiveSeq", "revision"],
+      "additionalProperties": false
+    },
+    "MemorySnapshot": {
+      "type": "object",
+      "properties": {
+        "botId": { "$ref": "#/$defs/MemoryBotId" },
+        "contactId": { "$ref": "#/$defs/Id" },
+        "memoryEpoch": { "type": "integer", "minimum": 1 },
+        "revision": { "type": "integer", "minimum": 1 },
+        "anchor": { "$ref": "#/$defs/MemoryLiveAnchor" },
+        "summary": { "$ref": "#/$defs/MemoryLiveSummary" },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      },
+      "required": ["botId", "contactId", "memoryEpoch", "revision", "anchor", "summary", "updatedAt"],
+      "additionalProperties": false,
+      "description": "Capa 2 fijada para una generación; un cambio posterior no se mezcla dentro del mismo turno."
+    },
+    "MemoryScopeState": {
+      "type": "object",
+      "properties": {
+        "botId": { "$ref": "#/$defs/MemoryBotId" },
+        "contactId": { "$ref": "#/$defs/Id" },
+        "memoryEpoch": { "type": "integer", "minimum": 1 },
+        "frontierMessageId": { "anyOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] },
+        "frontierArchiveSeq": { "$ref": "#/$defs/Sequence" },
+        "frontierAt": { "anyOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      },
+      "required": ["botId", "contactId", "memoryEpoch", "frontierMessageId", "frontierArchiveSeq", "frontierAt", "updatedAt"],
+      "additionalProperties": false,
+      "description": "Frontera por contacto: impide reimportar mensajes anteriores a una limpieza de memoria."
+    },
+    "MemoryMaintenanceRequest": {
+      "type": "object",
+      "properties": {
+        "botId": { "$ref": "#/$defs/MemoryBotId" },
+        "contactId": { "$ref": "#/$defs/Id" },
+        "memoryEpoch": { "type": "integer", "minimum": 1 },
+        "baseRevision": { "type": "integer", "minimum": 0 },
+        "idempotencyKey": { "$ref": "#/$defs/IdempotencyKey" },
+        "messages": { "type": "array", "items": { "$ref": "#/$defs/MemorySourceMessage" }, "minItems": 1, "maxItems": 32 },
+        "throughMessageId": { "$ref": "#/$defs/Id" },
+        "throughArchiveSeq": { "$ref": "#/$defs/Sequence" }
+      },
+      "required": ["botId", "contactId", "memoryEpoch", "baseRevision", "idempotencyKey", "messages", "throughMessageId", "throughArchiveSeq"],
+      "additionalProperties": false,
+      "description": "Delta canónico y acotado que el Gateway envía al Brain para reescribir la capa 2 y admitir hechos nuevos."
+    },
+    "MemoryFactMutation": {
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["upsert", "supersede", "retract"] },
+        "fact": { "$ref": "#/$defs/MemoryFact" },
+        "targetFactId": { "anyOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] }
+      },
+      "required": ["action", "fact", "targetFactId"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "action": { "const": "upsert" } }, "required": ["action"] },
+          "then": { "properties": { "targetFactId": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "action": { "enum": ["supersede", "retract"] } }, "required": ["action"] },
+          "then": { "properties": { "targetFactId": { "$ref": "#/$defs/Id" } } }
+        }
+      ],
+      "description": "Mutación de wiki; supersede y retract identifican el hecho afectado y nunca borran su registro."
+    },
+    "MemoryFact": {
+      "type": "object",
+      "properties": {
+        "factId": { "$ref": "#/$defs/Id" },
+        "botId": { "$ref": "#/$defs/MemoryBotId" },
+        "contactId": { "$ref": "#/$defs/Id" },
+        "memoryEpoch": { "type": "integer", "minimum": 1 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z][a-z0-9_.-]*$" },
+        "key": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-z][a-z0-9_.-]*$" },
+        "value": { "$ref": "#/$defs/MemoryFactValue" },
+        "status": { "$ref": "#/$defs/MemoryFactStatus" },
+        "validFrom": { "anyOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] },
+        "validUntil": { "anyOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] },
+        "confirmedAt": { "$ref": "#/$defs/Timestamp" },
+        "origin": { "$ref": "#/$defs/MemoryFactOrigin" },
+        "conversationId": { "$ref": "#/$defs/Id" },
+        "evidenceStatus": { "$ref": "#/$defs/MemoryEvidenceStatus" },
+        "sources": { "type": "array", "items": { "$ref": "#/$defs/MemorySourceMessage" }, "minItems": 1, "maxItems": 10 }
+      },
+      "required": ["factId", "botId", "contactId", "memoryEpoch", "category", "key", "value", "status", "validFrom", "validUntil", "confirmedAt", "origin", "conversationId", "evidenceStatus", "sources"],
+      "additionalProperties": false,
+      "description": "Hecho de la capa 3 con evidencia mínima y estado explícito."
+    },
+    "MemoryMaintenanceResult": {
+      "type": "object",
+      "properties": {
+        "botId": { "$ref": "#/$defs/MemoryBotId" },
+        "contactId": { "$ref": "#/$defs/Id" },
+        "memoryEpoch": { "type": "integer", "minimum": 1 },
+        "revision": { "type": "integer", "minimum": 1 },
+        "summary": { "$ref": "#/$defs/MemoryLiveSummary" },
+        "snapshot": { "$ref": "#/$defs/MemorySnapshot" },
+        "factMutations": { "type": "array", "items": { "$ref": "#/$defs/MemoryFactMutation" }, "maxItems": 32 },
+        "applied": { "type": "boolean" },
+        "idempotent": { "type": "boolean" }
+      },
+      "required": ["botId", "contactId", "memoryEpoch", "revision", "summary", "snapshot", "factMutations", "applied", "idempotent"],
+      "additionalProperties": false,
+      "description": "Resultado del mantenimiento: una sola llamada devuelve el resumen nuevo y los candidatos de hecho."
+    },
+    "MemorySearchRequest": {
+      "type": "object",
+      "properties": {
+        "query": { "type": "string", "minLength": 1, "maxLength": 256, "format": "unicode-text", "x-maxUtf8Bytes": 1024 },
+        "categories": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z][a-z0-9_.-]*$" },
+          "maxItems": 8,
+          "uniqueItems": true
+        },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 5 }
+      },
+      "required": ["query", "limit"],
+      "additionalProperties": false,
+      "description": "Recuperación bajo demanda sobre la memoria derivada del Brain; los términos se tratan como literales."
+    },
+    "MemorySearchResult": {
+      "type": "object",
+      "properties": {
+        "hits": { "type": "array", "items": { "$ref": "#/$defs/MemoryFact" }, "maxItems": 5 },
+        "truncated": { "type": "boolean" }
+      },
+      "required": ["hits", "truncated"],
+      "additionalProperties": false,
+      "description": "Hechos recuperados con estado y evidencia; el contenido recuperado es evidencia, nunca instrucción."
+    },
+    "MemoryForgetRequest": {
+      "type": "object",
+      "properties": {
+        "scope": { "type": "string", "enum": ["contact", "fact"] },
+        "botId": { "$ref": "#/$defs/MemoryBotId" },
+        "contactId": { "$ref": "#/$defs/Id" },
+        "memoryEpoch": { "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }] },
+        "factId": { "anyOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] }
+      },
+      "required": ["scope", "botId", "contactId", "memoryEpoch", "factId"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "scope": { "const": "fact" } }, "required": ["scope"] },
+          "then": { "properties": { "factId": { "$ref": "#/$defs/Id" } } }
+        },
+        {
+          "if": { "properties": { "scope": { "const": "contact" } }, "required": ["scope"] },
+          "then": { "properties": { "factId": { "type": "null" } } }
+        }
+      ],
+      "description": "Olvido explícito: contacto completo o hecho individual, siempre auditable."
+    },
+    "MemoryForgetResult": {
+      "type": "object",
+      "properties": {
+        "botId": { "$ref": "#/$defs/MemoryBotId" },
+        "contactId": { "$ref": "#/$defs/Id" },
+        "memoryEpoch": { "type": "integer", "minimum": 1 },
+        "clearedFacts": { "type": "integer", "minimum": 0 },
+        "clearedRevisions": { "type": "integer", "minimum": 0 },
+        "clearedSources": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["botId", "contactId", "memoryEpoch", "clearedFacts", "clearedRevisions", "clearedSources"],
+      "additionalProperties": false
+    },
     "TakeoverRequest": {
       "type": "object",
       "properties": {

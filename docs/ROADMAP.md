@@ -543,7 +543,7 @@ comprensible si el archivo expiró o no está disponible.
 
 **Aceptación:** asistencia comprobable que respeta control humano y permisos.
 
-## Fase 11 — Memoria contextual por contacto (diseñada, no implementada)
+## Fase 11 — Memoria contextual por contacto (en curso)
 
 **Depende de:** contexto/autoría robustos (F5.7), semántica de herramientas de
 solo lectura (F10.2) e índice FTS (F9.3). Decisión de diseño:
@@ -553,10 +553,14 @@ solo lectura (F10.2) e índice FTS (F9.3). Decisión de diseño:
 Objetivo: memoria en tres capas por contacto verificado dentro de cada
 bot/cuenta: ventana actual (autoridad del archivo), memoria viva reescribible y
 wiki de hechos con evidencia, recuperable bajo demanda por el bot con una
-llamada extra acotada. Ninguna casilla de esta fase está completada.
+llamada extra acotada. F11.1 está implementada y probada; las capas siguen sin
+integrarse en el turno de respuesta.
 
-- [ ] F11.1: contratos, tablas derivadas, `memoryEpoch`, repositorios y pruebas
-  de aislamiento entre contactos, bots, canales y conversaciones.
+- [x] F11.1: contratos, tablas derivadas, `memoryEpoch`, repositorios y pruebas
+  de aislamiento entre contactos, bots, canales y conversaciones. La clave de
+  un hecho es `(bot, contacto, epoch, factId)` y la idempotencia es por alcance,
+  de modo que el aislamiento es estructural y no solo un filtro.
+  [Evidencia F11.1](F11.1-MEMORIA-CONTEXTUAL.md).
 - [ ] F11.2: mantenimiento incremental coalescido, una llamada por ciclo, y
   resumen vivo reescribible con presupuesto.
 - [ ] F11.3: wiki de hechos con evidencia, FTS5, supersesión/retracción,

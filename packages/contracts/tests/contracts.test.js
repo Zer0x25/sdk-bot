@@ -342,3 +342,105 @@ test('AI provider DTO exposes per-model verification without secrets', () => {
   const { models, ...withoutModels } = provider;
   reject('AIProvider', withoutModels);
 });
+
+test('memory scope is keyed by bot, verified contact and epoch', () => {
+  accept('MemoryBotId', 'single');
+  accept('MemoryBotId', 'acct:eu-1');
+  for (const value of ['', 'a b', 'a/b', 'x'.repeat(81), 'ñ', 'a'.repeat(0)]) reject('MemoryBotId', value);
+  const scope = {
+    botId: 'single', contactId: id(10), memoryEpoch: 1,
+    frontierMessageId: null, frontierArchiveSeq: '0', frontierAt: null, updatedAt: now,
+  };
+  accept('MemoryScopeState', scope);
+  reject('MemoryScopeState', { ...scope, contactId: 'not-a-contact' });
+  reject('MemoryScopeState', { ...scope, memoryEpoch: 0 });
+  reject('MemoryScopeState', { ...scope, memoryEpoch: '1' });
+  reject('MemoryScopeState', { ...scope, extra: 'field' });
+  accept('MemorySnapshot', {
+    botId: 'single', contactId: id(10), memoryEpoch: 1, revision: 3,
+    anchor: { throughMessageId: id(11), throughArchiveSeq: '42', revision: 3 },
+    summary: {
+      state: 'Contacto consulta precios', goals: ['Confirmar stock'],
+      openTopics: [{ conversationId: id(12), topic: 'Precios' }],
+      agreements: [], nextSteps: [], pendingQuestions: ['¿Para qué fecha?'], preferences: [],
+    },
+    updatedAt: now,
+  });
+  reject('MemorySnapshot', {
+    botId: 'single', contactId: id(10), memoryEpoch: 1, revision: 0,
+    anchor: { throughMessageId: id(11), throughArchiveSeq: '42', revision: 0 },
+    summary: { state: 'x', goals: [], openTopics: [], agreements: [], nextSteps: [], pendingQuestions: [], preferences: [] },
+    updatedAt: now,
+  });
+});
+
+test('memory facts require sources and keep superseded or retracted history', () => {
+  const source = {
+    messageId: id(20), conversationId: id(21), occurredAt: now,
+    authorKind: 'customer', content: 'Prefiero español',
+  };
+  accept('MemorySourceMessage', source);
+  reject('MemorySourceMessage', { ...source, authorKind: 'external_self' });
+  const fact = {
+    factId: id(22), botId: 'single', contactId: id(10), memoryEpoch: 1,
+    category: 'preference', key: 'preference.language', value: { language: 'es' },
+    status: 'active', validFrom: now, validUntil: null, confirmedAt: now, origin: 'stated',
+    conversationId: id(21), evidenceStatus: 'available', sources: [source],
+  };
+  accept('MemoryFact', fact);
+  reject('MemoryFact', { ...fact, sources: [] });
+  reject('MemoryFact', { ...fact, status: 'deleted' });
+  reject('MemoryFact', { ...fact, origin: 'inferred' });
+  reject('MemoryFact', { ...fact, category: 'Preference' });
+  reject('MemoryFact', { ...fact, value: { secret: 'x'.repeat(300) } });
+  reject('MemoryFact', { ...fact, value: { nested: { deep: true } } });
+  accept('MemoryFact', { ...fact, value: { language: 'es', priority: 2, verified: true } });
+  accept('MemoryFact', { ...fact, status: 'superseded' });
+  accept('MemoryFact', { ...fact, status: 'retracted', evidenceStatus: 'expired' });
+  accept('MemoryFactMutation', { action: 'supersede', fact: { ...fact, status: 'superseded' }, targetFactId: id(22) });
+  accept('MemoryFactMutation', { action: 'retract', fact: { ...fact, status: 'retracted' }, targetFactId: id(22) });
+  reject('MemoryFactMutation', { action: 'delete', fact, targetFactId: id(22) });
+  reject('MemoryFactMutation', { action: 'supersede', fact, targetFactId: null });
+});
+
+test('memory maintenance and search stay bounded and on-demand', () => {
+  const source = {
+    messageId: id(30), conversationId: id(31), occurredAt: now,
+    authorKind: 'customer', content: 'Precio del viernes',
+  };
+  const request = {
+    botId: 'single', contactId: id(10), memoryEpoch: 1, baseRevision: 2,
+    idempotencyKey: 'synthetic-memory-key-01', messages: [source],
+    throughMessageId: source.messageId, throughArchiveSeq: '9007199254740993',
+  };
+  accept('MemoryMaintenanceRequest', request);
+  reject('MemoryMaintenanceRequest', { ...request, messages: [] });
+  reject('MemoryMaintenanceRequest', { ...request, messages: Array(33).fill(source) });
+  reject('MemoryMaintenanceRequest', { ...request, idempotencyKey: 'short' });
+  reject('MemoryMaintenanceRequest', { ...request, throughArchiveSeq: 9007199254740993 });
+  reject('MemoryMaintenanceRequest', { ...request, memoryEpoch: 0 });
+  accept('MemorySearchRequest', { query: 'precio viernes', limit: 3 });
+  accept('MemorySearchRequest', { query: 'precio', categories: ['preference'], limit: 5 });
+  reject('MemorySearchRequest', { query: '', limit: 3 });
+  reject('MemorySearchRequest', { query: 'x'.repeat(257), limit: 3 });
+  reject('MemorySearchRequest', { query: 'precio', limit: 0 });
+  reject('MemorySearchRequest', { query: 'precio', limit: 6 });
+  reject('MemorySearchRequest', { query: 'precio', limit: 3, categories: ['Preferencia'] });
+  reject('MemorySearchRequest', { query: 'precio', limit: 3, categories: ['a', 'a'] });
+  accept('MemorySearchResult', { hits: [], truncated: false });
+  reject('MemorySearchResult', { hits: [], truncated: false, query: 'texto de consulta' });
+});
+
+test('memory forget requires an explicit scope and epoch-aware contact', () => {
+  accept('MemoryForgetRequest', { scope: 'contact', botId: 'single', contactId: id(10), memoryEpoch: null, factId: null });
+  accept('MemoryForgetRequest', { scope: 'fact', botId: 'single', contactId: id(10), memoryEpoch: 2, factId: id(22) });
+  reject('MemoryForgetRequest', { scope: 'fact', botId: 'single', contactId: id(10), memoryEpoch: 2, factId: null });
+  reject('MemoryForgetRequest', { scope: 'contact', botId: 'single', contactId: id(10), memoryEpoch: 2, factId: id(22) });
+  reject('MemoryForgetRequest', { scope: 'all', botId: 'single', contactId: id(10), memoryEpoch: null, factId: null });
+  accept('MemoryForgetResult', {
+    botId: 'single', contactId: id(10), memoryEpoch: 3, clearedFacts: 4, clearedRevisions: 2, clearedSources: 7,
+  });
+  reject('MemoryForgetResult', {
+    botId: 'single', contactId: id(10), memoryEpoch: 3, clearedFacts: -1, clearedRevisions: 2, clearedSources: 7,
+  });
+});

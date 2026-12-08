@@ -3619,3 +3619,84 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   memoria, tablas derivadas con `memoryEpoch` en la DB del Brain, repositorios y
   pruebas de aislamiento entre contactos, bots, canales y conversaciones, con su
   propio commit y evidencia.
+
+## F11.1 — Memoria contextual por contacto: contratos, tablas y repositorios — 2026-12-07
+
+- Objetivo del usuario (continuación del diseño cerrado en la unidad anterior):
+  materializar la memoria de tres capas por contacto. Esta unidad entrega el
+  cimiento — contratos, tablas, epoch y repositorios — **sin cambiar el
+  comportamiento visible**: la memoria contextual todavía no participa en el
+  turno de respuesta.
+- Decisiones tomadas al implementar, todas ya contenidas en ADR-010 y la spec:
+  la memoria contextual comparte la **misma conexión y el mismo archivo**
+  `brain/memory.db` del Brain, de modo que el factory reset purga mensajes,
+  generaciones y memoria derivada en **una sola transacción** con la misma
+  prueba de epoch y el mismo checkpoint WAL; como no hay base nueva, el
+  inventario de `factoryReset.js`/`resetInventory.js` y el `.gitignore` no
+  cambian.
+- El detalle de la purga se reporta en `clearedContext`, campo **nuevo y
+  separado** de `cleared`. El recibo que consume el Gateway conserva su forma
+  estable (`{messages, generations}`), así que `brainResetReceipt.js` y
+  `resetJournal.js` no se tocaron y sus validadores siguen siendo válidos.
+- `memoryEpoch` es **monotónico por contacto** (`memory_epochs` con PK
+  `(bot_id, contact_id)`), no global: limpiar la memoria de un contacto no
+  invalida la de otro. Toda escritura con epoch anterior se rechaza con
+  `MEMORY_EPOCH_STALE`.
+- La recuperación de F11.1 es de **claves estructuradas** (categoría, clave,
+  tokens del valor y del texto de evidencia) con orden determinista, no FTS5 ni
+  BM25: eso pertenece a F11.3 y no se añadió infraestructura prematura. Los
+  términos se normalizan sin tildes para que "espanol" y "español" sean la misma
+  consulta.
+- La pertenencia de la fuente se valida con contenido, no solo con el ID: una
+  copia reescrita del mensaje se rechaza con `MEMORY_SOURCE_CONTENT_MISMATCH`.
+  La supersesión marca el hecho anterior `superseded` sin perder valor ni
+  evidencia; la retracción marca `retracted` sin borrar el registro y lo
+  retractado no aparece en la búsqueda.
+- **Aislamiento corregido durante la verificación.** El primer diseño usaba
+  `fact_id` como clave primaria global de `memory_facts` y como clave única del
+  recibo de idempotencia. Una prueba nueva (`test_idempotency_key_does_not_leak_between_contacts`)
+  destapó que dos contactos que comparten clave se pisaban: el hecho del segundo
+  sobrescribía el del primero y el recibo de idempotencia devolvía el resultado
+  ajeno. La clave real de un hecho es ahora
+  `(bot_id, contact_id, memory_epoch, fact_id)`, el recibo se indexa por
+  `(bot_id, contact_id, memory_epoch, idempotency_key)` y la evidencia hereda
+  esa clave con clave foránea (`PRAGMA foreign_keys = ON`), de modo que no
+  puede quedar huérfana. Como F11.1 no estaba publicada, la base local
+  `brain/memory.db` no tenía tablas de contexto y no hizo falta migración de
+  datos; el cambio de forma de clave queda registrado aquí porque afecta a
+  cualquier base creada entre la primera versión y esta.
+- **El `upsert` ya no sobrescribe en silencio.** La revisión detectó que un
+  `upsert` sobre un `factId` existente ejecutaba un `ON CONFLICT DO UPDATE` que
+  perdía el valor y la evidencia anteriores, contradiciendo la regla de la spec
+  §6.2 ("nada se sobrescribe en silencio"). Ahora el `upsert` solo crea y se
+  rechaza con `MEMORY_FACT_ALREADY_EXISTS` si el hecho ya existe; corregir exige
+  `supersede`, que conserva el valor anterior. Registrado como BUG-101.
+- Archivos: `packages/contracts/schema.json` (+20 `$defs`),
+  `packages/contracts/openapi.json` (+20 refs), `packages/contracts/generated.d.ts`
+  (regenerado), `packages/contracts/tests/contracts.test.js` (+4 pruebas),
+  `packages/contracts/tests/types.ts`, `apps/brain/context_memory.py` (nuevo),
+  `apps/brain/tests/test_context_memory.py` (nuevo), `apps/brain/memory.py`
+  (envoltorios `context_*` y purga atómica), `apps/brain/models.py` (20 modelos),
+  `apps/brain/config.py` (3 tunables), `.env.tuning`.
+- Verificación: `cd apps/brain && ../../brain/venv/bin/ruff check .` sin
+  hallazgos; `pytest tests/ -q` con **137 pruebas en verde**, incluidas las 26
+  nuevas de aislamiento (contactos, bots, epoch, idempotencia, evidencia,
+  supersesión, retracción, limpieza, olvido, reset con replay, filtro por
+  categoría y truncamiento); `cd packages/contracts && npm run check` con 24
+  pruebas en verde y sin deriva de `generated.d.ts`; `npm run check` en la raíz
+  sin fallos; `cd apps/gateway && npm run check` completo con **677 pruebas en
+  verde**.
+- Documentación: nueva evidencia [F11.1-MEMORIA-CONTEXTUAL.md](F11.1-MEMORIA-CONTEXTUAL.md);
+  `ROADMAP.md` marca F11.1 como hecha y la Fase 11 como "en curso";
+  `SPEC-MEMORIA-CONTEXTUAL-V1.md` refleja que F11.1 está implementada y que los
+  escenarios M-01..M-20 siguen siendo expectativas; `ADR-010` pasa de
+  "propuesta de diseño" a "adoptada"; `ARCHITECTURE.md` §9.1 deja de decir
+  "sin implementar".
+- Límites registrados: no hay FTS5, no hay expiración de evidencia, no hay
+  integración en el turno, `botId` sigue siendo texto libre (el Gateway manda
+  el teléfono del administrador) y los escenarios M-01..M-20 no están verificados
+  como comportamiento de producto.
+- Siguiente paso exacto: **F11.2** — mantenimiento incremental coalescido
+  (orientativo: 8 mensajes elegibles o un cierre) con una sola llamada al
+  proveedor que devuelve el resumen vivo reescribible y los candidatos de
+  hecho, más el coalescing y la reanudación de trabajos tardíos por epoch.

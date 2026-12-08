@@ -104,3 +104,28 @@ if min(
     BRAIN_GENERATION_RETENTION_SWEEP_SECONDS,
 ) <= 0:
     raise ValueError("Brain generation retention limits must be positive")
+
+# 🧠 MEMORIA CONTEXTUAL POR CONTACTO (apps/brain/context_memory.py) — F11.1
+# Capa 2 (resumen vivo) y capa 3 (wiki de hechos) son memoria derivada del
+# Brain. Estas cuotas evitan crecimiento ilimitado por contacto y por categoría.
+BRAIN_CONTEXT_MAX_FACTS_PER_CONTACT = int(
+    os.getenv("BRAIN_CONTEXT_MAX_FACTS_PER_CONTACT", "500")
+)
+BRAIN_CONTEXT_MAX_FACTS_PER_CATEGORY = int(
+    os.getenv("BRAIN_CONTEXT_MAX_FACTS_PER_CATEGORY", "200")
+)
+# Revisiones de capa 2 conservadas por contacto y epoch (la vigente y las
+# fijadas por generaciones activas van por delante de este corte).
+BRAIN_CONTEXT_LIVE_REVISIONS_KEPT = int(
+    os.getenv("BRAIN_CONTEXT_LIVE_REVISIONS_KEPT", "8")
+)
+if min(
+    BRAIN_CONTEXT_MAX_FACTS_PER_CONTACT,
+    BRAIN_CONTEXT_MAX_FACTS_PER_CATEGORY,
+    BRAIN_CONTEXT_LIVE_REVISIONS_KEPT,
+) <= 0:
+    raise ValueError("Brain contextual memory limits must be positive")
+if BRAIN_CONTEXT_MAX_FACTS_PER_CATEGORY > BRAIN_CONTEXT_MAX_FACTS_PER_CONTACT:
+    raise ValueError(
+        "BRAIN_CONTEXT_MAX_FACTS_PER_CATEGORY cannot exceed BRAIN_CONTEXT_MAX_FACTS_PER_CONTACT"
+    )

@@ -1582,7 +1582,27 @@
       "AIAudioCapability": { "$ref": "./schema.json#/$defs/AIAudioCapability" },
       "AIAudioCapabilitiesResponse": { "$ref": "./schema.json#/$defs/AIAudioCapabilitiesResponse" },
       "AIAudioProbeRequest": { "$ref": "./schema.json#/$defs/AIAudioProbeRequest" },
-      "AIAudioProbeResult": { "$ref": "./schema.json#/$defs/AIAudioProbeResult" }
+      "AIAudioProbeResult": { "$ref": "./schema.json#/$defs/AIAudioProbeResult" },
+      "MemoryBotId": { "$ref": "./schema.json#/$defs/MemoryBotId" },
+      "MemoryFactStatus": { "$ref": "./schema.json#/$defs/MemoryFactStatus" },
+      "MemoryFactOrigin": { "$ref": "./schema.json#/$defs/MemoryFactOrigin" },
+      "MemoryEvidenceStatus": { "$ref": "./schema.json#/$defs/MemoryEvidenceStatus" },
+      "MemoryFactValue": { "$ref": "./schema.json#/$defs/MemoryFactValue" },
+      "MemoryLiveText": { "$ref": "./schema.json#/$defs/MemoryLiveText" },
+      "MemorySourceMessage": { "$ref": "./schema.json#/$defs/MemorySourceMessage" },
+      "MemoryOpenTopic": { "$ref": "./schema.json#/$defs/MemoryOpenTopic" },
+      "MemoryLiveSummary": { "$ref": "./schema.json#/$defs/MemoryLiveSummary" },
+      "MemoryLiveAnchor": { "$ref": "./schema.json#/$defs/MemoryLiveAnchor" },
+      "MemorySnapshot": { "$ref": "./schema.json#/$defs/MemorySnapshot" },
+      "MemoryScopeState": { "$ref": "./schema.json#/$defs/MemoryScopeState" },
+      "MemoryMaintenanceRequest": { "$ref": "./schema.json#/$defs/MemoryMaintenanceRequest" },
+      "MemoryFactMutation": { "$ref": "./schema.json#/$defs/MemoryFactMutation" },
+      "MemoryFact": { "$ref": "./schema.json#/$defs/MemoryFact" },
+      "MemoryMaintenanceResult": { "$ref": "./schema.json#/$defs/MemoryMaintenanceResult" },
+      "MemorySearchRequest": { "$ref": "./schema.json#/$defs/MemorySearchRequest" },
+      "MemorySearchResult": { "$ref": "./schema.json#/$defs/MemorySearchResult" },
+      "MemoryForgetRequest": { "$ref": "./schema.json#/$defs/MemoryForgetRequest" },
+      "MemoryForgetResult": { "$ref": "./schema.json#/$defs/MemoryForgetResult" }
     }
   }
 }

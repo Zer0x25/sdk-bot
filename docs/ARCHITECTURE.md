@@ -18,9 +18,10 @@ verificada y cursor durable por bot ([evidencia](TELEGRAM-CAPTURA-F2C2.md)); res
 Ver [CAPTURA-WHATSAPP-F2B2](CAPTURA-WHATSAPP-F2B2.md). Evidencia: [CONTRATOS-V1.md](CONTRATOS-V1.md) y
 [FRONTERA-AUTENTICADA-V1.md](FRONTERA-AUTENTICADA-V1.md) y
 [ARCHIVO-CONVERSACIONES-F2A.md](ARCHIVO-CONVERSACIONES-F2A.md).
-Una memoria contextual por contacto en tres capas quedó **diseñada y no
-implementada**: [ADR-010](adr/010-memoria-contextual-tres-capas.md) y
-[SPEC-MEMORIA-CONTEXTUAL-V1.md](SPEC-MEMORIA-CONTEXTUAL-V1.md).
+Una memoria contextual por contacto en tres capas está **diseñada y con su
+primera fase implementada**: [ADR-010](adr/010-memoria-contextual-tres-capas.md),
+[SPEC-MEMORIA-CONTEXTUAL-V1.md](SPEC-MEMORIA-CONTEXTUAL-V1.md) y
+[F11.1-MEMORIA-CONTEXTUAL.md](F11.1-MEMORIA-CONTEXTUAL.md).
 
 ## 1. Producto y primera entrega
 
@@ -438,7 +439,7 @@ incompatibilidades, Playwright para revisar el chat, adapters falsos para fallos
 carreras, SQLite para inspección local de fixtures, CI para builds reproducibles.
 Diseñar y probar sin cuentas externas ni consumir APIs IA es posible con fakes.
 
-### 9.1 Propuesta de memoria contextual por contacto — sin implementar
+### 9.1 Memoria contextual por contacto — F11.1 implementada, sin efecto visible
 
 Existe una decisión de diseño documentada para una memoria en tres capas por
 contacto: ventana actual (autoridad del archivo), memoria viva reescribible y
@@ -446,13 +447,20 @@ wiki de hechos con evidencia, recuperable bajo demanda por el bot. Ver
 [ADR-010](adr/010-memoria-contextual-tres-capas.md) y
 [SPEC-MEMORIA-CONTEXTUAL-V1.md](SPEC-MEMORIA-CONTEXTUAL-V1.md).
 
-**Nada de esto está implementado.** No hay contrato, tabla, endpoint ni
-comportamiento de runtime asociado. La frontera se mantiene: la memoria derivada
-viviría en el Brain, el Brain seguiría sin leer la DB del Gateway, y la
-búsqueda sería local y de solo lectura sobre la memoria derivada. La capa 1 se
-armaría con la semántica de contexto ya probada en F5.7. La sección 9 describe
-el comportamiento vigente; esta subsection describe una propuesta futura y no
-debe leerse como capacidad actual.
+F11.1 implementa los contratos, las tablas derivadas con `memoryEpoch` por
+contacto, los repositorios del Brain y las pruebas de aislamiento
+([evidencia](F11.1-MEMORIA-CONTEXTUAL.md)). La clave de un hecho es
+`(bot, contacto, epoch, factId)` y la idempotencia del mantenimiento es por
+alcance, de modo que el aislamiento entre contactos es estructural y no
+depende de filtrar bien las consultas. **El comportamiento observable no
+cambió:** la memoria contextual no se inyecta todavía en el turno de respuesta ni
+participa en ninguna ruta de envío.
+
+La frontera se mantiene: la memoria derivada vive en el Brain, el Brain sigue
+sin leer la DB del Gateway, y la búsqueda es local y de solo lectura sobre la
+memoria derivada. La capa 1 se armará con la semántica de contexto ya probada en
+F5.7. La sección 9 describe el comportamiento vigente; esta subsection
+describe una capacidad en construcción y no debe leerse como capacidad actual.
 
 ## 10. UX de la bandeja
 
