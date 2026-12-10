@@ -538,3 +538,125 @@ def test_search_after_clear_returns_nothing_for_the_old_epoch(database):
         bot_id=BOT, contact_id=CONTACT, memory_epoch=1, query="espanol", limit=5,
     )
     assert stale.hits == []
+
+
+def test_fts_bm25_ranks_repeated_term_above_fact_id_order(database):
+    """F11.3: con igual coincidencia exacta, manda BM25/Frecuencia, no el fact_id."""
+    memory.context_apply_maintenance(**_maintenance(
+        messages=[_message(SOURCE_ID, "vivo en madrid"),
+                  _message(OTHER_SOURCE_ID, "madrid madrid madrid madrid madrid")],
+        fact_mutations=[
+            _mutation("upsert", _fact(
+                FIRST_FACT, key="identity.city", value="madrid",
+                content="vivo en madrid",
+            )),
+            _mutation("upsert", _fact(
+                SECOND_FACT, key="identity.city2", value="madrid",
+                source_id=OTHER_SOURCE_ID,
+                content="madrid madrid madrid madrid madrid",
+            )),
+        ],
+    ))
+    found = memory.context_search_facts(
+        bot_id=BOT, contact_id=CONTACT, memory_epoch=1, query="madrid", limit=5,
+    )
+    assert [hit.fact_id for hit in found.hits] == [SECOND_FACT, FIRST_FACT]
+
+
+def test_fts_exact_key_match_wins_over_body_frequency(database):
+    memory.context_apply_maintenance(**_maintenance(
+        messages=[_message(SOURCE_ID), _message(OTHER_SOURCE_ID, "preference language preference language")],
+        fact_mutations=[
+            _mutation("upsert", _fact("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")),
+            _mutation("upsert", _fact(
+                SECOND_FACT, key="identity.note", value="preference",
+                source_id=OTHER_SOURCE_ID,
+                content="preference language preference language",
+            )),
+        ],
+    ))
+    found = memory.context_search_facts(
+        bot_id=BOT, contact_id=CONTACT, memory_epoch=1, query="preference.language", limit=5,
+    )
+    assert found.hits[0].key == "preference.language"
+
+
+def _fact_with_two_sources():
+    fact = _fact(FIRST_FACT)
+    payload = fact.model_dump(by_alias=True)
+    payload["sources"].append({
+        "messageId": OTHER_SOURCE_ID,
+        "conversationId": CONVERSATION,
+        "occurredAt": "2026-12-07T10:00:00.000Z",
+        "authorKind": "customer",
+        "content": "también hablo español",
+    })
+    return MemoryFact.model_validate(payload)
+
+
+def _apply_two_source_fact():
+    memory.context_apply_maintenance(**_maintenance(
+        messages=[_message(SOURCE_ID), _message(OTHER_SOURCE_ID, "también hablo español")],
+        fact_mutations=[_mutation("upsert", _fact_with_two_sources())],
+    ))
+
+
+def test_expire_evidence_requires_all_sources_expired(database):
+    _apply_two_source_fact()
+    conn = memory._connect()
+    with memory._lock:
+        newly = context_memory.expire_fact_evidence(
+            conn, bot_id=BOT, contact_id=CONTACT, memory_epoch=1,
+            expired_source_message_ids=[SOURCE_ID],
+        )
+    assert newly == 0
+    found = memory.context_search_facts(
+        bot_id=BOT, contact_id=CONTACT, memory_epoch=1, query="espanol", limit=5,
+    )
+    assert found.hits[0].evidence_status == "available"
+    with memory._lock:
+        newly = context_memory.expire_fact_evidence(
+            conn, bot_id=BOT, contact_id=CONTACT, memory_epoch=1,
+            expired_source_message_ids=[SOURCE_ID, OTHER_SOURCE_ID],
+        )
+    assert newly == 1
+    found = memory.context_search_facts(
+        bot_id=BOT, contact_id=CONTACT, memory_epoch=1, query="espanol", limit=5,
+    )
+    assert [hit.evidence_status for hit in found.hits] == ["expired"]
+    with memory._lock:
+        again = context_memory.expire_fact_evidence(
+            conn, bot_id=BOT, contact_id=CONTACT, memory_epoch=1,
+            expired_source_message_ids=[SOURCE_ID, OTHER_SOURCE_ID],
+        )
+    assert again == 0
+
+
+def test_expire_evidence_with_stale_epoch_is_rejected(database):
+    _apply_two_source_fact()
+    conn = memory._connect()
+    with memory._lock, pytest.raises(context_memory.ContextMemoryError, match="MEMORY_EPOCH_STALE"):
+        context_memory.expire_fact_evidence(
+            conn, bot_id=BOT, contact_id=CONTACT, memory_epoch=99,
+            expired_source_message_ids=[SOURCE_ID, OTHER_SOURCE_ID],
+        )
+
+
+def test_contact_quota_boundary_rejects_without_partial_write(database, monkeypatch):
+    monkeypatch.setattr(context_memory, "BRAIN_CONTEXT_MAX_FACTS_PER_CONTACT", 1)
+    memory.context_apply_maintenance(**_maintenance(
+        fact_mutations=[_mutation("upsert", _fact(FIRST_FACT))],
+    ))
+    with pytest.raises(context_memory.ContextMemoryError, match="MEMORY_FACT_QUOTA_EXCEEDED"):
+        memory.context_apply_maintenance(**_maintenance(
+            base_revision=1,
+            messages=[_message(OTHER_SOURCE_ID, CITY_CONTENT)],
+            through_message_id=OTHER_SOURCE_ID,
+            fact_mutations=[_mutation("upsert", _fact(
+                SECOND_FACT, key="identity.city", value="madrid",
+                source_id=OTHER_SOURCE_ID, content=CITY_CONTENT,
+            ))],
+        ))
+    conn = memory._connect()
+    assert conn.execute("SELECT count(*) FROM memory_facts").fetchone()[0] == 1
+    assert memory.context_snapshot(BOT, CONTACT, 1).revision == 1

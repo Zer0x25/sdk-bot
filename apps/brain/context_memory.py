@@ -15,9 +15,14 @@ El módulo no abre su propia conexión: opera sobre la conexión que `memory.py`
 ya posee (`brain/memory.db`). Así el factory reset purga mensajes, generaciones
 y memoria contextual en una sola transacción, con una sola prueba de epoch.
 
-La recuperación de F11.1 es de claves estructuradas (categoría, clave y
-tokens del valor), con orden determinista. El índice FTS5/BM25 y el ranking
-por similitud llegan en F11.3; aquí no se añade infraestructura prematura.
+La recuperación de F11.1 era de claves estructuradas (categoría, clave y
+tokens del valor), con orden determinista. F11.3 añade el índice FTS5/BM25
+(`memory_facts_fts`, sincronizado por triggers sobre hechos y fuentes) con
+el impulso de coincidencia exacta de clave por delante del ranking BM25; si
+ningún término coincide en el índice, se conserva el scoring por tokens.
+La expiración de evidencia la marca el Gateway (único que sabe qué mensajes
+siguen resolubles): un hecho pasa a `expired` solo cuando todas sus fuentes
+expiraron, y sigue siendo usable y buscable.
 """
 import json
 import re
@@ -143,6 +148,78 @@ CONTEXT_SCHEMA_STATEMENTS = [
     "CREATE INDEX IF NOT EXISTS idx_memory_fact_sources_fact ON memory_fact_sources(bot_id, contact_id, memory_epoch, fact_id)",
     "CREATE INDEX IF NOT EXISTS idx_memory_receipts_scope ON memory_maintenance_receipts(bot_id, contact_id, memory_epoch)",
     "CREATE INDEX IF NOT EXISTS idx_memory_live_rev_scope ON memory_live_revisions(bot_id, contact_id, memory_epoch, revision)",
+    """
+    CREATE TABLE IF NOT EXISTS memory_search_plans (
+        generation_id TEXT PRIMARY KEY NOT NULL,
+        fingerprint TEXT NOT NULL,
+        query TEXT NOT NULL,
+        limit_n INTEGER NOT NULL CHECK (limit_n BETWEEN 1 AND 5),
+        categories_json TEXT NOT NULL CHECK (json_valid(categories_json)),
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE VIRTUAL TABLE IF NOT EXISTS memory_facts_fts USING fts5(
+        bot_id UNINDEXED, contact_id UNINDEXED, memory_epoch UNINDEXED, fact_id UNINDEXED,
+        category, fact_key, body,
+        tokenize='unicode61 remove_diacritics 2'
+    )
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_memory_facts_fts_insert AFTER INSERT ON memory_facts BEGIN
+        INSERT INTO memory_facts_fts(bot_id,contact_id,memory_epoch,fact_id,category,fact_key,body)
+        VALUES(NEW.bot_id,NEW.contact_id,NEW.memory_epoch,NEW.fact_id,NEW.category,NEW.fact_key,
+               NEW.category || ' ' || NEW.fact_key || ' ' || NEW.value_json);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_memory_facts_fts_update AFTER UPDATE ON memory_facts BEGIN
+        DELETE FROM memory_facts_fts WHERE bot_id=OLD.bot_id AND contact_id=OLD.contact_id
+            AND memory_epoch=OLD.memory_epoch AND fact_id=OLD.fact_id;
+        INSERT INTO memory_facts_fts(bot_id,contact_id,memory_epoch,fact_id,category,fact_key,body)
+        VALUES(NEW.bot_id,NEW.contact_id,NEW.memory_epoch,NEW.fact_id,NEW.category,NEW.fact_key,
+               NEW.category || ' ' || NEW.fact_key || ' ' || NEW.value_json);
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_memory_facts_fts_delete AFTER DELETE ON memory_facts BEGIN
+        DELETE FROM memory_facts_fts WHERE bot_id=OLD.bot_id AND contact_id=OLD.contact_id
+            AND memory_epoch=OLD.memory_epoch AND fact_id=OLD.fact_id;
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_memory_sources_fts_insert AFTER INSERT ON memory_fact_sources BEGIN
+        UPDATE memory_facts_fts SET body = body || ' ' || NEW.content
+        WHERE bot_id=NEW.bot_id AND contact_id=NEW.contact_id AND memory_epoch=NEW.memory_epoch
+            AND fact_id=NEW.fact_id;
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_memory_sources_fts_delete AFTER DELETE ON memory_fact_sources BEGIN
+        UPDATE memory_facts_fts SET body = (
+            SELECT f.category || ' ' || f.fact_key || ' ' || f.value_json || ' ' || COALESCE(
+                (SELECT group_concat(content, ' ') FROM memory_fact_sources s
+                 WHERE s.bot_id=OLD.bot_id AND s.contact_id=OLD.contact_id
+                   AND s.memory_epoch=OLD.memory_epoch AND s.fact_id=OLD.fact_id), '')
+            FROM memory_facts f
+            WHERE f.bot_id=OLD.bot_id AND f.contact_id=OLD.contact_id
+              AND f.memory_epoch=OLD.memory_epoch AND f.fact_id=OLD.fact_id)
+        WHERE bot_id=OLD.bot_id AND contact_id=OLD.contact_id AND memory_epoch=OLD.memory_epoch
+            AND fact_id=OLD.fact_id;
+    END
+    """,
+    """
+    INSERT INTO memory_facts_fts(bot_id,contact_id,memory_epoch,fact_id,category,fact_key,body)
+    SELECT f.bot_id,f.contact_id,f.memory_epoch,f.fact_id,f.category,f.fact_key,
+           f.category || ' ' || f.fact_key || ' ' || f.value_json || ' ' || COALESCE(
+               (SELECT group_concat(content, ' ') FROM memory_fact_sources s
+                WHERE s.bot_id=f.bot_id AND s.contact_id=f.contact_id
+                  AND s.memory_epoch=f.memory_epoch AND s.fact_id=f.fact_id), '')
+    FROM memory_facts f
+    WHERE NOT EXISTS (
+        SELECT 1 FROM memory_facts_fts x WHERE x.bot_id=f.bot_id AND x.contact_id=f.contact_id
+            AND x.memory_epoch=f.memory_epoch AND x.fact_id=f.fact_id)
+    """,
 ]
 
 # El valor de un hecho puede traer términos; se normalizan para comparar.
@@ -245,6 +322,17 @@ def _tokens(text: str) -> set[str]:
     folded = unicodedata.normalize("NFKD", text.lower())
     stripped = "".join(char for char in folded if not unicodedata.combining(char))
     return set(_TOKEN_PATTERN.findall(stripped))
+
+
+def _token_list(text: str) -> list[str]:
+    """Tokens en orden de aparición, normalizados como en `_tokens`."""
+    folded = unicodedata.normalize("NFKD", text.lower())
+    stripped = "".join(char for char in folded if not unicodedata.combining(char))
+    seen: list[str] = []
+    for token in _TOKEN_PATTERN.findall(stripped):
+        if token not in seen:
+            seen.append(token)
+    return seen
 
 
 def _normalize_text(text: str) -> str:
@@ -671,33 +759,102 @@ def search_facts(
     if int(memory_epoch) != current_contact_epoch(conn, bot_id, contact_id):
         return MemorySearchResult(hits=[], truncated=False)
     wanted = list(categories or [])
-    sql = (
-        "SELECT * FROM memory_facts WHERE bot_id=? AND contact_id=? AND memory_epoch=? AND status='active'"
-    )
-    params: list = [bot_id, contact_id, int(memory_epoch)]
+    needle = _tokens(query)
+    terms = _token_list(query)
+    scope_where = "f.bot_id=? AND f.contact_id=? AND f.memory_epoch=? AND f.status='active'"
+    scope_params: list = [bot_id, contact_id, int(memory_epoch)]
     if wanted:
         placeholders = ",".join("?" for _ in wanted)
-        sql += f" AND category IN ({placeholders})"
-        params.extend(wanted)
-    sql += " ORDER BY confirmed_at DESC, fact_id ASC"
-    rows = conn.execute(sql, params).fetchall()
-    needle = _tokens(query)
-    scored: list[tuple[int, int, str, MemoryFact]] = []
-    for row in rows:
-        sources = _load_fact_sources(conn, bot_id, contact_id, memory_epoch, row["fact_id"])
+        scope_where += f" AND f.category IN ({placeholders})"
+        scope_params.extend(wanted)
+
+    def _score(row, sources):
         haystack = _tokens(
             f"{row['category']} {row['fact_key']} {_value_text(json.loads(row['value_json']))} "
             f"{' '.join(source.content for source in sources)}"
         )
         matched = len(needle & haystack)
-        if needle and matched == 0:
-            continue
         exact = 1 if _normalize_text(row["fact_key"]) in _normalize_text(query) else 0
-        scored.append((exact, matched, row["fact_id"], _fact_from_row(row, sources)))
-    scored.sort(key=lambda item: (-item[0], -item[1], item[2]))
-    hits = [item[3] for item in scored]
+        return exact, matched, _fact_from_row(row, sources)
+
+    scored: dict[str, tuple] = {}
+    if terms:
+        match_expr = " OR ".join(f'"{term}"' for term in terms)
+        try:
+            fts_rows = conn.execute(
+                f"SELECT f.*, bm25(memory_facts_fts) AS rank FROM memory_facts f"
+                f" JOIN memory_facts_fts x ON x.bot_id=f.bot_id AND x.contact_id=f.contact_id"
+                f" AND x.memory_epoch=f.memory_epoch AND x.fact_id=f.fact_id"
+                f" WHERE {scope_where} AND memory_facts_fts MATCH ?",
+                [*scope_params, match_expr],
+            ).fetchall()
+        except Exception:  # índice ausente/legacy: manda el scoring de tokens
+            fts_rows = []
+        for row in fts_rows:
+            sources = _load_fact_sources(conn, bot_id, contact_id, memory_epoch, row["fact_id"])
+            exact, matched, fact = _score(row, sources)
+            if matched == 0:
+                continue
+            scored[row["fact_id"]] = (exact, float(row["rank"]), matched, row["fact_id"], fact)
+    if not scored:
+        rows = conn.execute(
+            f"SELECT * FROM memory_facts f WHERE {scope_where} ORDER BY f.confirmed_at DESC, f.fact_id ASC",
+            scope_params,
+        ).fetchall()
+        for row in rows:
+            sources = _load_fact_sources(conn, bot_id, contact_id, memory_epoch, row["fact_id"])
+            exact, matched, fact = _score(row, sources)
+            if needle and matched == 0:
+                continue
+            scored[row["fact_id"]] = (exact, 0.0, matched, row["fact_id"], fact)
+    ordered = sorted(scored.values(), key=lambda item: (-item[0], item[1], -item[2], item[3]))
+    hits = [item[4] for item in ordered]
     truncated = len(hits) > int(limit)
     return MemorySearchResult(hits=hits[: int(limit)], truncated=truncated)
+
+
+def expire_fact_evidence(
+    conn,
+    *,
+    bot_id: str,
+    contact_id: str,
+    memory_epoch: int,
+    expired_source_message_ids,
+) -> int:
+    """Marca `evidence_status='expired'` cuando ninguna fuente sigue resoluble.
+
+    El Gateway es la única autoridad que sabe qué mensajes ya no se pueden
+    resolver en el archivo (retención/purga); el Brain no lee ese archivo.
+    Un hecho con al menos una fuente fuera del conjunto expirado conserva
+    `available`. El hecho no se borra ni deja de buscarse: sigue usable con
+    su evidencia marcada (sección 6.3, escenario M-12). Devuelve cuántos
+    hechos pasaron a `expired` en esta llamada.
+    """
+    _require_current_epoch(conn, bot_id, contact_id, memory_epoch)
+    expired = {str(item) for item in expired_source_message_ids}
+    if not expired:
+        return 0
+    rows = conn.execute(
+        "SELECT fact_id FROM memory_facts WHERE bot_id=? AND contact_id=? AND memory_epoch=? "
+        "AND evidence_status='available'",
+        _scope_key(bot_id, contact_id, memory_epoch),
+    ).fetchall()
+    newly = 0
+    stamp = _now()
+    for row in rows:
+        sources = conn.execute(
+            "SELECT message_id FROM memory_fact_sources WHERE bot_id=? AND contact_id=? "
+            "AND memory_epoch=? AND fact_id=?",
+            (bot_id, contact_id, int(memory_epoch), row["fact_id"]),
+        ).fetchall()
+        if sources and all(source["message_id"] in expired for source in sources):
+            conn.execute(
+                "UPDATE memory_facts SET evidence_status='expired', updated_at=? "
+                "WHERE bot_id=? AND contact_id=? AND memory_epoch=? AND fact_id=?",
+                (stamp, bot_id, contact_id, int(memory_epoch), row["fact_id"]),
+            )
+            newly += 1
+    return newly
 
 
 def forget(
@@ -787,6 +944,7 @@ def purge_context_memory(conn) -> dict:
     conn.execute("DELETE FROM memory_facts")
     conn.execute("DELETE FROM memory_live_revisions")
     conn.execute("DELETE FROM memory_maintenance_receipts")
+    conn.execute("DELETE FROM memory_search_plans")
     conn.execute("DELETE FROM memory_scopes")
     conn.execute("DELETE FROM memory_epochs")
     return counts
@@ -801,4 +959,36 @@ def context_stats(conn) -> dict:
             "SELECT count(*) FROM memory_facts WHERE status='active'"
         ).fetchone()[0],
         "revisions": conn.execute("SELECT count(*) FROM memory_live_revisions").fetchone()[0],
+        "expiredFacts": conn.execute(
+            "SELECT count(*) FROM memory_facts WHERE evidence_status='expired'"
+        ).fetchone()[0],
+    }
+
+
+def save_search_plan(conn, *, generation_id: str, fingerprint: str, query: str, limit: int, categories) -> None:
+    """Persiste el plan de `memory.search` de una generación (F11.4, M-11).
+
+    Si el proceso muere entre el plan y la llamada final, el reintento con el
+    mismo generationId+fingerprint reanuda desde la búsqueda local sin
+    repetir la llamada al proveedor de la etapa plan.
+    """
+    conn.execute(
+        "INSERT INTO memory_search_plans(generation_id,fingerprint,query,limit_n,categories_json,created_at) "
+        "VALUES(?,?,?,?,?,?) ON CONFLICT(generation_id) DO NOTHING",
+        (generation_id, fingerprint, query, int(limit), json.dumps(list(categories or [])), _now()),
+    )
+
+
+def get_search_plan(conn, generation_id: str, fingerprint: str):
+    row = conn.execute(
+        "SELECT query,limit_n,categories_json FROM memory_search_plans "
+        "WHERE generation_id=? AND fingerprint=?",
+        (generation_id, fingerprint),
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "query": row["query"],
+        "limit": int(row["limit_n"]),
+        "categories": json.loads(row["categories_json"]),
     }

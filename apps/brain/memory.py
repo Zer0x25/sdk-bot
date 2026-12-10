@@ -515,6 +515,20 @@ def context_search_facts(*, bot_id, contact_id, memory_epoch, query, limit, cate
         )
 
 
+def context_expire_evidence(*, bot_id, contact_id, memory_epoch, expired_source_message_ids):
+    from context_memory import expire_fact_evidence
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        return expire_fact_evidence(
+            conn,
+            bot_id=bot_id,
+            contact_id=contact_id,
+            memory_epoch=memory_epoch,
+            expired_source_message_ids=expired_source_message_ids,
+        )
+
+
 def context_forget(*, bot_id, contact_id, memory_epoch=None, fact_id=None):
     from context_memory import forget
 
@@ -536,6 +550,25 @@ def context_bump_epoch(*, bot_id, contact_id):
     conn = _connect()
     with _lock, _memory_transaction(conn):
         return bump_contact_epoch(conn, bot_id, contact_id)
+
+
+def context_save_search_plan(*, generation_id, fingerprint, query, limit, categories):
+    from context_memory import save_search_plan
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        return save_search_plan(
+            conn, generation_id=generation_id, fingerprint=fingerprint,
+            query=query, limit=limit, categories=categories,
+        )
+
+
+def context_get_search_plan(generation_id, fingerprint):
+    from context_memory import get_search_plan
+
+    conn = _connect()
+    with _lock:
+        return get_search_plan(conn, generation_id, fingerprint)
 
 
 def context_stats():
