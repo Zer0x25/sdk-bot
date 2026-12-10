@@ -11,7 +11,7 @@ function createAiContext(deps) {
     function aiContext(input) {
         assertValid('Id', input?.conversationId);
         if (input.expectedContextVersion !== undefined) assertValid('Version', input.expectedContextVersion);
-        const conversation = one(`SELECT context_version,context_through_seq
+        const conversation = one(`SELECT context_version,context_through_seq,contact_id,account_id
             FROM conversations WHERE id=?`, input.conversationId);
         if (!conversation) return null;
         if (input.expectedContextVersion && input.expectedContextVersion !== conversation.context_version) fail('AI_CONTEXT_VERSION_STALE');
@@ -31,14 +31,15 @@ function createAiContext(deps) {
                 ORDER BY length(archive_seq) DESC,archive_seq DESC LIMIT 1`, input.conversationId);
         }
         if (!through) return { conversationId: input.conversationId, contextVersion: conversation.context_version,
-            throughMessageId: null, messages: [] };
+            throughMessageId: null, throughArchiveSeq: conversation.context_through_seq,
+            contactId: conversation.contact_id, accountId: conversation.account_id, messages: [] };
         const boundary = conversation.context_through_seq;
-        const rows = all(`SELECT payload FROM messages WHERE conversation_id=?
+        const rows = all(`SELECT id,payload,archive_seq FROM messages WHERE conversation_id=?
             AND (length(archive_seq)>length(?) OR (length(archive_seq)=length(?) AND archive_seq>?))
             AND (length(archive_seq)<length(?) OR (length(archive_seq)=length(?) AND archive_seq<=?))
             ORDER BY length(archive_seq) DESC,archive_seq DESC LIMIT ?`,
         input.conversationId, boundary, boundary, boundary, through.archive_seq, through.archive_seq, through.archive_seq, limit).reverse();
-        const messages = rows.map(row => JSON.parse(row.payload));
+        const messages = rows.map(row => ({ ...JSON.parse(row.payload), archiveSeq: row.archive_seq }));
         const providerIds = [...new Set(messages.map(message => message.providerMessageId).filter(Boolean))];
         const outbound = new Map();
         if (providerIds.length) {
@@ -67,8 +68,9 @@ function createAiContext(deps) {
             }
             contextual.push(message);
         }
-        return { conversationId: input.conversationId, contextVersion: conversation.context_version,
-            throughMessageId: through.id, messages: contextual };
+        return { conversationId: input.conversationId, contactId: conversation.contact_id,
+            accountId: conversation.account_id, contextVersion: conversation.context_version,
+            throughMessageId: through.id, throughArchiveSeq: through.archive_seq, messages: contextual };
     }
 
     return { aiContext };

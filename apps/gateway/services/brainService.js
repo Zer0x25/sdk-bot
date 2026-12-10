@@ -18,6 +18,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { cat, errMsg, safeErrorLabel } = require("../services/logger");
 const { getEffectiveSnapshot } = require('./configRegistry');
 const { enqueue, scheduleFlush } = require("./messageQueue");
+const { enqueueContextMemory } = require('./contextMemoryScheduler');
 const {
     splitIntoHumanBubbles, calculateReadDelay, calculateTypingDelay, calculatePauseBetweenBubbles
 } = require('./humanSim');
@@ -235,6 +236,8 @@ async function processAIChat(textMessage, remoteJid, metadata, adapter, opts = {
     });
     let endpoint = BRAIN_API_URL;
     let contextVersion = opts.controlSnapshot?.contextVersion || null;
+    /** @type {any} */
+    let memoryInput = null;
 
     try {
         if (opts.controlSnapshot && !explicitContext) {
@@ -249,7 +252,21 @@ async function processAIChat(textMessage, remoteJid, metadata, adapter, opts = {
             });
             if (!context || !context.throughMessageId) throw Object.assign(new Error('AI_CONTEXT_ANCHOR_MISSING'), { code: 'AI_CONTEXT_ANCHOR_MISSING' });
             contextVersion = context.contextVersion;
+            memoryInput = (context.contactId && context.accountId) ? {
+                botId: context.accountId,
+                contactId: context.contactId,
+                messages: context.messages.map(message => ({
+                    id: message.id,
+                    conversationId: context.conversationId,
+                    authorKind: message.authorKind,
+                    occurredAt: message.occurredAt,
+                    archiveSeq: message.archiveSeq,
+                    content: message.content?.type === 'text' ? message.content.text
+                        : message.content?.transcript || message.content?.caption || '',
+                })),
+            } : null;
             payload = { ...payload, generation_id: generationId, conversation_id: context.conversationId,
+                memory_bot_id: context.accountId || null, memory_contact_id: context.contactId || null,
                 context_version: context.contextVersion, through_message_id: context.throughMessageId,
                 context: context.messages.flatMap(message => {
                     const content = message.content;
@@ -327,6 +344,11 @@ async function processAIChat(textMessage, remoteJid, metadata, adapter, opts = {
                     await waitForJob(pauseBetweenBubbles, opts.signal);
                     await assertJobCurrent(opts);
                 }
+            }
+            // 🧠 F11.2: alimentar el mantenimiento coalescido de memoria con la
+            // ventana ya aceptada (nunca bloquea la respuesta entregada).
+            if (memoryInput) {
+                try { enqueueContextMemory(memoryInput); } catch { /* el scheduler nunca rompe el turno */ }
             }
         } else {
             logError.error('El Brain devolvió una respuesta de error.');

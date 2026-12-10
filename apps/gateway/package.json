@@ -19,6 +19,8 @@
     "conversations:control-import": "node scripts/control-import.js",
     "conversations:legacy-reconcile": "node scripts/legacy-dispatch-reconcile.js",
     "conversations:restore-check": "node scripts/restore-promotion-check.js",
+    "ops:backup-drill": "node scripts/backup-drill.js",
+    "ops:health": "node scripts/health-check.js",
     "bench:conversations": "node scripts/conversation-load.js --full",
     "check": "npm run lint && npm run typecheck && npm run panel:check && npm test"
   },
