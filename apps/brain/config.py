@@ -108,6 +108,7 @@ if min(
 # 🧠 MEMORIA CONTEXTUAL POR CONTACTO (apps/brain/context_memory.py) — F11.1
 # Capa 2 (resumen vivo) y capa 3 (wiki de hechos) son memoria derivada del
 # Brain. Estas cuotas evitan crecimiento ilimitado por contacto y por categoría.
+BRAIN_CONTEXT_ENABLED = os.getenv("BRAIN_CONTEXT_ENABLED", "0") == "1"
 BRAIN_CONTEXT_MAX_FACTS_PER_CONTACT = int(
     os.getenv("BRAIN_CONTEXT_MAX_FACTS_PER_CONTACT", "500")
 )

@@ -56,6 +56,10 @@ class GenerateReplyRequest(ChatRequest):
     through_message_id: str = Field(min_length=1, max_length=128)
     context: list[ContextMessage] = Field(max_length=500)
     audio: AudioPart | None = None
+    # F11.4: alcance de memoria contextual (bot/cuenta + contacto canónico
+    # UUID del archivo). Opcional: sin alcance válido el turno no usa memoria.
+    memory_bot_id: str | None = Field(default=None, max_length=80)
+    memory_contact_id: str | None = Field(default=None, max_length=36)
 
 
 class AssistanceContextMessage(BaseModel):
@@ -375,6 +379,32 @@ class MemoryForgetResult(BaseModel):
     cleared_facts: int = Field(alias="clearedFacts", ge=0)
     cleared_revisions: int = Field(alias="clearedRevisions", ge=0)
     cleared_sources: int = Field(alias="clearedSources", ge=0)
+
+
+class MemoryEndpointSearchRequest(BaseModel):
+    """Búsqueda interna de memoria (solo lectura) para gateway/operación."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    bot_id: BotId = Field(alias="botId")
+    contact_id: ContactId = Field(alias="contactId")
+    memory_epoch: MemoryEpoch | None = Field(default=None, alias="memoryEpoch")
+    query: str = Field(min_length=1, max_length=256)
+    categories: list[MemoryCategory] = Field(default_factory=list, max_length=8)
+    limit: int = Field(ge=1, le=5)
+
+
+class MemoryExpireEvidenceRequest(BaseModel):
+    """El Gateway declara qué fuentes ya no son resolubles en el archivo."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    bot_id: BotId = Field(alias="botId")
+    contact_id: ContactId = Field(alias="contactId")
+    memory_epoch: MemoryEpoch = Field(alias="memoryEpoch")
+    expired_source_message_ids: list[MessageId] = Field(
+        alias="expiredSourceMessageIds", max_length=500
+    )
 
 
 def utc_timestamp(moment: datetime | None = None) -> str:
