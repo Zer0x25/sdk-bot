@@ -139,7 +139,8 @@ async function startGateway(lifecycle) {
     await conversationControl.recoverPendingOperations();
     await conversationControl.setServiceReady(true);
     archiveRetention = await require('./services/conversations/retention').startRetention(conversationArchive,
-        () => log.error('Archivo: falló la purga diaria; revisar retención.'), attachmentStore);
+        () => log.error('Archivo: falló la purga diaria; revisar retención.'), attachmentStore,
+        groups => require('./services/contextMemoryScheduler').emitExpiredEvidence(groups));
     registerGatewayResetRetention(lifecycle, archiveRetention);
     const { createAudioRouter } = require('./services/audioRouting');
     const audioRouter = createAudioRouter();

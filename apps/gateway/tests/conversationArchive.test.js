@@ -354,7 +354,14 @@ test('retention uses captured timestamp strictly, keeps fingerprints after body 
     const boundary = new Date(Date.parse(created.message.ingestedAt) + 90*86400000).toISOString();
     assert.equal((await archive.purge({ now: boundary })).bodies, 0);
     const after = new Date(Date.parse(boundary) + 1).toISOString();
-    assert.equal((await archive.purge({ now: after })).bodies, 1);
+    const purged = await archive.purge({ now: after });
+    assert.equal(purged.bodies, 1);
+    // F11.3: la purga declara las fuentes expiradas por alcance (bot, contacto)
+    // para que el brain marque la evidencia de los hechos derivados.
+    assert.equal(purged.expiredEvidence.length, 1);
+    assert.deepEqual(purged.expiredEvidence[0].messageIds, [created.message.id]);
+    assert.ok(purged.expiredEvidence[0].accountId);
+    assert.ok(purged.expiredEvidence[0].contactId);
     assert.equal((await archive.ingestBatch([message()]))[0].status, 'duplicate');
     assert.equal((await archive.diagnostics()).messages, 0);
     assert.equal((await archive.resolve(key())).conversation_id, created.message.conversationId);

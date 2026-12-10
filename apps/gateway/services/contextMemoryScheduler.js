@@ -168,6 +168,48 @@ function createContextMemoryScheduler(options = {}) {
         return scope.flushing;
     }
 
+    /**
+     * Declara fuentes expiradas al brain (F11.3): resuelve el epoch vigente
+     * por alcance y publica los ids en lotes de 500. Nunca lanza: un fallo
+     * solo deja la evidencia como `available` hasta la próxima purga.
+     * @param {Array<{accountId: string, contactId: string, messageIds: string[]}>} groups
+     */
+    async function emitExpired(groups) {
+        let posted = 0;
+        let failed = 0;
+        for (const group of Array.isArray(groups) ? groups : []) {
+            const { accountId, contactId, messageIds } = group || {};
+            if (typeof accountId !== 'string' || !accountId
+                || typeof contactId !== 'string' || !UUID_RE.test(contactId)
+                || !Array.isArray(messageIds) || messageIds.length === 0) continue;
+            try {
+                const scopeRes = await brainJson(
+                    `/memory/scope?botId=${encodeURIComponent(accountId)}&contactId=${encodeURIComponent(contactId)}`
+                );
+                const epoch = scopeRes.ok ? (await scopeRes.json()).memoryEpoch : null;
+                if (!Number.isInteger(epoch)) { failed += 1; continue; }
+                for (let i = 0; i < messageIds.length; i += 500) {
+                    const res = await brainJson('/memory/expire-evidence', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            botId: accountId,
+                            contactId,
+                            memoryEpoch: epoch,
+                            expiredSourceMessageIds: messageIds.slice(i, i + 500),
+                        }),
+                    });
+                    if (res.ok) posted += 1; else failed += 1;
+                }
+            } catch {
+                failed += 1;
+            }
+        }
+        if (posted || failed) {
+            logger.info?.(`[MEMORIA] evidencia expirada emitida grupos_ok=${posted} grupos_fallidos=${failed}`);
+        }
+        return { posted, failed };
+    }
+
     function enqueue(input = {}) {
         if (!enabled) return;
         const { botId, contactId, messages } = input;
@@ -196,14 +238,19 @@ function createContextMemoryScheduler(options = {}) {
         scopes.clear();
     }
 
-    return { enqueue, flush, stop, _scopes: scopes };
+    return { enqueue, flush, emitExpired, stop, _scopes: scopes };
 }
 
 let shared = null;
+
+function emitExpiredEvidence(groups, options = {}) {
+    const scheduler = createContextMemoryScheduler({ timeoutMs: 10000, ...options });
+    return scheduler.emitExpired(groups);
+}
 
 function enqueueContextMemory(input) {
     if (!shared) shared = createContextMemoryScheduler();
     shared.enqueue(input);
 }
 
-module.exports = { createContextMemoryScheduler, enqueueContextMemory, normalizeMessage };
+module.exports = { createContextMemoryScheduler, enqueueContextMemory, emitExpiredEvidence, normalizeMessage };

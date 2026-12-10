@@ -118,10 +118,11 @@ proveedores reales, y no se migraron archivos runtime.
 
 ## Límites registrados
 
-- **La expiración de evidencia no tiene emisor automático todavía**: el
-  endpoint y el repositorio existen, pero la purga/retención del gateway aún
-  no declara qué fuentes expiraron. Hasta cablearlo, los hechos conservan
-  `evidenceStatus=available` aunque su mensaje fuente ya no resuelva.
+- **La expiración de evidencia ya tiene emisor**: la purga de retención
+  captura los ids expirados por `(accountId, contactId)` antes de borrar los
+  cuerpos (`expiredEvidence`) y `retention.js` los emite al brain
+  (`POST /memory/expire-evidence`, epoch resuelto por alcance) sin cortar el
+  sweep si el brain falla.
 - El scheduler se alimenta desde turnos IA con contexto explícito; los
   mensajes de un operador en modo `human` entran a la memoria cuando el hilo
   vuelve a generar con IA (aparecen en la ventana aceptada), no en el momento

@@ -1,6 +1,6 @@
 /** Purge before transport admission, then daily. SQL batches stay bounded and
  * yield between calls. This is archive retention; F5 owns derived context. */
-async function startRetention(archive, onError, attachmentStore = null) {
+async function startRetention(archive, onError, attachmentStore = null, onPurgeBatch = null) {
     let stopped = false, timer, running;
     function sweep() {
         if (running) return running;
@@ -8,6 +8,13 @@ async function startRetention(archive, onError, attachmentStore = null) {
             const now = new Date().toISOString();
             do {
                 const result = await archive.purge({ now, limit: 500 });
+                // F11.3: declarar al brain las fuentes que esta purga dejo
+                // no resolubles; un fallo de emision no corta la retencion.
+                if (onPurgeBatch && result.expiredEvidence?.length && !stopped) {
+                    await Promise.resolve()
+                        .then(() => onPurgeBatch(result.expiredEvidence))
+                        .catch(onError);
+                }
                 let attachmentsRemaining = false;
                 if (attachmentStore) {
                     let attachmentBatch;

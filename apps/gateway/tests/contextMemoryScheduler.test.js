@@ -129,3 +129,51 @@ test('filtra autores no elegibles, sin contenido y alcances invalidos', async ()
     assert.equal(attempts(), 0);
     scheduler.stop();
 });
+
+test('emitExpiredEvidence: resuelve epoch y publica ids expirados por alcance', async () => {
+    const calls = [];
+    const fetchImpl = async (url, init = {}) => {
+        calls.push({ url, init });
+        if (url.includes('/memory/scope')) {
+            return { ok: true, status: 200, json: async () => ({ memoryEpoch: 3 }) };
+        }
+        if (url.includes('/memory/expire-evidence')) {
+            return { ok: true, status: 200, json: async () => ({ expired: 2 }) };
+        }
+        throw new Error(`unexpected url ${url}`);
+    };
+    const { emitExpiredEvidence } = require('../services/contextMemoryScheduler');
+    const out = await emitExpiredEvidence(
+        [{ accountId: BOT, contactId: CONTACT, messageIds: [msg(1).id, msg(2).id] },
+         { accountId: BOT, contactId: 'no-uuid', messageIds: [msg(3).id] }],
+        { fetchImpl, logger: silent, brainBase: 'http://brain.test' },
+    );
+    assert.deepEqual(out, { posted: 1, failed: 0 });
+    const posts = calls.filter(c => c.url.includes('/memory/expire-evidence'));
+    assert.equal(posts.length, 1);
+    const body = JSON.parse(posts[0].init.body);
+    assert.equal(body.memoryEpoch, 3);
+    assert.deepEqual(body.expiredSourceMessageIds, [msg(1).id, msg(2).id]);
+});
+
+test('retention: emite expiredEvidence de cada lote y un fallo de emision no corta el sweep', async () => {
+    const { startRetention } = require('../services/conversations/retention');
+    const emitted = [];
+    let purges = 0;
+    const archive = {
+        async purge() {
+            purges += 1;
+            if (purges === 1) {
+                return { bodies: 1, remaining: false, expiredEvidence: [{ accountId: BOT, contactId: CONTACT, messageIds: [msg(1).id] }] };
+            }
+            return { bodies: 0, remaining: false };
+        },
+    };
+    const retention = await startRetention(archive, () => {}, null, async (groups) => {
+        emitted.push(groups);
+        throw new Error('brain caido');
+    });
+    await retention.close();
+    assert.equal(emitted.length, 1);
+    assert.deepEqual(emitted[0][0].messageIds, [msg(1).id]);
+});
