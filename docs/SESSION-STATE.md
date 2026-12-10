@@ -91,6 +91,15 @@ respuesta humana desde el chat y retorno seguro a IA con contexto actualizado.
   `external_self` hasta tener origen correlacionado en F5. Respuesta TG con UTF-8
   dividido conserva contenido e IDs >2^53. BUG-052/053/054 cerrados.
   Evidencia: [SALIDAS-ACEPTADAS-F2E1](SALIDAS-ACEPTADAS-F2E1.md).
+- F11.2-F11.5 cerradas (2026-12-10): mantenimiento coalescido con una llamada
+  al modelo (`POST /memory/maintenance`) + scheduler del gateway por
+  umbral/inactividad; wiki con FTS5/BM25, expiración de evidencia y cuotas
+  duras; `memory.search` plan/final reanudable integrado en GenerateReply con
+  snapshot de capa 2 fijado por turno; inspección/métricas (`/memory/stats`),
+  evaluaciones sintéticas `f11-eval-v1` y activación gradual
+  `BRAIN_CONTEXT_ENABLED` (apagada por defecto). Operación: `ops:backup-drill`
+  y `ops:health`. Evidencia: [F11-CIERRE](F11-CIERRE-MEMORIA-CONTEXTUAL.md).
+  Límite abierto: la purga del gateway aún no emite la expiración de evidencia.
 - Sin migrar datos antiguos ni conectar cuentas reales. La bandeja web consulta
   páginas/SSE autenticados existentes, pero la UI aún no integra SSE ni ofrece API
   de envío/control; la barrera de automatización v1 sigue pendiente de F5.
@@ -3696,7 +3705,8 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   integración en el turno, `botId` sigue siendo texto libre (el Gateway manda
   el teléfono del administrador) y los escenarios M-01..M-20 no están verificados
   como comportamiento de producto.
-- Siguiente paso exacto: **F11.2** — mantenimiento incremental coalescido
-  (orientativo: 8 mensajes elegibles o un cierre) con una sola llamada al
-  proveedor que devuelve el resumen vivo reescribible y los candidatos de
-  hecho, más el coalescing y la reanudación de trabajos tardíos por epoch.
+- Siguiente paso exacto: activar la memoria en una instalación de prueba
+  (`BRAIN_CONTEXT_ENABLED=true` + reiniciar brain), observar `/memory/stats`
+  y correr `npm run ops:health` + `npm run ops:backup-drill` en el gateway;
+  después, cablear la purga del gateway para emitir
+  `POST /memory/expire-evidence` con las fuentes ya no resolubles.

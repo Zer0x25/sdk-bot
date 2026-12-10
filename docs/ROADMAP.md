@@ -553,22 +553,28 @@ solo lectura (F10.2) e índice FTS (F9.3). Decisión de diseño:
 Objetivo: memoria en tres capas por contacto verificado dentro de cada
 bot/cuenta: ventana actual (autoridad del archivo), memoria viva reescribible y
 wiki de hechos con evidencia, recuperable bajo demanda por el bot con una
-llamada extra acotada. F11.1 está implementada y probada; las capas siguen sin
-integrarse en el turno de respuesta.
+llamada extra acotada. F11.1-F11.5 están implementadas y probadas; la memoria
+participa del turno con `BRAIN_CONTEXT_ENABLED` (activación gradual, apagada
+por defecto). Evidencia: [F11-CIERRE](F11-CIERRE-MEMORIA-CONTEXTUAL.md).
 
 - [x] F11.1: contratos, tablas derivadas, `memoryEpoch`, repositorios y pruebas
   de aislamiento entre contactos, bots, canales y conversaciones. La clave de
   un hecho es `(bot, contacto, epoch, factId)` y la idempotencia es por alcance,
   de modo que el aislamiento es estructural y no solo un filtro.
   [Evidencia F11.1](F11.1-MEMORIA-CONTEXTUAL.md).
-- [ ] F11.2: mantenimiento incremental coalescido, una llamada por ciclo, y
-  resumen vivo reescribible con presupuesto.
-- [ ] F11.3: wiki de hechos con evidencia, FTS5, supersesión/retracción,
-  cuotas, limpieza, olvido selectivo y expiración de evidencia.
-- [ ] F11.4: `memory.search` local de solo lectura, plan/final reanudable,
-  integración con GenerateReply y presupuesto de llamadas.
-- [ ] F11.5: inspección mínima, métricas, evaluaciones sintéticas versionadas y
-  activación gradual.
+- [x] F11.2: mantenimiento incremental coalescido, una llamada por ciclo, y
+  resumen vivo reescribible con presupuesto. Endpoint `POST /memory/maintenance`
+  (una llamada al modelo, validación estricta) + scheduler coalescido del
+  gateway por umbral/inactividad.
+- [x] F11.3: wiki de hechos con evidencia, FTS5, supersesión/retracción,
+  cuotas, limpieza, olvido selectivo y expiración de evidencia. FTS5/BM25 con
+  triggers, `expire_fact_evidence` y cuotas duras con prueba de frontera.
+- [x] F11.4: `memory.search` local de solo lectura, plan/final reanudable,
+  integración con GenerateReply y presupuesto de llamadas. Snapshot de capa 2
+  fijado por turno; plan persistido por generación+fingerprint (M-11).
+- [x] F11.5: inspección mínima, métricas, evaluaciones sintéticas versionadas y
+  activación gradual. `GET /memory/stats`, set `f11-eval-v1` y flag
+  `BRAIN_CONTEXT_ENABLED` (default apagado).
 
 **Aceptación:** aislamiento probado, una llamada habitual y dos con búsqueda,
 respuesta que reconoce la ausencia de evidencia, limpieza que invalida las tres

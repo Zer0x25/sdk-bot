@@ -1,6 +1,6 @@
 # SPEC-MEMORIA-CONTEXTUAL-V1 — Memoria contextual por contacto en tres capas
 
-Fecha: 2026-12-07. Estado: **especificación de diseño con F11.1 implementada**.
+Fecha: 2026-12-07. Estado: **implementada (F11.1–F11.5)**; ver [F11-CIERRE-MEMORIA-CONTEXTUAL.md](F11-CIERRE-MEMORIA-CONTEXTUAL.md).
 Los contratos, las tablas derivadas, el epoch por contacto y los repositorios ya
 existen en código y tienen pruebas; lo que sigue describing sin implementar es
 el mantenimiento coalescido (F11.2), la recuperación con FTS5 y la expiración de
@@ -341,13 +341,13 @@ está probado sobre la clave real, no solo sobre el filtro de las consultas.
   repositorios y pruebas de aislamiento. La clave de un hecho incluye bot,
   contacto y epoch, y la idempotencia es por alcance. Evidencia:
   [F11.1-MEMORIA-CONTEXTUAL.md](F11.1-MEMORIA-CONTEXTUAL.md).
-- **F11.2:** mantenimiento incremental coalescido y resumen vivo.
-- **F11.3:** wiki con FTS5/BM25, evidencia, supersesión/retracción, cuotas,
+- **F11.2 — implementada:** mantenimiento incremental coalescido y resumen vivo.
+- **F11.3 — implementada:** wiki con FTS5/BM25, evidencia, supersesión/retracción, cuotas,
   limpieza, olvido selectivo y expiración de evidencia.
-- **F11.4:** `memory.search`, plan/final reanudable e integración con
+- **F11.4 — implementada:** `memory.search`, plan/final reanudable e integración con
   GenerateReply.
-- **F11.5:** inspección mínima, métricas, evaluaciones sintéticas y activación
-  gradual.
+- **F11.5 — implementada:** inspección mínima, métricas, evaluaciones sintéticas y activación
+  gradual (`BRAIN_CONTEXT_ENABLED`, apagada por defecto).
 
 Cada fase exige su propia evidencia y su commit. F11.1 no cambia el
 comportamiento visible: la memoria contextual todavía no participa en el turno
