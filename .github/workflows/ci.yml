@@ -156,6 +156,30 @@ jobs:
         run: docker build -f deploy/docker/stt.Dockerfile -t sdk-bot-ci-stt .
       - name: Artefactos del gateway presentes en la imagen runtime
         run: docker run --rm --entrypoint sh sdk-bot-ci-gateway -c 'test -f /app/apps/panel/web/dist/index.html && test -x /usr/local/libexec/sdk-bot/reset-wipe-linux && node --version'
+      # Gate Trivy (M5): solo CRITICAL+HIGH con fix disponible; los hallazgos
+      # aceptados (librerías bundled de la imagen base de Node) viven en
+      # .trivyignore con su revisión atada al digest de la base.
+      - name: Trivy gateway (CRITICAL+HIGH con fix)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: sdk-bot-ci-gateway
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Trivy brain (CRITICAL+HIGH con fix)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: sdk-bot-ci-brain
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Trivy stt (CRITICAL+HIGH con fix)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: sdk-bot-ci-stt
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
       - name: Smoke brain (/health)
         run: |
           docker run -d --name ci-brain -e BRAIN_HOST=0.0.0.0 -e BRAIN_PORT=18080 \
