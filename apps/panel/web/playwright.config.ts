@@ -76,9 +76,13 @@ export default defineConfig({
     }
   ],
   webServer: {
-    command: 'npm run build && npm run preview -- --port 5201 --strictPort',
+    // Host explícito: en CI `localhost` puede resolver a IPv6 (::1) y
+    // Playwright sondea BASE_URL en 127.0.0.1, agotando el timeout.
+    command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 5201 --strictPort',
     url: BASE_URL,
     reuseExistingServer: true,
-    timeout: 120_000
+    timeout: 180_000,
+    stdout: 'pipe',
+    stderr: 'pipe'
   }
 });
