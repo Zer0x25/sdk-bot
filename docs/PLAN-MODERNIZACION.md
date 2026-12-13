@@ -57,7 +57,7 @@ Postgres: se descartaron en ADR-002/005 para este alcance de réplica única.
 - Aceptación: un commit malo se caza en local antes del push; CI no repite
   trabajo ya hecho en pre-commit (solo verificación).
 
-### M4 — Deuda estructural restante
+### M4 — Deuda estructural restante (cerrada 2026-12-13, con diferidos explícitos)
 
 - U4b: separar `routeApi` y la máquina de pairing/QR de `internalBus.js`
   (1057 LOC; ver `AUDIT-CODIGO-V1.md` §3 y `SESSION-STATE.md`).
@@ -89,6 +89,25 @@ observable salvo M5 (publicación), que es aditiva.
 
 ## Registro
 
+- **M4 (2026-12-13)**: cerrada en su parte ejecutable; dos elementos quedan
+  diferidos con condición explícita (abajo). Hecho: **U4b** —
+  `internalBusPairing.js` (`createPairingBus`: máquina QR/pairing, rate-limit,
+  reset/restart, notifyAdmin) e `internalBusRoutes.js` (`createLegacyRouter`
+  con el antiguo `routeApi`, complejidad 72 con presupuesto);
+  `internalBus.js` queda en ~200 líneas de transporte/wiring con la misma
+  superficie pública. Y **`@ts-check` en todo `services/conversations/`**
+  (25 módulos; solo faltaba en `worker.js`) con la lib del jsconfig a ES2024.
+  Gate completo del gateway: 688/688, typecheck limpio, gates de raíz en
+  verde. **Diferido con condición**: (a) `@ts-check` en `worker.js` (1835
+  líneas; unidad propia con el dispatch como frontera) y en el servidor JS
+  del panel; (b) retirar el panel legacy (`/`) — la condición del plan era
+  que `/inbox` fuera default y la paridad F7.6 estuviera aceptada, y el
+  inventario F7.6 aún lista funciones solo-legacy (métricas de diagnóstico,
+  búsqueda por teléfono/LID, contactos sin conversación), así que retirarlo
+  ahora perdería funciones; (c) migrar los JSON restantes
+  (contactos/settings/campañas) a SQLite: exige un corte con la evidencia de
+  F5 para cada fichero, no un refactor de sesión. Los tres quedan como
+  trabajo futuro con su condición, no como olvido.
 - **M3 (2026-12-13)**: cerrada. Gates bloqueantes con presupuesto: knip
   (`scripts/check-knip-baseline.js` + `knip-baseline.json`: 0 ficheros
   muertos, 68 exports, 42 tipos, deps/unresolved/duplicates a 0, 1 binario)

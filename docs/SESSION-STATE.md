@@ -3878,3 +3878,41 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Siguiente punto exacto: **M4** (U4b en `internalBus.js`, `checkJs: true`
   por dominio empezando por `services/conversations/`, retirada del panel
   legacy cuando `/inbox` sea default).
+
+## M4 — U4b y @ts-check en conversations (2026-12-13)
+
+- **U4b (`49253eb`)**: `internalBus.js` (1057→~200 líneas) queda como
+  transporte (servidor, firma, lifecycle, wiring de sessionApi) y re-exporta
+  la misma superficie. La máquina de estado sale a
+  `internalBusPairing.js` (`createPairingBus`): socket activo, ventana QR y
+  TTLs, pairing por código (request/in-progress), rate-limit de refresh,
+  `handleConnectionUpdate` con guardas de generación/secuencia, setters
+  inyectados por el gateway, reset/restart de sesión y `notifyAdmin` (adapter
+  de Telegram inyectado de forma perezosa para no crear ciclo con `index.js`).
+  `routeApi` sale a `internalBusRoutes.js` (`createLegacyRouter`): delega
+  `/qr`, `/pairing`, `/qr/refresh` y `/pairing/status` en el pairing y
+  resuelve rutas de telegram/contactos/perfiles con el store de U4a. La
+  extracción fue mecánica (rangos de líneas + reemplazos contados) y las
+  únicas diferencias son referencias a `deps.*` y los accesos vía pairing.
+  Tests focalizados (adminPairing, internalBus*, telegram, panelBoundary,
+  systemdRestartE2E, perfiles): 123/123. Presupuesto de complejidad
+  actualizado: `internalBus.js` sale del baseline (máx. 0) y entra
+  `internalBusRoutes.js` con 72.
+- **`@ts-check` en `services/conversations/` (`0dcc08d`)**: los 25 módulos
+  salvo `worker.js` pasan a chequeo. Correcciones: JSDoc `any` en parámetros
+  inyectados (RPC del índice, factories de pumps/stores), anotación de
+  timers/flags inferidos como `null`, casts en errores `catch` desconocidos
+  y en uniones de contenido sin `caption`. `jsconfig.json` sube la lib a
+  ES2024 (`isWellFormed`, disponible desde Node 21). Typecheck del gateway
+  limpio; tests focalizados de captura/dispatch/adjuntos/control 91/91.
+- **Verificación completa**: `cd apps/gateway && npm run check` exit 0
+  (lint, typecheck, panel y **688/688** gateway); `check:complexity`,
+  `check:deadcode` y `check:dup` (1,06 % duplicación) en verde.
+- **Diferido con condición** (no olvidado): `@ts-check` en `worker.js`
+  (dispatch central, 1835 líneas) y en el servidor JS del panel como unidades
+  propias; retirar el panel legacy exige `/inbox` por defecto y aceptar el
+  inventario F7.6 (aún hay funciones solo-legacy); migrar los JSON restantes
+  a SQLite exige cortes con evidencia tipo F5 por fichero.
+- Siguiente punto exacto: **M5** (publicación de imágenes GHCR con SBOM,
+  métricas exportables, webhook de alerta configurado,
+  CODEOWNERS/SECURITY.md y protección de `main`).
