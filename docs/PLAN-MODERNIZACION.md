@@ -104,6 +104,14 @@ observable salvo M5 (publicación), que es aditiva.
   un PR de Dependabot del ecosistema `uv` actualiza el lock pero no los
   txt exportados; hay que regenerarlos en la misma rama (comando en la
   cabecera de `dependabot.yml`) para que el job del brain pase.
+  **Confirmado en GitHub**: la corrida #282 de la rama de release quedó
+  8/8 success (incluidos el job del brain con `uv` y el Docker con digest).
+  Lección de flujo: el dispatch manual de CI justo tras pushear lo cancela el
+  dispatch de Release Please por el grupo `ci-dispatch` compartido; la
+  verificación tras un push es la corrida de la rama de release, sin dispatch
+  manual inmediato. Dependabot abrió varias PRs en su primera pasada, así
+  que se añadió `open-pull-requests-limit` por ecosistema (3 en npm/uv;
+  2 en pip, github-actions y docker).
 - **M1 (2026-12-13)**: cerrada. Jobs `docker`, `panel-e2e` y `stt` añadidos a
   CI y verificados en local con los mismos comandos (build de las tres
   imágenes, smoke `/health` de brain/STT, un proyecto Playwright con Chromium

@@ -3818,3 +3818,23 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   descrito en `dependabot.yml` para pasar el job del brain.
 - Siguiente punto exacto: **M3** (calidad bloqueante progresiva y DX local:
   knip/complejidad como gate, pre-commit único, EditorConfig/Prettier).
+
+## Confirmación de M2 en GitHub y límite de PRs de Dependabot (2026-12-13)
+
+- Push de `676a055` y dispatch manual de CI sobre `main`: la corrida quedó
+  **cancelled** a mitad (Contracts y STT ya en verde) porque, ~1 min tras el
+  push, Release Please disparó su CI sobre su rama y el grupo compartido
+  `ci-dispatch` canceló la manual. Lección registrada en el plan: tras un
+  push no se lanza dispatch manual inmediato; verifica la corrida de la rama
+  de release.
+- Esa corrida de la rama de release (**#282**) terminó **8/8 success**
+  (incluidos Brain con los pasos de `uv` y Docker con digest): M2 confirmada
+  en GitHub. Un primer intento de vigilarla con `gh run watch` murió por un
+  timeout de la herramienta de shell (120 s), no por la corrida.
+- Dependabot hizo su primera pasada al pushear la configuración y abrió
+  varias PRs a la vez (docker #45, npm #46, typescript #47 y más, cada una
+  con su CI por PR). A petición del operador se añadió
+  `open-pull-requests-limit` por ecosistema en `dependabot.yml` (3 en npm
+  raíz/gateway/panel y uv; 2 en pip, github-actions y docker); no cierra las
+  PRs ya abiertas — eso se decide PR a PR.
+- Siguiente punto exacto: **M3**.
