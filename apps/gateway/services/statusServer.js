@@ -202,4 +202,4 @@ function startStatusServer(opts = {}) {
     return server;
 }
 
-module.exports = { startStatusServer, channels, buildStatus, formatPrometheus };
+module.exports = { startStatusServer, channels, buildStatus };
