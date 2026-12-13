@@ -68,7 +68,7 @@ Postgres: se descartaron en ADR-002/005 para este alcance de réplica única.
   SQLite tenga evidencia equivalente a F5.
 - Aceptación: sin cambio observable de contratos; misma suite verde por unidad.
 
-### M5 — Operación y gobernanza
+### M5 — Operación y gobernanza (cerrada 2026-12-13)
 
 - Publicación de imágenes en GHCR ligada al merge del PR de Release Please,
   con SBOM adjunto y escaneo de vulnerabilidades en CI (Trivy).
@@ -89,6 +89,31 @@ observable salvo M5 (publicación), que es aditiva.
 
 ## Registro
 
+- **M5 (2026-12-13)**: cerrada. **Métricas**: `GET /metrics` en el status
+  server con formato Prometheus (solo numéricos y etiquetas de enum
+  cerrado; `formatPrometheus` exportado y testeado). **Publicación**:
+  `.github/workflows/release-images.yml` publica gateway/brain/stt en GHCR
+  (tags `vX.Y.Z`, `X.Y.Z` y `latest`) con SBOM y provenance de BuildKit,
+  disparado desde `release-please.yml` tras crear la release (los eventos
+  con `GITHUB_TOKEN` no disparan workflows) y lanzable a mano con un tag;
+  construye desde el ref del tag. **Gate Trivy** en CI (job Docker) y antes
+  de publicar: CRITICAL+HIGH solo con fix disponible, `exit-code: '1'`;
+  para llegar a verde se aplicó `apt upgrade` en las etapas runtime de las
+  tres imágenes, se subieron `python-multipart` (0.0.34) y `fastapi`
+  (0.168.0) en STT, y los 34 CVE de librerías empaquetadas en la imagen base
+  de Node quedaron en `.trivyignore` con revisión atada al digest (verificado
+  en local: las tres imágenes escanean exit 0). **Gobernanza**: `CODEOWNERS`
+  (mantenedor único, sin review obligatoria), `SECURITY.md` (canal privado,
+  solo `main` soportada) y protección de `main` aplicada vía API: los 8 jobs
+  de CI como checks requeridos con strict, sin force-push ni borrado, y
+  `enforce_admins: false` para no bloquear el flujo directo del mantenedor
+  (los merges por PR —Release Please y Dependabot— sí quedan gated).
+  **Plataformas**: `docs/VALIDACION-PLATAFORMAS.md` con checklist por
+  release y registro con evidencia fechada (Termux/Windows quedan
+  «pendiente» honestos hasta ejecutarlos; no se marcan por analogía).
+  El webhook de alerta de backup ya existía (`deploy/backup`); configurarlo
+  en el despliegue real requiere la URL que elija el operador — el runbook
+  y el health-check ya avisan cuando falta, y no se inventa un destino.
 - **M4 (2026-12-13)**: cerrada en su parte ejecutable; dos elementos quedan
   diferidos con condición explícita (abajo). Hecho: **U4b** —
   `internalBusPairing.js` (`createPairingBus`: máquina QR/pairing, rate-limit,

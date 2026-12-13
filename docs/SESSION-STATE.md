@@ -3916,3 +3916,51 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Siguiente punto exacto: **M5** (publicación de imágenes GHCR con SBOM,
   métricas exportables, webhook de alerta configurado,
   CODEOWNERS/SECURITY.md y protección de `main`).
+
+## M5 — Operación y gobernanza (2026-12-13)
+
+- **Métricas Prometheus**: `GET /metrics` en el status server
+  (`formatPrometheus` exportado): `sdkbot_up`, uptime, memoria RSS/heap,
+  contactos por estado, canal up/reintentos, mensajes enviados, llamadas al
+  brain, recibidos del runtime, cola y broadcasts — solo numéricos y
+  etiquetas de enum cerrado, misma política de privacidad que `/status`.
+  Test nuevo en `statusServer.test.js` (7/7); typecheck y eslint limpios.
+- **Publicación GHCR**: `.github/workflows/release-images.yml` (dispatch con
+  input `tag`, checkout del ref del tag) publica
+  `ghcr.io/zer0x25/sdk-bot-{gateway,brain,stt}` con tags `vX.Y.Z`, `X.Y.Z` y
+  `latest`, SBOM + provenance de BuildKit. Se dispara desde
+  `release-please.yml` cuando `releases_created == 'true'` (script que lee
+  el tag de la última release y despacha con ese input), porque los eventos
+  creados con `GITHUB_TOKEN` no disparan otros workflows. Actions de Docker
+  fijadas por SHA. **Sin una corrida real de publicación**: se verificará
+  con la primera release posterior a este cambio (o un dispatch manual con
+  un tag ya publicado, si se quiere probar antes).
+- **Gate Trivy**: paso en el job Docker de CI y antes de publicar en el
+  workflow de imágenes; severidad CRITICAL+HIGH, `ignore-unfixed` y
+  `exit-code 1`. Para que fuera verde sin trampas: `apt upgrade` en las
+  etapas runtime de brain/stt/gateway (los FIXED de Debian no están aún en
+  la imagen base), bump en STT de `python-multipart` 0.0.20→0.0.34 y
+  `fastapi` 0.115.6→0.168.0 (resuelve starlette), y `.trivyignore` con los
+  34 CVE de las librerías empaquetadas en la imagen base de Node (npm/
+  Corepack bundled, no dependencias propias) con revisión atada al digest.
+  Verificado en local escaneando las tres imágenes reconstruidas con el
+  mismo comando: exit 0 en las tres; smoke de STT (salud con los nuevos
+  pins) y de artefactos del gateway OK.
+- **Gobernanza**: `.github/CODEOWNERS` (mantenedor único, sin review
+  obligatoria porque el autor no puede aprobar su PR) y `SECURITY.md`
+  (canal privado de GitHub, solo `main` soportada, sin inventar emails).
+  Protección de `main` aplicada vía API de GitHub: checks requeridos con
+  `strict: true` para los 8 jobs de CI, sin allow-force-pushes ni deletions,
+  `enforce_admins: false` (el flujo directo del mantenedor no se bloquea;
+  los merges por PR de Release Please/Dependabot sí exigen CI verde y rama
+  al día). Checklist por plataforma en `docs/VALIDACION-PLATAFORMAS.md`
+  con registro de evidencia; Linux es la única con evidencia continua y
+  Termux/Windows quedan «pendiente» hasta ejecutarlos.
+- **Webhook de backup**: el mecanismo ya existía en `deploy/backup`
+  (`BACKUP_ALERT_WEBHOOK`); configurarlo en el despliegue real requiere la
+  URL que decida el operador (p. ej. un ping de healthchecks o un webhook
+  propio). No se inventa un destino: el health-check sigue avisando cuando
+  no está configurado y el runbook F8.3 lo documenta.
+- Siguiente punto exacto: ninguno del plan; próximos frentes abiertos son
+  los diferidos de M4 (`worker.js` @ts-check, panel legacy, JSON→SQLite) y
+  la primera publicación real de imágenes con la próxima release.
