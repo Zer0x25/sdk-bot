@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS panel-build
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS panel-build
 
 WORKDIR /app
 COPY apps/gateway/package.json /app/apps/gateway/package.json
@@ -20,7 +20,7 @@ RUN npm prune --omit=dev
 WORKDIR /app/apps/gateway
 RUN npm prune --omit=dev
 
-FROM node:22-bookworm-slim AS reset-wipe-build
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS reset-wipe-build
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends gcc libc6-dev \
@@ -30,7 +30,7 @@ COPY apps/gateway/native/reset-wipe-linux.c /build/reset-wipe-linux.c
 RUN cc -O2 -std=c17 -Wall -Wextra -Werror /build/reset-wipe-linux.c -o /reset-wipe-linux \
     && chmod 0555 /reset-wipe-linux
 
-FROM node:22-bookworm-slim AS runtime
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS runtime
 
 WORKDIR /app
 COPY packages/contracts /app/packages/contracts

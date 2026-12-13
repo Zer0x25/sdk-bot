@@ -35,7 +35,7 @@ Postgres: se descartaron en ADR-002/005 para este alcance de réplica única.
 - Aceptación: los tres jobs nuevos en verde en la primera ejecución de CI;
   baseline de cobertura registrado aquí.
 
-### M2 — Cadena de suministro reproducible
+### M2 — Cadena de suministro reproducible (cerrada 2026-12-13)
 
 - Dependabot para npm (raíz, gateway, panel), pip (brain, stt), docker y
   GitHub Actions, con cadencia semanal y agrupación.
@@ -89,6 +89,21 @@ observable salvo M5 (publicación), que es aditiva.
 
 ## Registro
 
+- **M2 (2026-12-13)**: cerrada. Dependabot semanal (npm raíz/gateway/panel, uv
+  en brain, pip en stt, github-actions y docker; minor/patch agrupados) en
+  `.github/dependabot.yml`. Actions fijadas por SHA (versiones en uso, con
+  comentario de versión para que Dependabot las actualice) e imágenes base
+  por digest (`python:3.12-slim@sha256:5b5fe80…`, `node:22-bookworm-slim@sha256:bb1bfa8…`).
+  Brain: `pyproject.toml` + `uv.lock` como fuente; `requirements.txt` (36
+  paquetes) y `requirements-dev.txt` (45) son exportaciones pip con hashes
+  que Docker, el launcher y Windows siguen consumiendo sin cambios; CI
+  comprueba `uv lock --check` y que las exportaciones están al día (uv fijado
+  por versión). `requirements-termux.txt` intacto. Verificado: venv nuevo con
+  `pip install -r requirements-dev.txt` (ruff limpio, 41 tests de muestra) y
+  build Docker del brain con fastapi 0.168.0 (la del lock). **Nota de flujo**:
+  un PR de Dependabot del ecosistema `uv` actualiza el lock pero no los
+  txt exportados; hay que regenerarlos en la misma rama (comando en la
+  cabecera de `dependabot.yml`) para que el job del brain pase.
 - **M1 (2026-12-13)**: cerrada. Jobs `docker`, `panel-e2e` y `stt` añadidos a
   CI y verificados en local con los mismos comandos (build de las tres
   imágenes, smoke `/health` de brain/STT, un proyecto Playwright con Chromium

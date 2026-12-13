@@ -1,0 +1,72 @@
+# Dependabot — cadena de suministro (plan de modernización M2).
+# Cadencia semanal; minor/patch agrupados por ecosistema, majors como PRs
+# individuales. Nota para el Brain: un PR del ecosistema `uv` actualiza
+# `uv.lock`, pero los `requirements*.txt` exportados hay que regenerarlos en
+# la misma rama antes de mergear o el job del brain falla la comprobación de
+# exportaciones:
+#   cd apps/brain
+#   uv export --frozen --no-dev --no-emit-project --output-file requirements.txt
+#   uv export --frozen --no-emit-project --output-file requirements-dev.txt
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "npm"
+    directory: "/apps/gateway"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "npm"
+    directory: "/apps/panel"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "uv"
+    directory: "/apps/brain"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "pip"
+    directory: "/apps/stt"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      all:
+        patterns: ["*"]
+  - package-ecosystem: "docker"
+    directory: "/deploy/docker"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      all:
+        patterns: ["*"]

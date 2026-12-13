@@ -144,7 +144,8 @@ SDK-Bot/
 │   ├── memory.py                 # Acceso a memoria SQLite del directorio brain/
 │   ├── providers.py              # Router multi-proveedor (Groq → OpenRouter → Gemini)
 │   ├── profiles.py               # Motor de perfiles SOUL en caliente
-│   └── requirements*.txt         # Requisitos Linux/Termux/dev
+│   ├── pyproject.toml + uv.lock  # Fuente de dependencias (exporta los requirements*.txt con hashes)
+│   └── requirements*.txt         # Exportaciones pip Linux/Termux/dev
 ├── brain/                        # Estado y configuración editable del Brain
 │   ├── profiles/                 # Perfiles SOUL Markdown conservados al actualizar código
 │   ├── .env                      # API Keys (gitignored)

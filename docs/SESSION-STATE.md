@@ -3777,3 +3777,44 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   ya iniciadas con la definición anterior no se ven afectadas.
 - Siguiente punto exacto: **M2** (Dependabot, pines por SHA/digest y lock de
   Python del brain con `uv`).
+
+## M2 — Cadena de suministro reproducible (2026-12-13)
+
+- **Dependabot** (`.github/dependabot.yml`): semanal en lunes; npm en raíz,
+  gateway y panel, `uv` en `apps/brain`, `pip` en `apps/stt`,
+  `github-actions` y `docker` en `deploy/docker`. Minor/patch agrupados por
+  ecosistema; las majors quedan como PRs individuales. YAML validado (7
+  ecosistemas). La cabecera del fichero documenta que un PR del ecosistema
+  `uv` exige regenerar los `requirements*.txt` exportados en la misma rama.
+- **Pines**: actions fijadas por SHA con comentario de versión (checkout v4
+  `11d5960`, setup-node v4 `49933ea`, setup-python v5 `a26af69`,
+  release-please-action v4 `5c625bf`, github-script v7 `f28e40c`) — se fijan
+  las versiones en uso, sin mezclar la subida de major (checkout ya va por v7;
+  eso queda para una PR de Dependabot con su propia verificación). Imágenes
+  base por digest: `python:3.12-slim@sha256:5b5fe80…` (brain y stt) y
+  `node:22-bookworm-slim@sha256:bb1bfa8…` (gateway ×3).
+- **Brain con uv**: `pyproject.toml` (proyecto de scripts, `package = false`;
+  dependencias con los mismos rangos que el antiguo requirements) y
+  `uv.lock` (46 paquetes resueltos). `requirements.txt` (36 paquetes) y
+  `requirements-dev.txt` (45) son ahora exportaciones `uv export --frozen`
+  con hashes — Docker, el launcher Linux y Windows las consumen igual que
+  antes; `requirements-termux.txt` no se toca. AGENTS.md y README lo reflejan.
+  La CI del brain instala `uv==0.12.19` (fijo), corre `uv lock --check` y
+  verifica por `diff` (ignorando la cabecera) que ambas exportaciones están
+  al día antes de instalar con pip; la caché de pip pasa a clavearse con
+  `uv.lock`.
+- **Verificación**: `uv lock --check` y el diff de exportaciones en local OK
+  (los mismos comandos de CI); venv nuevo (`python3.12 -m venv`) con
+  `pip install -r apps/brain/requirements-dev.txt` desde cero: ruff limpio y
+  41 tests (test_context_memory + test_memory) en verde con las versiones del
+  lock (fastapi 0.168.0); build Docker del brain reconstruido con el
+  requirements hasheado — la imagen importa google.genai/httpx2 y su fastapi
+  es 0.168.0; build de STT con digest correcto. El venv efímero de la prueba
+  vive en `/tmp/opencode` y no toca `brain/venv`.
+- **Límites**: la suite completa del brain con las versiones del lock la corre
+  CI (aquí se verificó una muestra representativa + ruff en venv nuevo). Los
+  PRs de Dependabot se verán en la primera ventana semanal tras pushear; un PR
+  del ecosistema `uv` necesitará el commit de regeneración de exportaciones
+  descrito en `dependabot.yml` para pasar el job del brain.
+- Siguiente punto exacto: **M3** (calidad bloqueante progresiva y DX local:
+  knip/complejidad como gate, pre-commit único, EditorConfig/Prettier).

@@ -1,0 +1,33 @@
+# Fuente de dependencias del Brain para Linux/Docker/CI (plan de
+# modernización M2). `uv.lock` es la resolución fijada con hashes;
+# `requirements.txt` y `requirements-dev.txt` son exportaciones pip de ese
+# lock (no editar a mano): el launcher Linux y Windows las consumen tal cual.
+# Termux NO usa este proyecto: sigue con `requirements-termux.txt` (sin
+# google-genai), ver deploy/termux y la nota en AGENTS.md.
+[project]
+name = "sdk-bot-brain"
+version = "0.1.0"
+description = "Brain IA de SDK-Bot (FastAPI): perfiles, proveedores y memoria contextual"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    # Cliente HTTP usado explícitamente para desactivar redirects; openai 3.x
+    # lo instala, pero se declara para que un entorno limpio/Docker no
+    # dependa de esa transición.
+    "httpx2>=2.16,<3",
+    "google-genai",
+    "openai",
+    "python-dotenv",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "ruff",
+]
+
+[tool.uv]
+# Proyecto de scripts: main.py y módulos sueltos, sin paquete instalable.
+package = false
