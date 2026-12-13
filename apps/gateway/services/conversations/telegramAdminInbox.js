@@ -1,9 +1,11 @@
+// @ts-check
 const StandardMessage = require('../../core/StandardMessage');
 
 /**
  * Delivers Telegram admin text only after its update and cursor committed in the
  * same SQLite transaction. A claimed command is never replayed after restart:
  * an unfinished claim becomes `uncertain` during archive initialization.
+ * @param {{archive:any,dispatch:any,isReady:any,onError?:any,onUncertain?:any,onResetConfirmed?:any,onResetAckUncertain?:any,batchSize?:number}} deps
  */
 function createTelegramAdminInboxPump({ archive, dispatch, isReady, onError = () => {}, onUncertain = () => {}, onResetConfirmed = async () => {}, onResetAckUncertain = async () => {}, batchSize = 50 }) {
     if (!archive || typeof dispatch !== 'function' || typeof isReady !== 'function') {
@@ -13,7 +15,11 @@ function createTelegramAdminInboxPump({ archive, dispatch, isReady, onError = ()
         throw Object.assign(new Error('INVALID_TELEGRAM_ADMIN_INBOX_BATCH_SIZE'), { code: 'INVALID_LIMIT' });
     }
 
-    let running = false, rerun = false, closed = false, retryTimer = null, lastUncertainCount = null;
+    let running = false, rerun = false, closed = false;
+    /** @type {any} */
+    let retryTimer = null;
+    /** @type {any} */
+    let lastUncertainCount = null;
 
     function report(error, idempotencyKey = null) {
         try { onError(error, idempotencyKey); } catch { /* diagnostics must not stop inbox work */ }
@@ -28,6 +34,7 @@ function createTelegramAdminInboxPump({ archive, dispatch, isReady, onError = ()
         if (closed) return;
         if (running) { rerun = true; return; }
         running = true;
+        /** @type {any} */
         let resetConfirmation = null;
         try {
             do {

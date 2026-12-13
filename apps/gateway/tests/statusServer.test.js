@@ -122,6 +122,23 @@ test('safeErrorLabel registra categorías acotadas sin el mensaje de error', () 
     assert.equal(safeErrorLabel({ name: 'PrivateCustomer' }), 'UNCLASSIFIED');
 });
 
+test('GET /metrics expone Prometheus sin identidades', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/metrics`);
+    assert.strictEqual(res.status, 200);
+    assert.match(res.headers.get('content-type') || '', /text\/plain/);
+    const body = await res.text();
+    assert.match(body, /^sdkbot_up 1$/m);
+    assert.match(body, /^sdkbot_uptime_seconds \d+$/m);
+    assert.match(body, /^sdkbot_memory_rss_bytes \d+$/m);
+    assert.match(body, /^sdkbot_contacts\{state="neutro"\} \d+$/m);
+    assert.match(body, /^sdkbot_channel_up\{channel="whatsapp"\} [01]$/m);
+    assert.match(body, /^sdkbot_channel_up\{channel="telegram"\} [01]$/m);
+    assert.match(body, /^sdkbot_queue_pending \d+$/m);
+    // TYPE/HELP una sola vez por métrica con etiquetas
+    assert.strictEqual((body.match(/^# TYPE sdkbot_channel_up gauge$/gm) || []).length, 1);
+    assert.strictEqual((body.match(/^# TYPE sdkbot_contacts gauge$/gm) || []).length, 1);
+});
+
 test('rutas desconocidas responden 404', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/nope`);
     assert.strictEqual(res.status, 404);
