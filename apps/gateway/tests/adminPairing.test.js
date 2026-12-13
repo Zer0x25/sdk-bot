@@ -90,18 +90,31 @@ function parseSseEvents(acc) {
     return events;
 }
 
+const SSE_TIMEOUT = Symbol('sse-timeout');
 async function readSse(res, predicate, timeoutMs = 3000) {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let acc = '';
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-        const { value, done } = await reader.read();
+        // Carrera contra el deadline: sin esto, un evento que nunca llega
+        // bloquea reader.read() para siempre (el bucle solo mira el reloj
+        // al entrar un chunk). Pasó bajo --experimental-test-coverage.
+        const remaining = deadline - Date.now();
+        let timer;
+        const result = await Promise.race([
+            reader.read(),
+            new Promise(resolve => { timer = setTimeout(() => resolve(SSE_TIMEOUT), remaining); })
+        ]);
+        clearTimeout(timer);
+        if (result === SSE_TIMEOUT) break;
+        const { value, done } = result;
         if (done) break;
         acc += decoder.decode(value, { stream: true });
         const hit = parseSseEvents(acc).find(predicate);
         if (hit) return { events: parseSseEvents(acc), hit, reader };
     }
+    await reader.cancel().catch(() => {});
     return { events: parseSseEvents(acc), hit: null, reader };
 }
 
@@ -329,12 +342,12 @@ test('POST /pairing con QR vigente NO permite otro hasta que expire', async () =
 });
 
 test('el QR expira solo y el panel vuelve a "no disponible"', async () => {
-    setQrTtlForTests(60); // ventana de 60ms para probar la expiración rápido
+    setQrTtlForTests(1000); // ventana de 1s para probar la expiración (60ms era frágil bajo cobertura)
     resetQrForTests();
     const res = await fetch(`http://127.0.0.1:${port}/qr`);
     handleConnectionUpdate({ qr: '2@expira' });
 
-    const { hit, reader } = await readSse(res, ev => ev.expired === true, 3000);
+    const { hit, reader } = await readSse(res, ev => ev.expired === true, 10000);
     assert.ok(hit, 'evento de expiración emitido');
     assert.strictEqual(hit.qr, null);
 
@@ -357,11 +370,11 @@ test('regresión: "Generar QR" tras una expiración SÍ produce un QR nuevo', as
     // no la reabría y el guard de handleConnectionUpdate descartaba todo QR
     // nuevo en silencio (el panel mostraba "Regenerando…" sin imagen nunca).
     resetQrForTests();
-    setQrTtlForTests(60); // ventana de 60ms: expira casi al instante
+    setQrTtlForTests(1000); // ventana de 1s: expira pronto sin competir con el render del QR
 
     const res1 = await fetch(`http://127.0.0.1:${port}/qr`);
     handleConnectionUpdate({ qr: '2@primero' });
-    const { hit: expirado, reader: r1 } = await readSse(res1, ev => ev.expired === true, 3000);
+    const { hit: expirado, reader: r1 } = await readSse(res1, ev => ev.expired === true, 10000);
     assert.ok(expirado, 'primer QR expiró (ventana cerrada)');
     r1.cancel();
 
@@ -380,7 +393,7 @@ test('regresión: "Generar QR" tras una expiración SÍ produce un QR nuevo', as
     setQrTtlForTests(60000);
     const res2 = await fetch(`http://127.0.0.1:${port}/qr`);
     handleConnectionUpdate({ qr: '2@segundo' });
-    const { hit: nuevoQr, reader: r2 } = await readSse(res2, ev => ev.qr && ev.qr.startsWith('data:image/png;base64,'), 5000);
+    const { hit: nuevoQr, reader: r2 } = await readSse(res2, ev => ev.qr && ev.qr.startsWith('data:image/png;base64,'), 10000);
     assert.ok(nuevoQr, 'QR regenerado visible tras expiración previa');
     r2.cancel();
     resetQrForTests();

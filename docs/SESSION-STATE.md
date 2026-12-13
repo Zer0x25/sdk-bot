@@ -3710,3 +3710,50 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   y correr `npm run ops:health` + `npm run ops:backup-drill` en el gateway;
   después, cablear la purga del gateway para emitir
   `POST /memory/expire-evidence` con las fuentes ya no resolubles.
+
+## Plan de modernización M1 — CI completa y cobertura baseline (2026-12-13)
+
+- Plan creado en [PLAN-MODERNIZACION.md](PLAN-MODERNIZACION.md) (M1–M5) tras
+  auditar qué prácticas faltaban frente al estado F11. Esta unidad es M1.
+- **CI (`.github/workflows/ci.yml`)**: jobs nuevos `docker` (build de gateway/
+  brain/stt + artefactos del gateway + smoke `/health` de brain con
+  `BRAIN_HOST=0.0.0.0` y perfiles montados, y de STT), `panel-e2e`
+  (Playwright con Chromium empaquetado vía `PLAYWRIGHT_CHANNEL=chromium`;
+  `playwright.config.ts` acepta ese override además del Chrome del host) y
+  `stt` (pytest del contrato HTTP). El job `gateway` lleva `timeout-minutes: 30`
+  y su paso de cobertura corre solo en la pata Node 24, no bloqueante
+  (`continue-on-error`), porque la instrumentación varía el timing de tests
+  con timers reales. El job `brain` mide cobertura con `pytest-cov`.
+- **STT**: tests nuevos en `apps/stt/tests/test_stt_server.py` — arrancan el
+  servidor real con `STT_CACHE` temporal y tope de 1024 bytes; el modelo es
+  perezoso, así que health sin cargar, audio vacío (400) y oversize (413) se
+  prueban sin descargar whisper. En local hubo que instalar `python-multipart`
+  en el venv del brain (ya está en `apps/stt/requirements.txt` para CI).
+- **Fix axe que habría hecho nacer rojo el job E2E**: la caja de logs de
+  Sistema era una región desplazable sin acceso por teclado
+  (`scrollable-region-focusable`, señalada como preexistente el 2026-12-06).
+  Ahora lleva `tabIndex={0}` en `SystemPage.tsx`. Verificado con build fresca
+  en preview efímero (puerto 5202; el panel del 5201 no se tocó): proyecto
+  `1440-light` de `accessibility.spec.ts` 7/7 con `PLAYWRIGHT_CHANNEL=chromium`.
+  Sin el fix reproducía el fallo contra el servidor local en marcha.
+- **BUG-102 (tests)**: la primera corrida de cobertura del gateway se colgó
+  (~23 min, 0 % CPU) en `adminPairing.test.js`. Causas: `readSse` solo miraba
+  el reloj al entrar un chunk (`reader.read()` sin deadline efectivo si el
+  evento no llegaba) y las ventanas QR de prueba eran de 60 ms, menos que el
+  render lentificado por la instrumentación. Corregido el helper (carrera
+  contra el deadline + cancelación) y subidas las ventanas a 1000 ms con
+  esperas de 10 s. El fichero pasa de ~90 s colgado a 3,8 s verde bajo
+  cobertura; sin cobertura sigue 17/17. Solo cambian tests, no el runtime.
+- **Verificación**: gateway con cobertura **688/688** (exit 0), baseline
+  **87,00 % líneas / 76,49 % ramas / 83,81 % funciones** (`all files` incluye
+  los tests; detalle por fichero en el log de CI); brain **155/155** con
+  `--cov` = **86 %** (4905 líneas); STT 3/3; docker: las tres imágenes
+  construyen, artefactos del gateway presentes y `/health` de brain y STT
+  responden en contenedor; panel typecheck limpio y `SystemPage.test.tsx`
+  12/12; YAML de CI validado (6 jobs).
+- **Límites**: la confirmación final de los tres jobs nuevos es la primera
+  corrida de GitHub Actions tras pushear; en local se ejecutaron los mismos
+  comandos. El E2E completo (7 proyectos) no se corrió entero en local: se
+  verificó un proyecto con Chromium empaquetado, que es el cambio de canal.
+- Siguiente punto exacto: **M2** (Dependabot, pines por SHA/digest y lock de
+  Python del brain con `uv`), tras pushear y confirmar CI verde de M1.

@@ -668,7 +668,7 @@ export function SystemPage() {
               </div>
             </div>
             {logNotice && <p className="system-feedback" role="status">{logNotice}</p>}
-            <div className="system-log-box" role="log" aria-label={`Logs del ${logComponent === 'brain' ? 'Brain' : 'Gateway'}`} aria-live="off" ref={logBox}
+            <div className="system-log-box" role="log" tabIndex={0} aria-label={`Logs del ${logComponent === 'brain' ? 'Brain' : 'Gateway'}`} aria-live="off" ref={logBox}
               onScroll={event => {
                 const element = event.currentTarget;
                 stickToBottom.current = element.scrollTop + element.clientHeight >= element.scrollHeight - 40;

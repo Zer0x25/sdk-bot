@@ -38,6 +38,7 @@ jobs:
   gateway:
     name: Gateway (lint + tests)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       matrix:
         node: ['22.22.2', '24']
@@ -60,6 +61,15 @@ jobs:
       - run: npm run panel:check
       - run: npm run spike:sqlite
       - run: npm test
+        if: matrix.node != '24'
+      # Cobertura baseline (sin gate hasta M3 del plan de modernización):
+      # solo en una pata de la matriz para no duplicar la suite en ambas.
+      # No bloqueante: la instrumentación ralentiza tests sensibles a timing
+      # (p. ej. expiración de QR) y el baseline no debe enmascarar la suite real.
+      - name: Tests con cobertura (baseline, sin gate)
+        if: matrix.node == '24'
+        continue-on-error: true
+        run: npm run test:coverage -- --test-concurrency=2 --test-timeout=180000
       - run: SDK_BOT_DEV_SMOKE_INBOX=1 PANEL_CONVERSATIONS_UI_ENABLED=true bash ../../deploy/linux/tests/dev-smoke.sh
 
   brain:
@@ -80,4 +90,78 @@ jobs:
           cache-dependency-path: apps/brain/requirements-dev.txt
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
-      - run: python -m pytest tests/ -q
+      # Cobertura baseline (sin gate hasta M3 del plan de modernización).
+      - run: python -m pytest tests/ -q --cov=. --cov-report=term-missing
+
+  stt:
+    name: STT (contrato HTTP, sin modelo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: apps/stt/requirements.txt
+      - run: pip install -r apps/stt/requirements.txt pytest
+      - run: python -m pytest apps/stt/tests -q
+
+  panel-e2e:
+    name: Panel E2E (Playwright + axe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/panel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+          cache: npm
+          cache-dependency-path: apps/panel/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Playwright (Chromium empaquetado, sin Chrome del host)
+        env:
+          PLAYWRIGHT_CHANNEL: chromium
+        run: npm run test:e2e
+
+  docker:
+    name: Docker (build + smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build gateway (incluye panel-build y helper de wipe)
+        run: docker build -f deploy/docker/gateway.Dockerfile -t sdk-bot-ci-gateway .
+      - name: Build brain
+        run: docker build -f deploy/docker/brain.Dockerfile -t sdk-bot-ci-brain .
+      - name: Build stt
+        run: docker build -f deploy/docker/stt.Dockerfile -t sdk-bot-ci-stt .
+      - name: Artefactos del gateway presentes en la imagen runtime
+        run: docker run --rm --entrypoint sh sdk-bot-ci-gateway -c 'test -f /app/apps/panel/web/dist/index.html && test -x /usr/local/libexec/sdk-bot/reset-wipe-linux && node --version'
+      - name: Smoke brain (/health)
+        run: |
+          docker run -d --name ci-brain -e BRAIN_HOST=0.0.0.0 -e BRAIN_PORT=18080 \
+            -v "$PWD/brain/profiles:/app/brain/profiles:ro" \
+            -p 18080:18080 sdk-bot-ci-brain
+          trap 'docker logs ci-brain || true; docker rm -f ci-brain || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18080/health; then exit 0; fi
+            sleep 2
+          done
+          echo "brain no respondió /health en 60 s" >&2
+          exit 1
+      - name: Smoke stt (/health con modelo aún no cargado)
+        run: |
+          docker run -d --name ci-stt -e STT_CACHE=/tmp/stt-models \
+            -p 19000:9000 sdk-bot-ci-stt
+          trap 'docker logs ci-stt || true; docker rm -f ci-stt || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:19000/health; then exit 0; fi
+            sleep 2
+          done
+          echo "stt no respondió /health en 60 s" >&2
+          exit 1

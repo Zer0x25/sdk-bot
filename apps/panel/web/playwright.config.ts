@@ -20,6 +20,10 @@ import { defineConfig, devices } from '@playwright/test';
  * Reportes: web/playwright-report/ (HTML) y web/test-results/.
  */
 const BASE_URL = process.env.PANEL_BASE_URL ?? 'http://127.0.0.1:5201/inbox/';
+// En local se usa el Chrome del sistema (channel: 'chrome'); en CI se fija
+// PLAYWRIGHT_CHANNEL=chromium para usar el Chromium que descarga Playwright
+// (`playwright install --with-deps chromium`) sin depender de un Chrome del host.
+const CHANNEL = process.env.PLAYWRIGHT_CHANNEL === 'chromium' ? undefined : 'chrome';
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -40,7 +44,7 @@ export default defineConfig({
         name: `${width}-${theme}`,
         use: {
           ...devices['Desktop Chrome'],
-          channel: 'chrome',
+          channel: CHANNEL,
           viewport: { width, height: width === 390 ? 844 : 900 },
           colorScheme: theme,
           deviceScaleFactor: 1
@@ -52,7 +56,7 @@ export default defineConfig({
       name: `${width}-system`,
       use: {
         ...devices['Desktop Chrome'],
-        channel: 'chrome',
+        channel: CHANNEL,
         viewport: { width, height: width === 320 ? 720 : 900 },
         colorScheme: 'light' as const,
         deviceScaleFactor: 1
@@ -63,7 +67,7 @@ export default defineConfig({
       name: 'a11y-keyboard',
       use: {
         ...devices['Desktop Chrome'],
-        channel: 'chrome',
+        channel: CHANNEL,
         viewport: { width: 1280, height: 800 },
         colorScheme: 'light',
         deviceScaleFactor: 2,

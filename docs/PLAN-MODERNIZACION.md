@@ -1,0 +1,104 @@
+# Plan de modernización — SDK-Bot
+
+Fecha: 2026-12-13. Origen: auditoría de prácticas de desarrollo sobre el estado
+F11 (ver `SESSION-STATE.md`). Una unidad revisable por sesión, con commit local
+al cerrar cada unidad probada (política de `AGENTS.md`). Publicar/desplegar
+sigue siendo una acción separada y explícita.
+
+## Diagnóstico en una frase
+
+El producto está maduro (F0–F11 cerradas, contratos, SQLite durable, bandeja
+con control humano seguro), pero la **cadena de suministro y la CI reproducen
+solo una parte** de lo que se valida en local: no hay build Docker ni E2E de
+navegador ni tests STT en CI, no se mide cobertura, las dependencias de Python
+del brain van sin fijar y no hay protección de ramas codificada.
+
+Lo que ya es moderno y **no** se toca: contratos OpenAPI/JSON Schema con tipos
+generados, ADR-001…010, SQLite como autoridad única del gateway, outbox/inbox
+idempotentes, Release Please, puertas jscpd/knip/complejidad (U7), load test
+de 1M mensajes y ensayos de restauración. Tampoco se introduce Redis/Kafka/
+Postgres: se descartaron en ADR-002/005 para este alcance de réplica única.
+
+## Unidades
+
+### M1 — CI completa y cobertura baseline (cerrada 2026-12-13)
+
+- Job `docker`: construye gateway, brain y STT; smoke de arranque de brain/STT
+  (`/health`) y de artefactos del gateway (bundle del panel presente).
+- Job `panel-e2e`: Playwright con Chromium empaquetado
+  (`PLAYWRIGHT_CHANNEL=chromium`) en vez del Chrome del host.
+- Job `stt`: tests nuevos de contrato HTTP del servidor STT sin descargar el
+  modelo (health, audio vacío 400, oversize 413).
+- Cobertura sin gate todavía: gateway con `node --test
+  --experimental-test-coverage` (nativo, sin dependencias) y brain con
+  `pytest-cov`. La primera corrida fija el baseline; el gate llega en M3.
+- Aceptación: los tres jobs nuevos en verde en la primera ejecución de CI;
+  baseline de cobertura registrado aquí.
+
+### M2 — Cadena de suministro reproducible
+
+- Dependabot para npm (raíz, gateway, panel), pip (brain, stt), docker y
+  GitHub Actions, con cadencia semanal y agrupación.
+- Actions fijadas por SHA (`pinact` o manual) e imágenes base por digest.
+- Brain: `pyproject.toml` + lock con `uv` (hashes) para Linux/Docker/CI;
+  `requirements-termux.txt` se conserva como excepción documentada.
+- Aceptación: `pip install` desde lock reproduce el entorno de CI; Dependabot
+  abre PRs agrupadas que pasan CI.
+
+### M3 — Calidad bloqueante progresiva y DX local
+
+- knip bloqueante tras quemar el baseline (0 archivos muertos; exports/tipos
+  sin uso con umbral decreciente).
+- Complejidad: `warn` → gate con presupuesto por fichero (empezar por el router
+  de conversaciones, máx. 270).
+- `.pre-commit-config.yaml` (framework único para Node+Python): ruff, eslint,
+  typecheck rápido, `git diff --check`; `.editorconfig` y Prettier para los
+  ficheros que aún no cubre ESLint.
+- Aceptación: un commit malo se caza en local antes del push; CI no repite
+  trabajo ya hecho en pre-commit (solo verificación).
+
+### M4 — Deuda estructural restante
+
+- U4b: separar `routeApi` y la máquina de pairing/QR de `internalBus.js`
+  (1057 LOC; ver `AUDIT-CODIGO-V1.md` §3 y `SESSION-STATE.md`).
+- Migración TypeScript incremental del gateway: `checkJs: true` por dominio,
+  empezando por `services/conversations/`; el servidor JS del panel después.
+- Retirar el panel legacy (`/`) cuando `/inbox` sea la ruta por defecto y la
+  paridad F7.6 esté aceptada; retirar los JSON restantes cuando su corte a
+  SQLite tenga evidencia equivalente a F5.
+- Aceptación: sin cambio observable de contratos; misma suite verde por unidad.
+
+### M5 — Operación y gobernanza
+
+- Publicación de imágenes en GHCR ligada al merge del PR de Release Please,
+  con SBOM adjunto y escaneo de vulnerabilidades en CI (Trivy).
+- Endpoint de métricas exportable desde el `statusServer` (formato Prometheus)
+  y webhook de alerta de backup **configurado** en el despliegue real.
+- `CODEOWNERS`, `SECURITY.md` y protección de la rama `main` con checks
+  obligatorios codificados/documentados.
+- Validación de plataformas con checklist repetible: Windows y Termux con
+  evidencia fechada por release, no solo en Linux.
+- Aceptación: una release publica imagen+SBOM sin pasos manuales; `main` no
+  admite merges con CI roja.
+
+## Orden y límites
+
+M1 → M2 → M3 → M4 → M5. Cada unidad actualiza este plan, el estado de sesión y
+el backlog si aparece un defecto. Ninguna unidad cambia comportamiento
+observable salvo M5 (publicación), que es aditiva.
+
+## Registro
+
+- **M1 (2026-12-13)**: cerrada. Jobs `docker`, `panel-e2e` y `stt` añadidos a
+  CI y verificados en local con los mismos comandos (build de las tres
+  imágenes, smoke `/health` de brain/STT, un proyecto Playwright con Chromium
+  empaquetado y los tests de STT sin modelo). Baseline de cobertura:
+  gateway **87,00% líneas / 76,49% ramas / 83,81% funciones** sobre 688 tests
+  (el agregado incluye los propios tests; el detalle por fichero sale en el
+  paso de CI) y brain **86%** (4905 líneas, 155 tests). El paso de cobertura
+  del gateway es no bloqueante (`continue-on-error`) hasta M3. Verificado en
+  GitHub en cuanto se pushee la unidad: la primera corrida con los jobs
+  nuevos es la confirmación pendiente fuera del entorno local. Durante la
+  medición se corrigieron dos fragilidades de tests (lectura SSE sin deadline
+  efectivo y ventanas QR de 60 ms) que colgaban la corrida con instrumentación:
+  ver BUG-102 en el backlog.
