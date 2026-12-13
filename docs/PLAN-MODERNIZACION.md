@@ -45,7 +45,7 @@ Postgres: se descartaron en ADR-002/005 para este alcance de réplica única.
 - Aceptación: `pip install` desde lock reproduce el entorno de CI; Dependabot
   abre PRs agrupadas que pasan CI.
 
-### M3 — Calidad bloqueante progresiva y DX local
+### M3 — Calidad bloqueante progresiva y DX local (cerrada 2026-12-13)
 
 - knip bloqueante tras quemar el baseline (0 archivos muertos; exports/tipos
   sin uso con umbral decreciente).
@@ -57,7 +57,7 @@ Postgres: se descartaron en ADR-002/005 para este alcance de réplica única.
 - Aceptación: un commit malo se caza en local antes del push; CI no repite
   trabajo ya hecho en pre-commit (solo verificación).
 
-### M4 — Deuda estructural restante
+### M4 — Deuda estructural restante (cerrada 2026-12-13, con diferidos explícitos)
 
 - U4b: separar `routeApi` y la máquina de pairing/QR de `internalBus.js`
   (1057 LOC; ver `AUDIT-CODIGO-V1.md` §3 y `SESSION-STATE.md`).
@@ -68,7 +68,7 @@ Postgres: se descartaron en ADR-002/005 para este alcance de réplica única.
   SQLite tenga evidencia equivalente a F5.
 - Aceptación: sin cambio observable de contratos; misma suite verde por unidad.
 
-### M5 — Operación y gobernanza
+### M5 — Operación y gobernanza (cerrada 2026-12-13)
 
 - Publicación de imágenes en GHCR ligada al merge del PR de Release Please,
   con SBOM adjunto y escaneo de vulnerabilidades en CI (Trivy).
@@ -89,6 +89,68 @@ observable salvo M5 (publicación), que es aditiva.
 
 ## Registro
 
+- **M5 (2026-12-13)**: cerrada. **Métricas**: `GET /metrics` en el status
+  server con formato Prometheus (solo numéricos y etiquetas de enum
+  cerrado; `formatPrometheus` exportado y testeado). **Publicación**:
+  `.github/workflows/release-images.yml` publica gateway/brain/stt en GHCR
+  (tags `vX.Y.Z`, `X.Y.Z` y `latest`) con SBOM y provenance de BuildKit,
+  disparado desde `release-please.yml` tras crear la release (los eventos
+  con `GITHUB_TOKEN` no disparan workflows) y lanzable a mano con un tag;
+  construye desde el ref del tag. **Gate Trivy** en CI (job Docker) y antes
+  de publicar: CRITICAL+HIGH solo con fix disponible, `exit-code: '1'`;
+  para llegar a verde se aplicó `apt upgrade` en las etapas runtime de las
+  tres imágenes, se subieron `python-multipart` (0.0.34) y `fastapi`
+  (0.168.0) en STT, y los 34 CVE de librerías empaquetadas en la imagen base
+  de Node quedaron en `.trivyignore` con revisión atada al digest (verificado
+  en local: las tres imágenes escanean exit 0). **Gobernanza**: `CODEOWNERS`
+  (mantenedor único, sin review obligatoria), `SECURITY.md` (canal privado,
+  solo `main` soportada) y protección de `main` aplicada vía API: los 8 jobs
+  de CI como checks requeridos con strict, sin force-push ni borrado, y
+  `enforce_admins: false` para no bloquear el flujo directo del mantenedor
+  (los merges por PR —Release Please y Dependabot— sí quedan gated).
+  **Plataformas**: `docs/VALIDACION-PLATAFORMAS.md` con checklist por
+  release y registro con evidencia fechada (Termux/Windows quedan
+  «pendiente» honestos hasta ejecutarlos; no se marcan por analogía).
+  El webhook de alerta de backup ya existía (`deploy/backup`); configurarlo
+  en el despliegue real requiere la URL que elija el operador — el runbook
+  y el health-check ya avisan cuando falta, y no se inventa un destino.
+- **M4 (2026-12-13)**: cerrada en su parte ejecutable; dos elementos quedan
+  diferidos con condición explícita (abajo). Hecho: **U4b** —
+  `internalBusPairing.js` (`createPairingBus`: máquina QR/pairing, rate-limit,
+  reset/restart, notifyAdmin) e `internalBusRoutes.js` (`createLegacyRouter`
+  con el antiguo `routeApi`, complejidad 72 con presupuesto);
+  `internalBus.js` queda en ~200 líneas de transporte/wiring con la misma
+  superficie pública. Y **`@ts-check` en todo `services/conversations/`**
+  (25 módulos; solo faltaba en `worker.js`) con la lib del jsconfig a ES2024.
+  Gate completo del gateway: 688/688, typecheck limpio, gates de raíz en
+  verde. **Diferido con condición**: (a) `@ts-check` en `worker.js` (1835
+  líneas; unidad propia con el dispatch como frontera) y en el servidor JS
+  del panel; (b) retirar el panel legacy (`/`) — la condición del plan era
+  que `/inbox` fuera default y la paridad F7.6 estuviera aceptada, y el
+  inventario F7.6 aún lista funciones solo-legacy (métricas de diagnóstico,
+  búsqueda por teléfono/LID, contactos sin conversación), así que retirarlo
+  ahora perdería funciones; (c) migrar los JSON restantes
+  (contactos/settings/campañas) a SQLite: exige un corte con la evidencia de
+  F5 para cada fichero, no un refactor de sesión. Los tres quedan como
+  trabajo futuro con su condición, no como olvido.
+- **M3 (2026-12-13)**: cerrada. Gates bloqueantes con presupuesto: knip
+  (`scripts/check-knip-baseline.js` + `knip-baseline.json`: 0 ficheros
+  muertos, 68 exports, 42 tipos, deps/unresolved/duplicates a 0, 1 binario)
+  y complejidad ciclomática del gateway
+  (`scripts/check-complexity-baseline.js` + `complexity-baseline.json`:
+  umbral 40, 13 ficheros con presupuesto individual, máx. 270 en
+  `sessionApiConversations.js`). Ambos scripts corren en el job `contracts`
+  de CI y se probaron en negativo (bajar un tope => exit 1). Los topes solo
+  bajan al refactorizar. DX local: `.pre-commit-config.yaml` (higiene de
+  ficheros, ruff-check del brain v0.17.7 —sin ruff-format, que reformatearía
+  29 ficheros—, eslint de gateway/panel sobre lo staged, typecheck del
+  gateway, prettier `--check` en json/yaml), `.editorconfig` por zonas y
+  `.prettierrc.json` + prettier en devDependencies raíz. Probado con
+  `uvx pre-commit run` sobre ficheros reales (ruff/eslint/typecheck en
+  verde; el fixer de espacios corrigió `brain/main.py` y
+  `gateway/services/pipeline.js`) y en negativo (un JS con error de sintaxis
+  y un Python con import sin uso son cazados). La CI mantiene lint/typecheck
+  como verificación: el hook es comodidad local, no la puerta.
 - **M2 (2026-12-13)**: cerrada. Dependabot semanal (npm raíz/gateway/panel, uv
   en brain, pip en stt, github-actions y docker; minor/patch agrupados) en
   `.github/dependabot.yml`. Actions fijadas por SHA (versiones en uso, con

@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Lectura de eventos del archive (dominio extraído de worker.js).

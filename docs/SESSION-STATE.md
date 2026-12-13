@@ -3838,3 +3838,129 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   raíz/gateway/panel y uv; 2 en pip, github-actions y docker); no cierra las
   PRs ya abiertas — eso se decide PR a PR.
 - Siguiente punto exacto: **M3**.
+
+## M3 — Calidad bloqueante progresiva y DX local (2026-12-13)
+
+- **Gates con presupuesto** (bloqueantes en el job `contracts` de CI vía
+  `npm run check:deadcode` / `npm run check:complexity`):
+  `scripts/check-knip-baseline.js` compara knip contra `knip-baseline.json`
+  (ficheros muertos 0, exports 68, tipos 42, dependencias/dev/unresolved/
+  duplicados 0, binarios 1 —el `playwright` referenciado desde el YAML de CI)
+  y `scripts/check-complexity-baseline.js` compara el máximo por fichero de
+  la regla `complexity` de ESLint contra `complexity-baseline.json` (umbral
+  40; 13 ficheros con presupuesto, de 46 en `stateService.js` a 270 en
+  `sessionApiConversations.js`). Probados en positivo (OK) y en negativo
+  (tope bajado a mano => exit 1 con el detalle), con restauración posterior.
+  Los topes solo bajan al limpiar/refactorizar; subirlos exige documentarlo.
+- **pre-commit** (`.pre-commit-config.yaml`): higiene (trailing-whitespace,
+  end-of-file, check-yaml/json, merge-conflict, private-key de
+  pre-commit-hooks v6.0.0), `ruff` check del brain (rev v0.17.7, la del
+  lock), eslint de gateway y panel sobre los ficheros staged (binarios
+  locales de cada app), typecheck del gateway y `prettier --check` en
+  json/yaml. **Sin `ruff-format`**: reformatearía 29 ficheros del brain (hay
+  4 ya formateados) — queda como unidad aparte si se quiere. Verificado con
+  `uvx pre-commit run --files ...`: hooks en verde sobre ficheros reales (el
+  fixer de espacios corrigió `apps/brain/main.py` y
+  `apps/gateway/services/pipeline.js`, solo espacios finales) y en negativo
+  con ficheros temporales (JS con error de sintaxis cazado por eslint y
+  Python con import sin uso cazado por ruff; temporales borrados). El filtro
+  `types:` de prettier no casó; se usa regex de extensión.
+- **EditorConfig/Prettier**: `.editorconfig` por zonas (gateway JS y Python
+  a 4, panel web y config a 2, LF + newline final); `.prettierrc.json`
+  (semi, comillas simples, trailingComma all, ancho 120) y prettier como
+  devDependency raíz (lock actualizado). Alcance inicial del hook: solo
+  json/yaml (verificado limpio en package.jsons, workflows y tsconfigs tras
+  formatear `dependabot.yml`, que era el único sucio); el JS del gateway
+  conserva su estilo actual y ESLint sigue siendo su puerta.
+- AGENTS.md: instalación de hooks documentada en Setup. La CI no cambia sus
+  gates existentes: repite lint/typecheck como verificación (el hook local
+  se puede saltar con `--no-verify`, la CI no).
+- Siguiente punto exacto: **M4** (U4b en `internalBus.js`, `checkJs: true`
+  por dominio empezando por `services/conversations/`, retirada del panel
+  legacy cuando `/inbox` sea default).
+
+## M4 — U4b y @ts-check en conversations (2026-12-13)
+
+- **U4b (`49253eb`)**: `internalBus.js` (1057→~200 líneas) queda como
+  transporte (servidor, firma, lifecycle, wiring de sessionApi) y re-exporta
+  la misma superficie. La máquina de estado sale a
+  `internalBusPairing.js` (`createPairingBus`): socket activo, ventana QR y
+  TTLs, pairing por código (request/in-progress), rate-limit de refresh,
+  `handleConnectionUpdate` con guardas de generación/secuencia, setters
+  inyectados por el gateway, reset/restart de sesión y `notifyAdmin` (adapter
+  de Telegram inyectado de forma perezosa para no crear ciclo con `index.js`).
+  `routeApi` sale a `internalBusRoutes.js` (`createLegacyRouter`): delega
+  `/qr`, `/pairing`, `/qr/refresh` y `/pairing/status` en el pairing y
+  resuelve rutas de telegram/contactos/perfiles con el store de U4a. La
+  extracción fue mecánica (rangos de líneas + reemplazos contados) y las
+  únicas diferencias son referencias a `deps.*` y los accesos vía pairing.
+  Tests focalizados (adminPairing, internalBus*, telegram, panelBoundary,
+  systemdRestartE2E, perfiles): 123/123. Presupuesto de complejidad
+  actualizado: `internalBus.js` sale del baseline (máx. 0) y entra
+  `internalBusRoutes.js` con 72.
+- **`@ts-check` en `services/conversations/` (`0dcc08d`)**: los 25 módulos
+  salvo `worker.js` pasan a chequeo. Correcciones: JSDoc `any` en parámetros
+  inyectados (RPC del índice, factories de pumps/stores), anotación de
+  timers/flags inferidos como `null`, casts en errores `catch` desconocidos
+  y en uniones de contenido sin `caption`. `jsconfig.json` sube la lib a
+  ES2024 (`isWellFormed`, disponible desde Node 21). Typecheck del gateway
+  limpio; tests focalizados de captura/dispatch/adjuntos/control 91/91.
+- **Verificación completa**: `cd apps/gateway && npm run check` exit 0
+  (lint, typecheck, panel y **688/688** gateway); `check:complexity`,
+  `check:deadcode` y `check:dup` (1,06 % duplicación) en verde.
+- **Diferido con condición** (no olvidado): `@ts-check` en `worker.js`
+  (dispatch central, 1835 líneas) y en el servidor JS del panel como unidades
+  propias; retirar el panel legacy exige `/inbox` por defecto y aceptar el
+  inventario F7.6 (aún hay funciones solo-legacy); migrar los JSON restantes
+  a SQLite exige cortes con evidencia tipo F5 por fichero.
+- Siguiente punto exacto: **M5** (publicación de imágenes GHCR con SBOM,
+  métricas exportables, webhook de alerta configurado,
+  CODEOWNERS/SECURITY.md y protección de `main`).
+
+## M5 — Operación y gobernanza (2026-12-13)
+
+- **Métricas Prometheus**: `GET /metrics` en el status server
+  (`formatPrometheus` exportado): `sdkbot_up`, uptime, memoria RSS/heap,
+  contactos por estado, canal up/reintentos, mensajes enviados, llamadas al
+  brain, recibidos del runtime, cola y broadcasts — solo numéricos y
+  etiquetas de enum cerrado, misma política de privacidad que `/status`.
+  Test nuevo en `statusServer.test.js` (7/7); typecheck y eslint limpios.
+- **Publicación GHCR**: `.github/workflows/release-images.yml` (dispatch con
+  input `tag`, checkout del ref del tag) publica
+  `ghcr.io/zer0x25/sdk-bot-{gateway,brain,stt}` con tags `vX.Y.Z`, `X.Y.Z` y
+  `latest`, SBOM + provenance de BuildKit. Se dispara desde
+  `release-please.yml` cuando `releases_created == 'true'` (script que lee
+  el tag de la última release y despacha con ese input), porque los eventos
+  creados con `GITHUB_TOKEN` no disparan otros workflows. Actions de Docker
+  fijadas por SHA. **Sin una corrida real de publicación**: se verificará
+  con la primera release posterior a este cambio (o un dispatch manual con
+  un tag ya publicado, si se quiere probar antes).
+- **Gate Trivy**: paso en el job Docker de CI y antes de publicar en el
+  workflow de imágenes; severidad CRITICAL+HIGH, `ignore-unfixed` y
+  `exit-code 1`. Para que fuera verde sin trampas: `apt upgrade` en las
+  etapas runtime de brain/stt/gateway (los FIXED de Debian no están aún en
+  la imagen base), bump en STT de `python-multipart` 0.0.20→0.0.34 y
+  `fastapi` 0.115.6→0.168.0 (resuelve starlette), y `.trivyignore` con los
+  34 CVE de las librerías empaquetadas en la imagen base de Node (npm/
+  Corepack bundled, no dependencias propias) con revisión atada al digest.
+  Verificado en local escaneando las tres imágenes reconstruidas con el
+  mismo comando: exit 0 en las tres; smoke de STT (salud con los nuevos
+  pins) y de artefactos del gateway OK.
+- **Gobernanza**: `.github/CODEOWNERS` (mantenedor único, sin review
+  obligatoria porque el autor no puede aprobar su PR) y `SECURITY.md`
+  (canal privado de GitHub, solo `main` soportada, sin inventar emails).
+  Protección de `main` aplicada vía API de GitHub: checks requeridos con
+  `strict: true` para los 8 jobs de CI, sin allow-force-pushes ni deletions,
+  `enforce_admins: false` (el flujo directo del mantenedor no se bloquea;
+  los merges por PR de Release Please/Dependabot sí exigen CI verde y rama
+  al día). Checklist por plataforma en `docs/VALIDACION-PLATAFORMAS.md`
+  con registro de evidencia; Linux es la única con evidencia continua y
+  Termux/Windows quedan «pendiente» hasta ejecutarlos.
+- **Webhook de backup**: el mecanismo ya existía en `deploy/backup`
+  (`BACKUP_ALERT_WEBHOOK`); configurarlo en el despliegue real requiere la
+  URL que decida el operador (p. ej. un ping de healthchecks o un webhook
+  propio). No se inventa un destino: el health-check sigue avisando cuando
+  no está configurado y el runbook F8.3 lo documenta.
+- Siguiente punto exacto: ninguno del plan; próximos frentes abiertos son
+  los diferidos de M4 (`worker.js` @ts-check, panel legacy, JSON→SQLite) y
+  la primera publicación real de imágenes con la próxima release.

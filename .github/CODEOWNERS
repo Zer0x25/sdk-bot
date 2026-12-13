@@ -1,0 +1,4 @@
+# Un único mantenedor por instalación (ver docs/PLAN-MODERNIZACION.md, M5).
+# Sin revisión obligatoria por CODEOWNERS: el autor no puede aprobar su
+# propia PR, y la puerta es la CI (checks requeridos en la rama protegida).
+* @Zer0x25

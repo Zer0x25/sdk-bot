@@ -1,3 +1,4 @@
+// @ts-check
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -13,7 +14,7 @@ const ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 function fail(code) { throw Object.assign(new Error(code), { code }); }
 function normalizeFileName(value) {
     let name = Array.from(path.posix.basename(String(value ?? '').replaceAll('\\', '/')))
-        .filter(character => character.codePointAt(0) > 31 && character.codePointAt(0) !== 127).join('').trim();
+        .filter(character => (character.codePointAt(0) ?? 0) > 31 && character.codePointAt(0) !== 127).join('').trim();
     name = Array.from(name).slice(0, 180).join('');
     return name && name !== '.' && name !== '..' ? name : 'adjunto';
 }
@@ -44,8 +45,8 @@ async function inspectAttachmentFiles({ directory = attachmentDirectory(), regis
         if (problems.size) return { valid: false, problems: [...problems], count, bytes, sha256: digest.digest('hex') };
         entries = await fsp.readdir(root, { withFileTypes: true });
     } catch (error) {
-        if (error.code !== 'ENOENT') problems.add('ATTACHMENT_DIRECTORY_UNREADABLE');
-        if (error.code === 'ENOENT' && registry.some(row => row.state === 'available')) problems.add('ATTACHMENT_BLOB_MISSING');
+        if ((/** @type {any} */ (error)).code !== 'ENOENT') problems.add('ATTACHMENT_DIRECTORY_UNREADABLE');
+        if ((/** @type {any} */ (error)).code === 'ENOENT' && registry.some(row => row.state === 'available')) problems.add('ATTACHMENT_BLOB_MISSING');
         return { valid: problems.size === 0, problems: [...problems], count, bytes, sha256: digest.digest('hex') };
     }
 
@@ -84,7 +85,7 @@ async function inspectAttachmentFiles({ directory = attachmentDirectory(), regis
             count += 1;
             bytes += stat.size;
         } catch (error) {
-            problems.add(error.code === 'ENOENT' ? 'ATTACHMENT_BLOB_MISSING' : 'ATTACHMENT_BLOB_UNREADABLE');
+            problems.add((/** @type {any} */ (error)).code === 'ENOENT' ? 'ATTACHMENT_BLOB_MISSING' : 'ATTACHMENT_BLOB_UNREADABLE');
         } finally {
             await handle?.close().catch(() => {});
         }
@@ -95,6 +96,7 @@ async function inspectAttachmentFiles({ directory = attachmentDirectory(), regis
     return { valid: problems.size === 0, problems: [...problems].sort(), count, bytes, sha256: digest.digest('hex') };
 }
 
+/** @param {{archive?:any,directory?:string,maxFileBytes?:number,maxTotalBytes?:number}} [options] */
 function createAttachmentStore({ archive, directory = attachmentDirectory(), maxFileBytes = MAX_FILE_BYTES,
     maxTotalBytes = MAX_TOTAL_BYTES } = {}) {
     if (!archive || typeof archive.attachmentTarget !== 'function') fail('ARCHIVE_REQUIRED');
@@ -137,7 +139,7 @@ function createAttachmentStore({ archive, directory = attachmentDirectory(), max
                 }
                 const match = /^([0-9a-f-]{36})\.blob$/.exec(entry.name);
                 if (!match || !ID_PATTERN.test(match[1])) fail('UNSAFE_ATTACHMENT_STORE');
-                const row = records.get(match[1]);
+                const row = records.get(/** @type {any} */ (match)[1]);
                 if (!row || row.state !== 'available') {
                     await fsp.unlink(file);
                     if (row?.state === 'delete_pending') await archive.finishAttachmentDeletion({ id: row.id });
@@ -170,6 +172,7 @@ function createAttachmentStore({ archive, directory = attachmentDirectory(), max
         return initPromise;
     }
 
+    /** @param {{messageId?:any,source?:any,fileName?:any,contentType?:any,capturedAt?:string}} [input] */
     async function store({ messageId, source, fileName, contentType, capturedAt = new Date().toISOString() } = {}) {
         const task = storeInternal({ messageId, source, fileName, contentType, capturedAt });
         activeStores.add(task);
@@ -254,7 +257,7 @@ function createAttachmentStore({ archive, directory = attachmentDirectory(), max
             const stat = await fsp.lstat(file);
             if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== metadata.size) throw Object.assign(new Error('ATTACHMENT_UNAVAILABLE'), { code: 'ATTACHMENT_UNAVAILABLE' });
         } catch (error) {
-            if (error.code !== 'ENOENT' && error.code !== 'ATTACHMENT_UNAVAILABLE') throw error;
+            if ((/** @type {any} */ (error)).code !== 'ENOENT' && (/** @type {any} */ (error)).code !== 'ATTACHMENT_UNAVAILABLE') throw error;
             await archive.markAttachmentUnavailable({ id });
             await sweepExpired();
             return null;
@@ -265,7 +268,7 @@ function createAttachmentStore({ archive, directory = attachmentDirectory(), max
         stream.once('close', release); stream.once('end', release);
         stream.once('error', error => {
             release();
-            if (error.code === 'ENOENT') trackCleanup(async () => {
+            if ((/** @type {any} */ (error)).code === 'ENOENT') trackCleanup(async () => {
                 await archive.markAttachmentUnavailable({ id });
                 await sweepExpired();
             });

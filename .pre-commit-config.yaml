@@ -1,0 +1,50 @@
+# pre-commit — caza el error en local antes del push (plan de modernización M3).
+# Instalación (una vez, tras `npm ci` en raíz/gateway/panel):
+#   uv tool install pre-commit   (o: pip install pre-commit)
+#   pre-commit install
+# Los hooks locales exigen las dependencias ya instaladas (mismo requisito
+# que para desarrollar); si falta alguna, el hook falla indicando el comando.
+# La CI repite estas comprobaciones como verificación: el hook es comodidad,
+# no la puerta. Ruff-format queda fuera a propósito: 29 ficheros del brain aún
+# no están formateados y reformatearlos es una unidad aparte.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff
+        name: ruff check (brain)
+
+  - repo: local
+    hooks:
+      - id: eslint-gateway
+        name: eslint (gateway)
+        entry: apps/gateway/node_modules/.bin/eslint
+        language: system
+        files: ^apps/gateway/.*\.js$
+      - id: eslint-panel
+        name: eslint (panel)
+        entry: apps/panel/node_modules/.bin/eslint
+        language: system
+        files: ^apps/panel/.*\.(js|ts|tsx|mts)$
+      - id: typecheck-gateway
+        name: typecheck (gateway)
+        entry: bash -c "npm --prefix apps/gateway run typecheck"
+        language: system
+        pass_filenames: false
+        files: ^apps/gateway/
+      - id: prettier-config
+        name: prettier --check (json/yaml)
+        entry: node_modules/.bin/prettier
+        args: [--check]
+        language: system
+        files: \.(json|yml|yaml)$

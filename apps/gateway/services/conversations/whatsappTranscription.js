@@ -1,3 +1,4 @@
+// @ts-check
 /* global AbortController */
 // Bounded enrichment, separate from the capture FIFO. No transport or SQL here.
 const { assertValid } = require('@sdk-bot/contracts');
@@ -21,7 +22,7 @@ function createWhatsappTranscription(archive, report, { limit = 4, timeoutMs = 1
         catch (error) {
             // Never retry an uncertain write, including completed/failed.
             failed = true;
-            report(error.code || 'WA_TRANSCRIPTION_ARCHIVE_FAILED');
+            report((/** @type {any} */ (error)).code || 'WA_TRANSCRIPTION_ARCHIVE_FAILED');
             throw error;
         }
     }
@@ -36,7 +37,7 @@ function createWhatsappTranscription(archive, report, { limit = 4, timeoutMs = 1
             return skip(messageId);
         }
         const controller = new AbortController();
-        const job = { controller, workSettled: true, finished: false, outcome: null };
+        const job = /** @type {any} */ ({ controller, workSettled: true, finished: false, outcome: null });
         jobs.add(job);
         const release = () => { if (job.finished && job.workSettled) jobs.delete(job); };
         const timer = setTimeout(() => controller.abort(new Error('STT deadline')), timeoutMs);

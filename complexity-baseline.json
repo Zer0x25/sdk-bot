@@ -1,0 +1,18 @@
+{
+  "threshold": 40,
+  "files": {
+    "apps/gateway/adapters/telegramAdapter.js": 75,
+    "apps/gateway/handlers/messageHandler.js": 107,
+    "apps/gateway/services/brainService.js": 62,
+    "apps/gateway/services/configRegistry.js": 50,
+    "apps/gateway/services/contactsRepository.js": 64,
+    "apps/gateway/services/conversations/controlImport.js": 79,
+    "apps/gateway/services/conversations/outboundWrites.js": 55,
+    "apps/gateway/services/conversations/telegramCapture.js": 50,
+    "apps/gateway/services/conversations/worker.js": 104,
+    "apps/gateway/services/internalBusRoutes.js": 72,
+    "apps/gateway/services/outbound/sendMessage.js": 86,
+    "apps/gateway/services/sessionApiConversations.js": 270,
+    "apps/gateway/services/stateService.js": 46
+  }
+}

@@ -56,3 +56,24 @@ jobs:
             core.notice(
               `Dispatched CI for Release Please PR #${pr.number} at ${pr.head.sha}.`,
             );
+      - name: Dispatch image publishing for the new release
+        if: steps.release.outputs.releases_created == 'true'
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const { data: releases } = await github.rest.repos.listReleases({
+              ...context.repo, per_page: 1,
+            });
+            const tag = releases[0]?.tag_name;
+            if (!tag) {
+              core.setFailed('Release Please created a release but its tag could not be read.');
+              return;
+            }
+            await github.rest.actions.createWorkflowDispatch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'release-images.yml',
+              ref: 'main',
+              inputs: { tag },
+            });
+            core.notice(`Dispatched image publishing for ${tag}.`);

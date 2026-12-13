@@ -11,71 +11,71 @@
 #   uv export --frozen --no-emit-project --output-file requirements-dev.txt
 version: 2
 updates:
-  - package-ecosystem: "npm"
-    directory: "/"
+  - package-ecosystem: 'npm'
+    directory: '/'
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: 'weekly'
+      day: 'monday'
     open-pull-requests-limit: 3
     groups:
       minor-patch:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
-  - package-ecosystem: "npm"
-    directory: "/apps/gateway"
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+  - package-ecosystem: 'npm'
+    directory: '/apps/gateway'
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: 'weekly'
+      day: 'monday'
     open-pull-requests-limit: 3
     groups:
       minor-patch:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
-  - package-ecosystem: "npm"
-    directory: "/apps/panel"
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+  - package-ecosystem: 'npm'
+    directory: '/apps/panel'
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: 'weekly'
+      day: 'monday'
     open-pull-requests-limit: 3
     groups:
       minor-patch:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
-  - package-ecosystem: "uv"
-    directory: "/apps/brain"
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+  - package-ecosystem: 'uv'
+    directory: '/apps/brain'
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: 'weekly'
+      day: 'monday'
     open-pull-requests-limit: 3
     groups:
       minor-patch:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
-  - package-ecosystem: "pip"
-    directory: "/apps/stt"
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+  - package-ecosystem: 'pip'
+    directory: '/apps/stt'
     schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: 'weekly'
+      day: 'monday'
     open-pull-requests-limit: 2
     groups:
       minor-patch:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
-  - package-ecosystem: "github-actions"
-    directory: "/"
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+  - package-ecosystem: 'github-actions'
+    directory: '/'
     schedule:
-      interval: "weekly"
-      day: "monday"
-    open-pull-requests-limit: 2
-    groups:
-      all:
-        patterns: ["*"]
-  - package-ecosystem: "docker"
-    directory: "/deploy/docker"
-    schedule:
-      interval: "weekly"
-      day: "monday"
+      interval: 'weekly'
+      day: 'monday'
     open-pull-requests-limit: 2
     groups:
       all:
-        patterns: ["*"]
+        patterns: ['*']
+  - package-ecosystem: 'docker'
+    directory: '/deploy/docker'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+    open-pull-requests-limit: 2
+    groups:
+      all:
+        patterns: ['*']
