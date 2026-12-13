@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Consultas de intents de salida (dominio extraído de worker.js).

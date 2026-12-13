@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Consultas de mensajes del archive (dominio extraído de worker.js).

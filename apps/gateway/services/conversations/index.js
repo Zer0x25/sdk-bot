@@ -1,3 +1,4 @@
+// @ts-check
 const { Worker } = require('node:worker_threads');
 const path = require('node:path');
 const { databasePath } = require('./paths');
@@ -42,8 +43,9 @@ function createArchive(options = {}) {
         pending.delete(message.id); clearTimeout(entry.timer); elements -= entry.elements; bytes -= entry.bytes;
         if (message.error) entry.reject(unavailable(message.error.code)); else entry.resolve(message.value);
     });
-    worker.on('error', error => { clearTimeout(startupTimer); stop(unavailable(error.code)); });
+    worker.on('error', error => { clearTimeout(startupTimer); stop(unavailable((/** @type {any} */ (error)).code)); });
     worker.on('exit', () => { clearTimeout(startupTimer); stop(unavailable('ARCHIVE_EXITED')); });
+    /** @param {string} method @param {any} [input] */
     function call(method, input = null) {
         if (stopped || closing && method !== 'close') return Promise.reject(unavailable());
         let encoded;

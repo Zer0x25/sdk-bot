@@ -1,6 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "ignore": ["deploy/**"],
+  "ignoreDependencies": ["prettier"],
+  "entry": ["scripts/*.js"],
   "workspaces": {
     "packages/contracts": {
       "entry": ["tests/**/*.ts"],
