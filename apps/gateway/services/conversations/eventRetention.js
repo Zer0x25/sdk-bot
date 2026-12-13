@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 const MAX_RETAINED_EVENTS = 50_000n;

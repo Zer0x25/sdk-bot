@@ -1,3 +1,4 @@
+// @ts-check
 // Control columns are durable staging state; JSON remains the read authority
 // until the F5 import report and cutover have been verified.
 module.exports = `

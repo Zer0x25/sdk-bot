@@ -1,11 +1,15 @@
+// @ts-check
 const StandardMessage = require('../../core/StandardMessage');
 
 /**
  * Replays messages captured with their archive transaction. The archive is the
  * source of truth; adapter events only wake this bounded, single-owner pump.
+ * @param {{archive:any,dispatch:any,isReady:any,onError?:any,onResetConfirmed?:any,onResetAckUncertain?:any,batchSize?:number}} deps
  */
 function createLegacyDispatchPump({ archive, dispatch, isReady, onError = () => {}, onResetConfirmed = async () => {}, onResetAckUncertain = async () => {}, batchSize = 100 }) {
-    let running = false, rerun = false, closed = false, retryTimer = null;
+    let running = false, rerun = false, closed = false;
+    /** @type {any} */
+    let retryTimer = null;
     const active = new Set();
 
     function report(error, messageId) {
@@ -25,6 +29,7 @@ function createLegacyDispatchPump({ archive, dispatch, isReady, onError = () => 
         if (closed) return;
         if (running) { rerun = true; return; }
         running = true;
+        /** @type {any} */
         let resetConfirmation = null;
         try {
             do {
@@ -42,6 +47,7 @@ function createLegacyDispatchPump({ archive, dispatch, isReady, onError = () => 
                     if (!ready) continue;
                     const message = new StandardMessage({ ...entry.message, archiveMessageId: entry.messageId });
                     let acknowledged = false;
+                    /** @type {any} */
                     let ackCommitted = null;
                     const acknowledge = async () => {
                         if (acknowledged) return ackCommitted === true;
@@ -101,7 +107,7 @@ function createLegacyDispatchPump({ archive, dispatch, isReady, onError = () => 
                             continue;
                         }
                     } catch (error) {
-                        try { await archive.retryLegacyDispatch({ messageId: entry.messageId, code: error?.code }); }
+                        try { await archive.retryLegacyDispatch({ messageId: entry.messageId, code: (/** @type {any} */ (error))?.code }); }
                         catch (archiveError) { report(archiveError, entry.messageId); }
                         report(error, entry.messageId);
                         scheduleRetry(Math.min(60000, 1000 * (2 ** Math.min(entry.attempts, 6))));

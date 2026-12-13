@@ -114,8 +114,8 @@ function getCandidateIdsForPresence(id) {
     const set = new Set([clean, String(id)]);
 
     const db = getContactsDB();
-    const contact = Object.values(db).find(c => 
-        (c.phone && c.phone.includes(clean)) || 
+    const contact = Object.values(db).find(c =>
+        (c.phone && c.phone.includes(clean)) ||
         (c.lid && c.lid.includes(clean))
     );
 
@@ -131,11 +131,11 @@ function getCandidateIdsForPresence(id) {
  * 📝 Extraer el texto plano de cualquier tipo de mensaje de WhatsApp
  */
 function extractTextMessage(msg) {
-    return msg?.message?.conversation || 
-           msg?.message?.extendedTextMessage?.text || 
-           msg?.message?.imageMessage?.caption || 
-           msg?.message?.documentMessage?.caption || 
-           msg?.message?.documentWithCaptionMessage?.message?.documentMessage?.caption || 
+    return msg?.message?.conversation ||
+           msg?.message?.extendedTextMessage?.text ||
+           msg?.message?.imageMessage?.caption ||
+           msg?.message?.documentMessage?.caption ||
+           msg?.message?.documentWithCaptionMessage?.message?.documentMessage?.caption ||
            "";
 }
 

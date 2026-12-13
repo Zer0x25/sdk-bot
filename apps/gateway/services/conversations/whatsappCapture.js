@@ -1,3 +1,4 @@
+// @ts-check
 // Baileys stays in the adapter. Only verified socket identity and observations
 // enter this boundary; no settings, permissions, STT or provider credentials.
 function individualJid(value) {
@@ -50,6 +51,7 @@ function replyToProviderMessageId(body) {
 function replyPreview(body) {
     const context = Object.values(body || {}).find(value => value && typeof value === 'object' && value.contextInfo)?.contextInfo;
     if (!context?.quotedMessage) return null;
+    /** @type {any} */
     const content = normalizedContent(unwrap(context.quotedMessage));
     const text = content.type === 'text' ? content.text : content.caption;
     return typeof text === 'string' && text.trim() ? Array.from(text).slice(0, 512).join('') : null;
@@ -152,7 +154,7 @@ function acceptedOutbound(input, session, targetJid, sentContent) {
 
 /** Single FIFO, including in-flight work. Raw observations retained for the
  * legacy consumer count toward admission bytes. No blind write retry on error. */
-function createWhatsappCapture(archive, { buildLegacyDispatch } = {}) {
+function createWhatsappCapture(archive, { buildLegacyDispatch } = /** @type {any} */ ({})) {
     let tail = Promise.resolve(), elements = 0, bytes = 0, closed = false, failed = null;
     function enqueue(message, session, source) {
         if (closed || failed) return Promise.reject(failure(failed || 'WA_CAPTURE_CLOSED'));
