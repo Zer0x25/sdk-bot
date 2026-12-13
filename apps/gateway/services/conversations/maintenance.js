@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Mantenimiento del archive (dominio extraído de worker.js): purga por retención,

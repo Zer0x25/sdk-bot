@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Lectura de estado/operaciones de control (dominio extraído de worker.js).

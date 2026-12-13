@@ -1,0 +1,34 @@
+# EditorConfig — convenciones de edición por zona (plan de modernización M3).
+# No reformatea el código existente: aplica a edición nueva y al hook de
+# pre-commit. El gateway JS usa 4 espacios; el panel web y los formatos
+# de config, 2.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.py]
+indent_style = space
+indent_size = 4
+
+[apps/gateway/**/*.js]
+indent_style = space
+indent_size = 4
+
+[apps/panel/**/*.{js,ts,tsx,mts}]
+indent_style = space
+indent_size = 2
+
+[*.{json,yml,yaml,md}]
+indent_style = space
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.sh]
+indent_style = space
+indent_size = 4

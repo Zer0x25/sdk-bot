@@ -1,0 +1,43 @@
+# Hallazgos aceptados (plan de modernización M5) — SOLO librerías empaquetadas
+# dentro de la imagen base oficial de Node (su npm/Corepack bundled:
+# brace-expansion, cross-spawn, tar, sigstore, ip-address, pacote, picomatch),
+# no dependencias de esta app: el escaneo Trivy del gateway no marca ningún
+# target propio tras el apt upgrade de la etapa runtime. Se revisan cuando
+# suba el digest de node:22-bookworm-slim (Dependabot) o al migrar a Node 24;
+# si un CVE de esta lista aparece en dependencias propias, la revisión debe
+# retirarlo de aquí. Gate: CI escanea CRITICAL+HIGH con ignore-unfixed
+# y exit-code 1 usando este fichero.
+CVE-2026-102276
+CVE-2026-102278
+CVE-2026-13149
+CVE-2026-137197
+CVE-2026-137198
+CVE-2026-137199
+CVE-2026-140118
+CVE-2026-140119
+CVE-2026-140229
+CVE-2026-140230
+CVE-2026-140231
+CVE-2026-140234
+CVE-2026-140235
+CVE-2026-140236
+CVE-2026-140238
+CVE-2026-140239
+CVE-2026-140240
+CVE-2026-140241
+CVE-2026-140242
+CVE-2026-140244
+CVE-2026-140245
+CVE-2026-140246
+CVE-2026-140247
+CVE-2026-140248
+CVE-2026-140249
+CVE-2026-140250
+CVE-2026-140251
+CVE-2026-140252
+CVE-2026-14257
+CVE-2026-33671
+CVE-2026-48815
+CVE-2026-69152
+CVE-2026-69192
+CVE-2026-9496

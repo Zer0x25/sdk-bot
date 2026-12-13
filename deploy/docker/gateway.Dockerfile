@@ -32,6 +32,9 @@ RUN cc -O2 -std=c17 -Wall -Wextra -Werror /build/reset-wipe-linux.c -o /reset-wi
 
 FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS runtime
 
+# Base actualizada a los paquetes de seguridad vigentes de Debian (M5/Trivy).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 COPY packages/contracts /app/packages/contracts
 COPY apps/gateway apps/gateway
