@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "jscpd": "^4.0.5",
-    "knip": "^5.0.0",
+    "knip": "^6.55.0",
     "prettier": "^3.10.2"
   }
 }
