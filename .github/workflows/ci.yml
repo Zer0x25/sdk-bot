@@ -37,6 +37,7 @@ jobs:
       - run: npm --prefix apps/gateway ci
       - run: npm --prefix apps/panel ci
       - run: npm run check:deadcode
+      - run: npm run check:complexity
 
   gateway:
     name: Gateway (lint + tests)

@@ -45,7 +45,7 @@ Postgres: se descartaron en ADR-002/005 para este alcance de réplica única.
 - Aceptación: `pip install` desde lock reproduce el entorno de CI; Dependabot
   abre PRs agrupadas que pasan CI.
 
-### M3 — Calidad bloqueante progresiva y DX local
+### M3 — Calidad bloqueante progresiva y DX local (cerrada 2026-12-13)
 
 - knip bloqueante tras quemar el baseline (0 archivos muertos; exports/tipos
   sin uso con umbral decreciente).
@@ -89,6 +89,24 @@ observable salvo M5 (publicación), que es aditiva.
 
 ## Registro
 
+- **M3 (2026-12-13)**: cerrada. Gates bloqueantes con presupuesto: knip
+  (`scripts/check-knip-baseline.js` + `knip-baseline.json`: 0 ficheros
+  muertos, 68 exports, 42 tipos, deps/unresolved/duplicates a 0, 1 binario)
+  y complejidad ciclomática del gateway
+  (`scripts/check-complexity-baseline.js` + `complexity-baseline.json`:
+  umbral 40, 13 ficheros con presupuesto individual, máx. 270 en
+  `sessionApiConversations.js`). Ambos scripts corren en el job `contracts`
+  de CI y se probaron en negativo (bajar un tope => exit 1). Los topes solo
+  bajan al refactorizar. DX local: `.pre-commit-config.yaml` (higiene de
+  ficheros, ruff-check del brain v0.17.7 —sin ruff-format, que reformatearía
+  29 ficheros—, eslint de gateway/panel sobre lo staged, typecheck del
+  gateway, prettier `--check` en json/yaml), `.editorconfig` por zonas y
+  `.prettierrc.json` + prettier en devDependencies raíz. Probado con
+  `uvx pre-commit run` sobre ficheros reales (ruff/eslint/typecheck en
+  verde; el fixer de espacios corrigió `brain/main.py` y
+  `gateway/services/pipeline.js`) y en negativo (un JS con error de sintaxis
+  y un Python con import sin uso son cazados). La CI mantiene lint/typecheck
+  como verificación: el hook es comodidad local, no la puerta.
 - **M2 (2026-12-13)**: cerrada. Dependabot semanal (npm raíz/gateway/panel, uv
   en brain, pip en stt, github-actions y docker; minor/patch agrupados) en
   `.github/dependabot.yml`. Actions fijadas por SHA (versiones en uso, con

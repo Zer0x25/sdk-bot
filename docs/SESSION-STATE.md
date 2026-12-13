@@ -3838,3 +3838,43 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   raíz/gateway/panel y uv; 2 en pip, github-actions y docker); no cierra las
   PRs ya abiertas — eso se decide PR a PR.
 - Siguiente punto exacto: **M3**.
+
+## M3 — Calidad bloqueante progresiva y DX local (2026-12-13)
+
+- **Gates con presupuesto** (bloqueantes en el job `contracts` de CI vía
+  `npm run check:deadcode` / `npm run check:complexity`):
+  `scripts/check-knip-baseline.js` compara knip contra `knip-baseline.json`
+  (ficheros muertos 0, exports 68, tipos 42, dependencias/dev/unresolved/
+  duplicados 0, binarios 1 —el `playwright` referenciado desde el YAML de CI)
+  y `scripts/check-complexity-baseline.js` compara el máximo por fichero de
+  la regla `complexity` de ESLint contra `complexity-baseline.json` (umbral
+  40; 13 ficheros con presupuesto, de 46 en `stateService.js` a 270 en
+  `sessionApiConversations.js`). Probados en positivo (OK) y en negativo
+  (tope bajado a mano => exit 1 con el detalle), con restauración posterior.
+  Los topes solo bajan al limpiar/refactorizar; subirlos exige documentarlo.
+- **pre-commit** (`.pre-commit-config.yaml`): higiene (trailing-whitespace,
+  end-of-file, check-yaml/json, merge-conflict, private-key de
+  pre-commit-hooks v6.0.0), `ruff` check del brain (rev v0.17.7, la del
+  lock), eslint de gateway y panel sobre los ficheros staged (binarios
+  locales de cada app), typecheck del gateway y `prettier --check` en
+  json/yaml. **Sin `ruff-format`**: reformatearía 29 ficheros del brain (hay
+  4 ya formateados) — queda como unidad aparte si se quiere. Verificado con
+  `uvx pre-commit run --files ...`: hooks en verde sobre ficheros reales (el
+  fixer de espacios corrigió `apps/brain/main.py` y
+  `apps/gateway/services/pipeline.js`, solo espacios finales) y en negativo
+  con ficheros temporales (JS con error de sintaxis cazado por eslint y
+  Python con import sin uso cazado por ruff; temporales borrados). El filtro
+  `types:` de prettier no casó; se usa regex de extensión.
+- **EditorConfig/Prettier**: `.editorconfig` por zonas (gateway JS y Python
+  a 4, panel web y config a 2, LF + newline final); `.prettierrc.json`
+  (semi, comillas simples, trailingComma all, ancho 120) y prettier como
+  devDependency raíz (lock actualizado). Alcance inicial del hook: solo
+  json/yaml (verificado limpio en package.jsons, workflows y tsconfigs tras
+  formatear `dependabot.yml`, que era el único sucio); el JS del gateway
+  conserva su estilo actual y ESLint sigue siendo su puerta.
+- AGENTS.md: instalación de hooks documentada en Setup. La CI no cambia sus
+  gates existentes: repite lint/typecheck como verificación (el hook local
+  se puede saltar con `--no-verify`, la CI no).
+- Siguiente punto exacto: **M4** (U4b en `internalBus.js`, `checkJs: true`
+  por dominio empezando por `services/conversations/`, retirada del panel
+  legacy cuando `/inbox` sea default).
