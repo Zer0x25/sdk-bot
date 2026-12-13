@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 const MAX_SEARCH_TERMS = 32;

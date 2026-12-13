@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Auditoría idempotente de herramientas IA (dominio extraído de worker.js).

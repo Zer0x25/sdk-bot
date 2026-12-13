@@ -1,5 +1,8 @@
+// @ts-check
 /** Purge before transport admission, then daily. SQL batches stay bounded and
- * yield between calls. This is archive retention; F5 owns derived context. */
+ * yield between calls. This is archive retention; F5 owns derived context.
+ * @param {any} archive @param {(error:any)=>void} onError
+ * @param {any} [attachmentStore] @param {any} [onPurgeBatch] */
 async function startRetention(archive, onError, attachmentStore = null, onPurgeBatch = null) {
     let stopped = false, timer, running;
     function sweep() {

@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Escritura de takeover/control y borrado de contexto IA (dominio extraído de

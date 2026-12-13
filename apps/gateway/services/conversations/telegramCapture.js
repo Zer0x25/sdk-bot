@@ -1,3 +1,4 @@
+// @ts-check
 // Bot API IDs cross JSON, HTTP and SQLite; keep them canonical decimal text.
 const BOT_ID_MAX = 18446744073709551615n;
 const UPDATE_MAX = 18446744073709551615n;
@@ -111,6 +112,7 @@ function normalizeUpdate(update, accountId, adminChatId = '', { includeAudio = f
 
     const isAdmin = Boolean(adminChatId && chatId === adminChatId);
     if (isAdmin) {
+        /** @type {any} */
         const content = normalizedContent(message);
         const text = content.type === 'text' ? content.text : content.caption || '';
         const adminInbox = text && !(content.type === 'audio' && includeAudio) ? { chatId, providerMessageId: messageId, occurredAt,
@@ -125,13 +127,14 @@ function normalizeUpdate(update, accountId, adminChatId = '', { includeAudio = f
     }
     if (chat.type !== 'private') return { updateId, message: null, edit: null, legacy: null };
 
+    /** @type {any} */
     const content = normalizedContent(message);
     const text = content.type === 'text' ? content.text : content.caption || '';
     const waitForTranscription = content.type === 'audio' && includeAudio;
-    const archiveInput = { identity: telegramIdentity(accountId, chatId), providerMessageId: messageId,
+    const archiveInput = /** @type {any} */ ({ identity: telegramIdentity(accountId, chatId), providerMessageId: messageId,
         source: 'live', direction: 'inbound', authorKind: 'customer', occurredAt, content,
         ...(replyToProviderMessageId(message) ? { replyToProviderMessageId: replyToProviderMessageId(message) } : {}),
-        ...(replyPreview(message) ? { replyPreview: replyPreview(message) } : {}) };
+        ...(replyPreview(message) ? { replyPreview: replyPreview(message) } : {}) });
     if ((text && Buffer.byteLength(text) <= 65536 && !waitForTranscription) || waitForTranscription) {
         const firstName = message.from?.first_name || 'Desconocido';
         const username = message.from?.username;

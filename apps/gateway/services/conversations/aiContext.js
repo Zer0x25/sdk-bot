@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Contexto de IA de un hilo (dominio extraído de worker.js).

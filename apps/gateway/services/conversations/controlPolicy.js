@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Política y autoridad de control del archive (dominio extraído de worker.js).
