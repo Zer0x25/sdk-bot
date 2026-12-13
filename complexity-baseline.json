@@ -10,7 +10,7 @@
     "apps/gateway/services/conversations/outboundWrites.js": 55,
     "apps/gateway/services/conversations/telegramCapture.js": 50,
     "apps/gateway/services/conversations/worker.js": 104,
-    "apps/gateway/services/internalBus.js": 85,
+    "apps/gateway/services/internalBusRoutes.js": 72,
     "apps/gateway/services/outbound/sendMessage.js": 86,
     "apps/gateway/services/sessionApiConversations.js": 270,
     "apps/gateway/services/stateService.js": 46
