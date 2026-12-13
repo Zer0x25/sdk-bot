@@ -1,9 +1,11 @@
 # Dependabot — cadena de suministro (plan de modernización M2).
 # Cadencia semanal; minor/patch agrupados por ecosistema, majors como PRs
-# individuales. Nota para el Brain: un PR del ecosistema `uv` actualiza
-# `uv.lock`, pero los `requirements*.txt` exportados hay que regenerarlos en
-# la misma rama antes de mergear o el job del brain falla la comprobación de
-# exportaciones:
+# individuales. `open-pull-requests-limit` acota el ruido: si el límite se
+# llena, Dependabot espera y no abre más PRs de ese ecosistema hasta que se
+# cierren/mergeen las abiertas.
+# Nota para el Brain: un PR del ecosistema `uv` actualiza `uv.lock`, pero los
+# `requirements*.txt` exportados hay que regenerarlos en la misma rama antes
+# de mergear o el job del brain falla la comprobación de exportaciones:
 #   cd apps/brain
 #   uv export --frozen --no-dev --no-emit-project --output-file requirements.txt
 #   uv export --frozen --no-emit-project --output-file requirements-dev.txt
@@ -14,6 +16,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    open-pull-requests-limit: 3
     groups:
       minor-patch:
         patterns: ["*"]
@@ -23,6 +26,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    open-pull-requests-limit: 3
     groups:
       minor-patch:
         patterns: ["*"]
@@ -32,6 +36,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    open-pull-requests-limit: 3
     groups:
       minor-patch:
         patterns: ["*"]
@@ -41,6 +46,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    open-pull-requests-limit: 3
     groups:
       minor-patch:
         patterns: ["*"]
@@ -50,6 +56,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    open-pull-requests-limit: 2
     groups:
       minor-patch:
         patterns: ["*"]
@@ -59,6 +66,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    open-pull-requests-limit: 2
     groups:
       all:
         patterns: ["*"]
@@ -67,6 +75,7 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    open-pull-requests-limit: 2
     groups:
       all:
         patterns: ["*"]
