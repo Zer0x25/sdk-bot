@@ -1,8 +1,8 @@
 # SDK-BOT STT service — local speech-to-text (faster-whisper, CPU int8)
 # Mantener versiones fijas para reproducibilidad en producción.
-faster-whisper==1.0.3
-ctranslate2==4.5.0
+faster-whisper==1.2.1
+ctranslate2==4.9.2
 fastapi==0.168.0
-uvicorn[standard]==0.34.0
+uvicorn[standard]==0.56.0
 python-multipart==0.0.34
-requests==2.32.3
+requests==2.34.2
