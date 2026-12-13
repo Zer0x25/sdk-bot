@@ -3751,9 +3751,29 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   construyen, artefactos del gateway presentes y `/health` de brain y STT
   responden en contenedor; panel typecheck limpio y `SystemPage.test.tsx`
   12/12; YAML de CI validado (6 jobs).
-- **Límites**: la confirmación final de los tres jobs nuevos es la primera
-  corrida de GitHub Actions tras pushear; en local se ejecutaron los mismos
-  comandos. El E2E completo (7 proyectos) no se corrió entero en local: se
-  verificó un proyecto con Chromium empaquetado, que es el cambio de canal.
+- **Límites**: en local se ejecutaron los mismos comandos que en CI y el E2E
+  completo (7 proyectos) no se corrió entero en local: se verificó un proyecto
+  con Chromium empaquetado, que es el cambio de canal. La confirmación en
+  GitHub llegó después (sección siguiente).
+
+## Confirmación de M1 en GitHub (2026-12-13)
+
+- Push de `493b0f4`; la CI no corre en push (solo PR/dispatch, diseño BUG-068),
+  así que se lanzó `workflow_dispatch` sobre `main`: corrida **#278** =
+  7/8 success (Contracts ×2, Gateway ×2, Brain, STT, Docker), con único fallo
+  en Panel E2E: `Timed out waiting 120000ms from config.webServer` sin ejecutar
+  ningún test. Causa: `vite preview` enlazaba a `localhost` (en el runner,
+  IPv6) mientras Playwright sondeaba `127.0.0.1:5201`.
+- Fix `008b8d7`: `--host 127.0.0.1` explícito en el `webServer` de
+  `playwright.config.ts`, timeout a 180 s y salida del servidor visible
+  (`stdout/stderr: 'pipe'`). Verificado en local con preview IPv4 explícito.
+- Nueva corrida **#279 (49169137396): 8/8 success**, incluido Panel E2E con
+  Chromium empaquetado. M1 queda confirmada fuera del entorno local.
+- Observación del operador: corrían en paralelo #279 (manual en `main`) y
+  #280 (dispatch de Release Please en su rama) para el mismo commit, porque el
+  grupo de concurrencia se claveaba por `github.ref`. Fix `2d57dbe`: los
+  eventos `pull_request` mantienen grupo por PR y todo `workflow_dispatch`
+  comparte el grupo `ci-dispatch` con cancelación del anterior. Las corridas
+  ya iniciadas con la definición anterior no se ven afectadas.
 - Siguiente punto exacto: **M2** (Dependabot, pines por SHA/digest y lock de
-  Python del brain con `uv`), tras pushear y confirmar CI verde de M1.
+  Python del brain con `uv`).

@@ -96,9 +96,15 @@ observable salvo M5 (publicación), que es aditiva.
   gateway **87,00% líneas / 76,49% ramas / 83,81% funciones** sobre 688 tests
   (el agregado incluye los propios tests; el detalle por fichero sale en el
   paso de CI) y brain **86%** (4905 líneas, 155 tests). El paso de cobertura
-  del gateway es no bloqueante (`continue-on-error`) hasta M3. Verificado en
-  GitHub en cuanto se pushee la unidad: la primera corrida con los jobs
-  nuevos es la confirmación pendiente fuera del entorno local. Durante la
+  del gateway es no bloqueante (`continue-on-error`) hasta M3. **Confirmado
+  en GitHub**: la corrida #278 falló solo en Panel E2E (el `webServer` de
+  Playwright agotaba 120 s: Vite enlazaba a `localhost`/IPv6 y Playwright
+  sondeaba `127.0.0.1`), el fix `008b8d7` fijó `--host 127.0.0.1`, y la
+  corrida #279 quedó **8/8 success**. Durante esa confirmación se detectaron
+  además dos dispatch de CI en paralelo para el mismo commit (#279 manual en
+  `main` y #280 de Release Please en su rama, con grupos de concurrencia por
+  ref distintos); `2d57dbe` comparte un único grupo para todo
+  `workflow_dispatch` conservando el grupo por PR. Durante la
   medición se corrigieron dos fragilidades de tests (lectura SSE sin deadline
   efectivo y ventanas QR de 60 ms) que colgaban la corrida con instrumentación:
   ver BUG-102 en el backlog.
