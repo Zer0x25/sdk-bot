@@ -11,7 +11,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # Por PR para no cancelar PRs ajenas; constante para workflow_dispatch:
+  # un dispatch manual sobre main y el que lanza Release Please sobre su rama
+  # prueban el mismo commit y no deben correr en paralelo (runs #279/#280).
+  group: ci-${{ github.event.pull_request.number || 'dispatch' }}
   cancel-in-progress: true
 
 jobs:
