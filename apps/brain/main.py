@@ -236,26 +236,26 @@ async def chat_endpoint(request: ChatRequest):
 
     epoch = current_reset_epoch()
     base_instruction = build_system_prompt(request.bot_profile)
-    
+
     # Enriquecer el prompt con metadatos del interlocutor
     user_info_parts = []
-    
+
     if request.saved_name:
         user_info_parts.append(f"Nombre en Agenda del Admin: \"{request.saved_name}\"")
     if request.push_name and request.push_name != request.saved_name:
         user_info_parts.append(f"Nombre Público WhatsApp: \"{request.push_name}\"")
     elif not request.saved_name and request.user_name and request.user_name != "Desconocido":
         user_info_parts.append(f"Nombre: \"{request.user_name}\"")
-        
+
     if request.country and request.country != "Desconocido":
         user_info_parts.append(f"Ubicación/País: {request.country}")
 
     if request.language:
         user_info_parts.append(f"Idioma Nativo del País de Origen: {request.language} (Si el usuario te escribe en su idioma nativo o si es oportuno, puedes responder u ofrecer continuar la atención en {request.language})")
-        
+
     if request.bio:
         user_info_parts.append(f"Estado/Bio de WhatsApp: \"{request.bio}\"")
-        
+
     if request.is_business:
         user_info_parts.append("Tipo de Cuenta: Empresa/Business")
 

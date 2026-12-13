@@ -74,6 +74,7 @@ npm ci
   `npm run check` desde raíz. No editar generated.d.ts manualmente. No confundir
   validación de forma con autorización o servicio implementado.
 - `cd apps/gateway && npm run check` es el check completo: lint, typecheck, panel (tipos, pruebas y build) y suite del gateway. CI instala antes `apps/panel` desde su propio lockfile.
+- Hooks locales opcionales: `uv tool install pre-commit && pre-commit install` activa `.pre-commit-config.yaml` (higiene de ficheros, ruff del brain, eslint de gateway/panel sobre lo staged, typecheck del gateway y prettier en json/yaml). Requiere las dependencias instaladas (`npm ci` raíz/gateway/panel). La CI repite estas comprobaciones como verificación.
 - `cd apps/gateway && npm run spike:sqlite` verifica F0.2 con fixtures temporales y worker,
   sin iniciar canales. Requiere Node >=22.13.0 sin flags; Linux probado, Windows y
   Termux pendientes. No es la DB operativa. Ver `docs/SQLITE-SPIKE.md`.

@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 // Metadatos de adjuntos del archive (dominio extraído de worker.js).

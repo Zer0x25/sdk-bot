@@ -110,6 +110,59 @@ function buildStatus() {
 }
 
 /**
+ * Exposición Prometheus (texto 0.0.4) desde el mismo snapshot que /status.
+ * Solo valores numéricos y etiquetas de enum cerrado: nunca identidades,
+ * teléfonos ni texto libre (misma política de privacidad que buildStatus).
+ * @param {ReturnType<typeof buildStatus>} s
+ * @returns {string}
+ */
+function formatPrometheus(s) {
+    const lines = [];
+    const num = (/** @type {any} */ v) => (typeof v === 'number' && Number.isFinite(v) ? String(v) : null);
+    const gauge = (name, help, value) => {
+        if (value === null || value === undefined) return;
+        lines.push(`# HELP ${name} ${help}`, `# TYPE ${name} gauge`, `${name} ${value}`);
+    };
+    const counter = (name, help, value) => {
+        if (value === null || value === undefined) return;
+        lines.push(`# HELP ${name} ${help}`, `# TYPE ${name} counter`, `${name} ${value}`);
+    };
+    gauge('sdkbot_up', 'Gateway status endpoint responding.', 1);
+    gauge('sdkbot_uptime_seconds', 'Process uptime in seconds.', num(s.uptime_seconds));
+    gauge('sdkbot_memory_rss_bytes', 'Resident set size in bytes.', num(s.memory?.rss));
+    gauge('sdkbot_memory_heap_used_bytes', 'Heap used in bytes.', num(s.memory?.heapUsed));
+    gauge('sdkbot_memory_heap_total_bytes', 'Heap total in bytes.', num(s.memory?.heapTotal));
+    gauge('sdkbot_bot_paused', 'Bot globally paused (1/0).', s.bot?.paused ? 1 : 0);
+    const byState = Object.entries(s.database?.byState || {});
+    if (byState.length) {
+        lines.push('# HELP sdkbot_contacts Registered contacts by state.', '# TYPE sdkbot_contacts gauge');
+        for (const [stateName, count] of byState) {
+            const v = num(count);
+            if (v !== null) lines.push(`sdkbot_contacts{state="${stateName}"} ${v}`);
+        }
+    }
+    gauge('sdkbot_contacts_registered', 'Registered contacts in the local agenda.', num(s.database?.contacts));
+    const channelEntries = Object.entries(s.channels || {});
+    if (channelEntries.length) {
+        lines.push('# HELP sdkbot_channel_up Channel connection open (1/0).', '# TYPE sdkbot_channel_up gauge');
+        for (const [channel, st] of channelEntries) {
+            lines.push(`sdkbot_channel_up{channel="${channel}"} ${st?.connection === 'open' ? 1 : 0}`);
+        }
+        lines.push('# HELP sdkbot_channel_reconnect_attempts Consecutive reconnect attempts.', '# TYPE sdkbot_channel_reconnect_attempts gauge');
+        for (const [channel, st] of channelEntries) {
+            lines.push(`sdkbot_channel_reconnect_attempts{channel="${channel}"} ${num(st?.reconnectAttempt) ?? 0}`);
+        }
+    }
+    counter('sdkbot_messages_sent_total', 'WhatsApp/Telegram messages sent by the bot.', num(s.counters?.sentMessages));
+    counter('sdkbot_brain_ai_calls_total', 'AI provider calls from the brain stats.', num(s.brain?.aiCalls));
+    counter('sdkbot_runtime_received_messages_total', 'Inbound messages seen by the runtime handler.', num(s.runtimeStats?.receivedMessages));
+    gauge('sdkbot_queue_pending', 'Persisted outbound queue pending entries.', num(s.queue?.pending));
+    gauge('sdkbot_queue_max', 'Persisted outbound queue capacity.', num(s.queue?.max));
+    gauge('sdkbot_broadcast_pending', 'Pending broadcast deliveries.', num(s.broadcast?.pending));
+    return lines.join('\n') + '\n';
+}
+
+/**
  * @param {{port?: number, isReady?: () => boolean}} opts
  * @returns {http.Server}
  */
@@ -125,6 +178,12 @@ function startStatusServer(opts = {}) {
         }
         if (req.url === '/health') {
             res.end(JSON.stringify({ status: 'ok', uptime_seconds: Math.round(process.uptime()) }));
+            return;
+        }
+        if (req.url === '/metrics') {
+            res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+            res.writeHead(200, { 'Cache-Control': 'no-store' });
+            res.end(formatPrometheus(buildStatus()));
             return;
         }
         if (req.url !== '/status' && req.url !== '/') {

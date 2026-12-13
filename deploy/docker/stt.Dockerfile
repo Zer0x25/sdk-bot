@@ -8,6 +8,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     STT_CACHE=/var/lib/sdk-bot-stt/models \
     STT_PORT=9000
 
+# Base actualizada a los paquetes de seguridad vigentes de Debian (M5/Trivy).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 # Deps primero (capa cacheable). faster-whisper tira de torch/ctranslate2.

@@ -1,3 +1,4 @@
+// @ts-check
 const { createHash } = require('node:crypto');
 
 const VALID_GLOBAL_MODES = new Set(['allowed_all','ignored_all']);
@@ -116,7 +117,9 @@ function contactPlan(legacyKey, record, globalMode, globalProfile, profileKeys, 
     const targetId = targets.keys().next().value;
     let accessPolicy = 'neutral';
     let automationMode = 'off';
+    /** @type {any} */
     let handoffReason = null;
+    /** @type {any} */
     let takenAt = null;
     let requiresReview = false;
     const reviewReasons = [];
