@@ -27,14 +27,6 @@ updates:
       interval: 'weekly'
       day: 'monday'
     open-pull-requests-limit: 3
-    # undici >=8: el fetch interno de Node 22/24 rechaza dispatchers de undici
-    # externo (UND_ERR_INVALID_ARG) y whatsappMediaDownload pasa un Agent de
-    # undici como dispatcher a Baileys. Revisar al pasar el runtime a Node con
-    # undici interno >=8 o al retirar el dispatcher (Baileys 7.2 ya reenvia
-    # la senal de abort). PR #51 cerrada por esto.
-    ignore:
-      - dependency-name: 'undici'
-        versions: ['>= 8']
     groups:
       minor-patch:
         patterns: ['*']
