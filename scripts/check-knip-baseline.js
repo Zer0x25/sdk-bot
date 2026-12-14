@@ -23,7 +23,9 @@ try {
   stdout = err.stdout;
 }
 const report = JSON.parse(stdout);
-const counts = { files: report.files.length };
+// knip 5: report.files (lista plana). knip 6: cada issue lleva su `files`.
+const deadFiles = report.files ?? report.issues.flatMap((entry) => entry.files ?? []);
+const counts = { files: deadFiles.length };
 for (const key of Object.keys(baseline)) {
   if (key === 'files') continue;
   counts[key] = 0;
@@ -40,7 +42,7 @@ for (const [key, cap] of Object.entries(baseline)) {
   if (actual > cap) {
     failed = true;
     console.error(`knip: ${key} = ${actual} supera el baseline ${cap} (+${actual - cap})`);
-    if (key === 'files') for (const f of report.files) console.error(`  muerto: ${f}`);
+    if (key === 'files') for (const f of deadFiles) console.error(`  muerto: ${f}`);
     if (key === 'exports' || key === 'types') {
       let shown = 0;
       for (const entry of report.issues) {
