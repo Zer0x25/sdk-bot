@@ -4084,3 +4084,23 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Siguiente punto exacto: merge del paso B, rebuild en vivo del stack local
   con Node 26 y revisión (WhatsApp/Baileys y worker SQLite en el runtime
   nuevo); después, fix BUG-103 y desbloqueo de undici ≥8 en Dependabot.
+
+## Fix BUG-103 — pin de `av` para STT (2026-12-14)
+
+- **Diagnóstico**: faster-whisper es todavía 1.2.1 en PyPI y declara
+  `av>=11` sin techo; su `audio.py:46` llama
+  `av.open(..., metadata_errors="ignore")`. Probado en contenedor:
+  av 18.0.0 acepta el kwarg (CPython 3.12 y 3.13) y av 19.1.0 lo rechaza — el
+  corte está en la serie 19. La imagen llevaba av 19.1.0 resuelto en silencio.
+- **Fix** (`15b97b2`): pin exacto `av==18.0.0` en `apps/stt/requirements.txt`
+  con comentario (reevaluar al subir faster-whisper: es upstream quien debe
+  dejar de pasar el kwarg o acotar `av<19`).
+- **Regresión**: `apps/stt/tests/test_decode_audio.py` genera un wav (tono
+  440 Hz, 0,5 s) y ejerce `faster_whisper.audio.decode_audio` sin cargar el
+  modelo. En venv Python 3.13: pasa con el pin, **falla** forzando
+  `av==19.1.0`, y la suite STT completa queda 4/4. Ruff limpio sobre el test.
+- Pendiente al cerrar esta entrada: smoke de transcripción real (200) contra
+  la imagen STT reconstruida y el servicio `stt` del stack local recreado;
+  su evidencia se suma al cierre de la PR. Siguiente punto tras eso:
+  decisión sobre undici ≥8 (exige soltar Node 22/24 en el gateway o quedarse
+  en 7.30.5).
