@@ -48,9 +48,10 @@ Activadas por API sobre el repo público (Free; verificadas con GET posterior):
   se limpiaban a mano en cada cierre).
 - **Wiki y Discussions**: habilitadas (`has_wiki`, `has_discussions`). La
   documentación canónica sigue en `docs/` del repo (versionada y revisada);
-  la wiki se concibe solo como índice público enlazado, no como copia. La
-  wiki no se puede inicializar por `git push` (`Repository not found` hasta
-  crear la primera página desde la web).
+  la wiki es solo índice público enlazado, no copia. No se puede inicializar
+  por `git push` (`Repository not found` hasta crear la primera página desde
+  la web); quedó sembrada así, con una página `Home` de enlaces a `docs/CI.md`,
+  `SESSION-STATE.md`, `ROADMAP.md` y el README.
 
 No disponibles en el Free de este repo (quedaron `disabled` tras pedirlas o
 fuera de alcance): patrones no-provider y validity checks de secret

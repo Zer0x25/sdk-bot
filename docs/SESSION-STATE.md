@@ -4402,7 +4402,10 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   secret scanning (quedaron `disabled` tras pedirlas), GHAS, merge queue
   (estudio previo) y Copilot. Pages no se activó (sin propósito de
   publicación).
-- **Límite**: la wiki queda habilitada pero sin inicializar (GitHub exige la
-  primera página desde la web; el push directo da `Repository not found`).
-  La documentación canónica sigue en `docs/`; la wiki, si se siembra, será
-  solo índice enlazado.
+- **Límite**: la wiki no se puede inicializar por `git push` (`Repository not
+  found` hasta la primera página web); se sembró desde la web con una página
+  `Home` de solo enlaces a la documentación canónica del repo, verificada
+  renderizada. El primer barrido de CodeQL sobre `main` dejó 35 alertas
+  abiertas (24 `note`, 3 `warning`, 8 `error`; sobre todo calidad en Python
+  —`py/empty-except` ×8— y `py/path-injection` ×5): informativas, pendientes
+  de triaje en la pestaña Security, sin bloquear CI.
