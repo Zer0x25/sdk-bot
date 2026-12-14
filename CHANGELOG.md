@@ -5,6 +5,14 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.12.0](https://github.com/Zer0x25/sdk-bot/compare/v0.11.0...v0.12.0) (2026-12-14)
+
+
+### Features
+
+* **panel:** directorio de agenda sin conversacion en Contactos (F7.6.3) ([2b5e3dd](https://github.com/Zer0x25/sdk-bot/commit/2b5e3dd651faf3af43cbc5cded7d9c4c6b1ccacb))
+* **panel:** directorio de agenda sin conversación en Contactos (F7.6.3) ([1629461](https://github.com/Zer0x25/sdk-bot/commit/1629461f0915cb6abc13d2dc3d9bc4f577272f35))
+
 ## [0.11.0](https://github.com/Zer0x25/sdk-bot/compare/v0.10.0...v0.11.0) (2026-12-14)
 
 
