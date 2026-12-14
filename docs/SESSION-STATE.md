@@ -3964,3 +3964,40 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Siguiente punto exacto: ninguno del plan; próximos frentes abiertos son
   los diferidos de M4 (`worker.js` @ts-check, panel legacy, JSON→SQLite) y
   la primera publicación real de imágenes con la próxima release.
+
+## Revisión de PRs abiertas y release v0.8.0 (2026-12-14)
+
+- **M3–M5 mergeadas vía PR #57** (merge commit `a79eb7b`, 8/8 checks). En CI
+  se cazó un export sobrante (`formatPrometheus`, presupuesto knip) retirado
+  en `dc79431` en vez de subir el baseline.
+- **Dependabot mergeadas**: #47 TypeScript 7, #48 jscpd 5.4.3, #49 Baileys
+  7.2 + pino (con PR propia #60 que adapta el fixture BUG-037 a la validación
+  de hosts de Baileys 7.2: URL WA + Agent con connect en claro al servidor
+  local), #50 knip 6.55 (con fix del parser del baseline para el JSON de
+  knip 6 y re-baseline 67/10/0), #53 panel minor/patch, #54 jest-dom 8 y #55
+  jsdom 31 (rebase manuales con lock regenerado; Dependabot no responde a
+  rebase tras `update-branch`), #58 actions checkout/setup-node/setup-python
+  (v7), #59 pins STT (faster-whisper 1.2.1, ctranslate2 4.9.2, uvicorn
+  0.56, requests 2.34.2), #63 undici 7.30.5.
+- **Cerradas con motivo en la PR**: #45/#62 Docker (saltos Python 3.13/Node
+  26 sin matriz ni validación; migración aparte), #51 undici 8 (el fetch
+  interno de Node 22/24 rechaza dispatchers de undici externo:
+  `UND_ERR_INVALID_ARG`, reproducido en Docker; `ignore: undici >=8` en
+  Dependabot vía #61), #56 tenacity 9.2.1 (google-genai 3.9.0 exige
+  `tenacity<9.2.0`; solo tocaba exports sin `uv.lock`).
+- **Release v0.8.0 publicada**: PR #43 mergeada con 8/8 checks **sin bypass**
+  tras corregir el flujo (#64): se quitó el `paths-ignore` de CI y el
+  dispatch de Release Please, porque los checks por `workflow_dispatch` no
+  cuentan para la protección strict en el rollup de la PR. La CI de la PR de
+  release queda en `action_required` (push del bot con `GITHUB_TOKEN`) y hay
+  que aprobarla una vez por actualización (API de aprobación o UI); con un
+  PAT `RELEASE_PLEASE_TOKEN` no haría falta. Al mergear se creó el tag
+  v0.8.0 y se disparó la primera publicación GHCR real (run 49190073649,
+  success): `ghcr.io/zer0x25/sdk-bot-{gateway,brain,stt}:v0.8.0` existen y
+  son inspeccionables. Esas imágenes no incluyen #63 (mergeada después).
+- Flake observado una vez en CI (teardown de test de reset,
+  `ENOTEMPTY` en `/tmp`); verde al re-ejecutar. Sin cambios de producto por
+  él; se vigila.
+- Sin PRs abiertas tras esta revisión. Siguiente punto exacto: ninguno
+  bloqueante; quedan los diferidos de M4 y, si se quiere, la migración de
+  runtimes (Node 26/Python 3.13) como unidad propia con matriz ampliada.
