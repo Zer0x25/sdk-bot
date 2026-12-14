@@ -4382,3 +4382,27 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   ~2,5 min, suelo en el job Docker); agregador por paths para PRs solo-docs,
   cache buildx/digest en release, `RELEASE_PLEASE_TOKEN` y endurecer la
   protección quedan como opciones documentadas sin implementar.
+
+## Funciones de seguridad de GitHub activadas (2026-12-14)
+
+- **Unidad**: habilitar las funciones disponibles en el tier Free para este
+  repo público de cuenta personal. Sección nueva en `docs/CI.md` con el
+  detalle y la evidencia de API.
+- **Activado y verificado por GET**: secret scanning + push protection,
+  Dependabot alerts (`vulnerability-alerts` 204) y security updates, wiki,
+  discussions, `delete_branch_on_merge`, y permisos por defecto de Actions en
+  `read` sin aprobación de PRs por token (todos los workflows ya declaran
+  `permissions:`). Dependency graph es automático en públicos.
+- **CodeQL**: el alta por API `code-scanning/default-setup` devolvió 404
+  (verificado x2; el GET responde `not-configured`), así que se implantó
+  advanced setup versionado (`.github/workflows/codeql.yml`): suite
+  `security-and-quality` para JS/TS y Python en PRs/push/semanal, checks
+  informativos no requeridos.
+- **No disponibles en Free aquí**: patrones no-provider y validity checks de
+  secret scanning (quedaron `disabled` tras pedirlas), GHAS, merge queue
+  (estudio previo) y Copilot. Pages no se activó (sin propósito de
+  publicación).
+- **Límite**: la wiki queda habilitada pero sin inicializar (GitHub exige la
+  primera página desde la web; el push directo da `Repository not found`).
+  La documentación canónica sigue en `docs/`; la wiki, si se siembra, será
+  solo índice enlazado.

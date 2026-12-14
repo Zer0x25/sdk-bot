@@ -10,6 +10,7 @@ medidas sobre los runs de ese día; no son eternas: ver «Cómo remediar».
 |---|---|---|
 | `CI` (`ci.yml`) | PR a `main` (+ `workflow_dispatch` manual) | 10 jobs: Contracts ×3 nodos (22.13.0/24/26), Gateway (26), Brain ×2 (3.12/3.13), STT ×2 (3.12/3.13), Panel E2E, Docker (build+Trivy+smoke) |
 | `Nightly (main)` (`nightly.yml`) | `schedule` 03:23 UTC + dispatch | Suites planas de `main` como señal de salud + baselines de cobertura con artefacto (sin gate) |
+| `CodeQL` (`codeql.yml`) | push a `main`, PRs, `schedule` semanal, dispatch | Escaneo security-and-quality (JS/TS y Python); checks informativos, no requeridos |
 | `Release Please` | push a `main` + dispatch | PR de release desde commits convencionales; al crear release, despacha imágenes |
 | `Release images (GHCR)` | dispatch con tag | Construye brain/gateway/stt, gate Trivy, publica con SBOM/provenance |
 
@@ -22,6 +23,42 @@ protección: técnicamente un admin podría saltarla; es decisión consciente.
 
 Todas las actions van pineadas por SHA con comentario de versión y Dependabot
 (`github-actions`, semanal) las mantiene al día. Sin `pull_request_target`.
+
+## Funciones de seguridad y calidad activadas (2026-12-14)
+
+Activadas por API sobre el repo público (Free; verificadas con GET posterior):
+
+- **Secret scanning** + **push protection**: alertas en la pestaña Security y
+  bloqueo de pushes con secretos conocidos. Este repo guarda secretos fuera
+  de git (`brain/.env`, sesiones); la protección cubre un despiste futuro.
+- **Dependabot alerts** (alertas de vulnerabilidad) y **security updates**
+  (PRs automáticas de seguridad): además de los bumps semanales ya
+  configurados en `.github/dependabot.yml`.
+- **Dependency graph**: automático en repos públicos (visible en
+  Insights → Dependency graph); no aparece en `security_and_analysis`.
+- **CodeQL** (`codeql.yml`, advanced setup): suite `security-and-quality`
+  para `javascript-typescript` y `python` en PRs, push a `main` y barrido
+  semanal. El alta por API `code-scanning/default-setup` devolvió 404 en
+  este repo (verificado dos veces; el GET sí responde `not-configured`), así
+  que se eligió la vía versionada, revisable por PR. Sus checks no son
+  requeridos: alertan, no bloquean (la puerta sigue siendo la CI de arriba).
+- **Permisos por defecto de Actions en `read`** y sin aprobación de PRs por
+  el token: todos los workflows declaran ya su bloque `permissions:`.
+- **`delete_branch_on_merge`**: las ramas de PR se borran al mergear (antes
+  se limpiaban a mano en cada cierre).
+- **Wiki y Discussions**: habilitadas (`has_wiki`, `has_discussions`). La
+  documentación canónica sigue en `docs/` del repo (versionada y revisada);
+  la wiki se concibe solo como índice público enlazado, no como copia. La
+  wiki no se puede inicializar por `git push` (`Repository not found` hasta
+  crear la primera página desde la web).
+
+No disponibles en el Free de este repo (quedaron `disabled` tras pedirlas o
+fuera de alcance): patrones no-provider y validity checks de secret
+scanning, GitHub Advanced Security, la merge queue (ver estudio abajo) y
+Copilot (pago). GitHub Pages está disponible en repos públicos pero no se
+activó: no hay propósito de publicación y gran parte de `docs/` es registro
+interno de ingeniería. Los Projects nuevos son a nivel de usuario/organización:
+no hay nada que activar por repo.
 
 ## Línea base medida (2026-12-14)
 
