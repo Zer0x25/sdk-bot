@@ -45,7 +45,8 @@ function inboundStd(overrides = {}) {
 
 test.after(() => {
     tracker.stopAll();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    // stopAll puede dejar una escritura asincrona en vuelo (BUG-104): reintentar.
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 test('alta de seguimiento: crea tracker, indexa candidatos e insiste en cupo', () => {

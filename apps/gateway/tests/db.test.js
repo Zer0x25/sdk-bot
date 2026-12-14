@@ -18,7 +18,8 @@ function freshEnv({ saveDelayMs } = {}) {
             delete process.env.SDK_CONTACTS_DB_PATH;
             delete process.env.SDK_SETTINGS_DB_PATH;
             delete process.env.GATEWAY_SAVE_DELAY_MS;
-            fs.rmSync(tmpDir, { recursive: true, force: true });
+            // Guardado diferido en vuelo al cerrar (BUG-104): reintentar.
+            fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
         }
     };
 }
