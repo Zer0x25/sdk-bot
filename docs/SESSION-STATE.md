@@ -4265,6 +4265,13 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   Baselines de raíz en verde: `check:dup`, `check:deadcode` y
   `check:complexity` (el router nuevo se partió en helpers para no ampliar el
   presupuesto de complejidad).
+- **Verificación en vivo (2026-12-14)**: gateway y panel reconstruidos en el
+  stack Docker local; WhatsApp `open`, ambos healthy, `/inbox/contacts` 200 y
+  0 errores en logs. El directorio real devuelve 721 filas (717 sin
+  conversación, 4 vinculadas; la quinta conversación no tiene fila de agenda),
+  la búsqueda por el teléfono de la primera fila encuentra resultados y ninguna
+  respuesta contiene `@s.whatsapp.net`. La sección renderiza la primera página
+  (50 filas) con botón de carga. Pestaña cerrada y sin mutaciones.
 - **Límite**: la edición sigue pendiente (F7.6.4, provisión al editar). En el
   legacy, editar un contacto sin conversación continúa devolviendo 404 hasta
   retirar `/`.
