@@ -5,6 +5,14 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.14.0](https://github.com/Zer0x25/sdk-bot/compare/v0.13.0...v0.14.0) (2026-12-14)
+
+
+### Features
+
+* **ci:** escaneo CodeQL security-and-quality (JS/TS y Python) ([44daef4](https://github.com/Zer0x25/sdk-bot/commit/44daef4a093b39a39de881865e5f1bea6f9466ff))
+* **ci:** escaneo CodeQL security-and-quality + funciones de seguridad ([eff1304](https://github.com/Zer0x25/sdk-bot/commit/eff13047171d1242e56dd33a00899222e7969ce3))
+
 ## [0.13.0](https://github.com/Zer0x25/sdk-bot/compare/v0.12.0...v0.13.0) (2026-12-14)
 
 
