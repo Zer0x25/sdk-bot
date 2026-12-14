@@ -155,7 +155,7 @@ SDK-Bot/
 │   ├── logs/                     # Logs rotados (gitignored)
 │   └── venv/                     # Entorno Python local (gitignored)
 ├── deploy/                       # Scripts y configuraciones de despliegue por plataforma
-│   ├── docker/                   # Producción Linux: Docker Compose (brain, gateway, panel)
+│   ├── docker/                   # Producción Linux: Docker Compose (brain, stt, gateway, panel)
 │   ├── linux/                    # Lanzamiento manual dev y alternativa systemd legacy
 │   ├── termux/                   # Scripts y servicios runit para Android (Termux)
 │   └── windows/                  # Scripts batch para Windows (startBrain.bat, startGateway.bat)
@@ -256,7 +256,9 @@ explícito o sesión OAuth forzada.
 
 ### 4. Producción — Docker Compose en Linux
 
-El código del bot es el mismo en desarrollo y producción. En Linux, producción usa Docker Compose para supervisar los tres procesos:
+El código del bot es el mismo en desarrollo y producción. En Linux, producción
+usa Docker Compose para supervisar cuatro servicios: `brain`, `stt`, `gateway`
+y `panel`.
 
 | Plataforma | Supervisor | Cómo se despliega |
 |---|---|---|
@@ -273,9 +275,12 @@ docker compose -f deploy/docker/compose.yml ps
 docker compose -f deploy/docker/compose.yml logs -f gateway
 ```
 
-El panel queda en `http://127.0.0.1:5201`. El estado de WhatsApp, las DB, la
-memoria y las colas viven en volúmenes Docker; `docker compose down -v` los
-borra y es un reset destructivo. El detalle está en `deploy/docker/README.md`.
+En Compose de producción el panel se publica solo por `proxy_net` como servicio
+interno en el puerto 3005, detrás de Caddy u otro proxy HTTPS. No publica
+`127.0.0.1:5201`; esa dirección corresponde al override local
+`deploy/docker/compose.local.yml`. El estado de WhatsApp, las DB, la memoria y
+las colas viven en volúmenes Docker; `docker compose down -v` los borra y es un
+reset destructivo. El detalle está en `deploy/docker/README.md`.
 
 **Linux — despliegue con un solo comando (sin `sudo`):**
 ```bash
