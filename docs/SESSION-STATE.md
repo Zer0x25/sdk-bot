@@ -4446,6 +4446,10 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Verificación local**: brain `ruff check` limpio y 155 tests en verde;
   gateway lint (0 errores), typecheck y panel check en verde (check
   completo en curso al registrar esto).
-- **Pendiente tras el merge**: re-análisis de CodeQL en `main` (cierra lo
-  corregido), dismissals por API de los 60 restantes con motivo por grupo y
-  conteo final a cero, registrado en una PR de evidencia.
+- **Verificación en vivo (2026-12-14)**: PR #102 mergeada (13 checks en
+  verde, incluidos ambos `Analyze`). El re-análisis en `main` cerró
+  exactamente las 32 alertas corregidas (98→66; CodeQL acepta también el
+  `__all__` de `main.py`). Las 66 restantes se descartaron por API con el
+  motivo de su grupo (`state=dismissed` explícito; el enum usa literales con
+  espacios: `false positive`/`won't fix`/`used in tests`): **0 abiertas**,
+  32 `fixed` y 66 `dismissed` con comentario justificativo.
