@@ -5,6 +5,14 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.9.1](https://github.com/Zer0x25/sdk-bot/compare/v0.9.0...v0.9.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **stt:** pin av==18.0.0 compatible con faster-whisper 1.2.1 (BUG-103) ([47adcd6](https://github.com/Zer0x25/sdk-bot/commit/47adcd601299c5c02fc576f1053407b5e496ad7f))
+* **stt:** pin av==18.0.0 compatible con faster-whisper 1.2.1 (BUG-103) ([15b97b2](https://github.com/Zer0x25/sdk-bot/commit/15b97b2e02aa4fac8bab3ee456d8dd63a8670eb7))
+
 ## [0.9.0](https://github.com/Zer0x25/sdk-bot/compare/v0.8.0...v0.9.0) (2026-12-14)
 
 
