@@ -89,6 +89,18 @@ observable salvo M5 (publicación), que es aditiva.
 
 ## Registro
 
+- **Panel server `@ts-check` (2026-12-14)**: cerrado el diferido (a) de M4 por
+  completo. Los cuatro ficheros del servidor del panel (`index.js`,
+  `proxy.js`, `webApp.js`, `identity.js`) ya llevaban `// @ts-check`, pero el
+  script `typecheck` del panel solo cubría `web/` — la directiva no mordía en
+  ningún sitio. Nuevo `apps/panel/tsconfig.server.json` calcado del jsconfig
+  del gateway (`checkJs: false` con opt-in por fichero, `strictNullChecks`,
+  tipos de node) y el script `typecheck` corre ambos proyectos, así que
+  `panel:check` del gateway (y con él el job de CI) lo hereda sin tocar
+  workflows. Verificado con sonda: un error deliberado se detecta (y se
+  revierte); sobre el código actual el chequeo pasa con 0 errores. Panel
+  check y gateway check (689/689) en verde. Del diferido de M4 quedan (b)
+  retirar el panel legacy tras la paridad F7.6 y (c) JSON→SQLite por fichero.
 - **Worker `@ts-check` (2026-12-14)**: cerrado el diferido (a) de M4 en su
   mitad de gateway: `services/conversations/worker.js` (1835 líneas, dispatch
   central del archivo) pasa a chequeo con solo 13 errores iniciales en las

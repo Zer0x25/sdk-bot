@@ -4030,3 +4030,24 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Siguiente punto exacto: `@ts-check` del servidor JS del panel (segunda
   mitad del diferido (a) de M4) o paridad F7.6/panel legacy, a decisión del
   operador.
+
+## `@ts-check` en el servidor JS del panel (2026-12-14)
+
+- **Hallazgo**: `index.js`, `proxy.js`, `webApp.js` e `identity.js` ya llevaban
+  `// @ts-check`, pero `apps/panel/package.json` solo ejecutaba
+  `tsc -p web/tsconfig.json` (React): el chequeo del servidor no corría ni en
+  local ni en CI. No era que faltaran anotaciones; faltaba cablear.
+- **Unidad**: nuevo `apps/panel/tsconfig.server.json` calcado del jsconfig del
+  gateway (`checkJs: false` con opt-in por fichero, `strictNullChecks: true`,
+  `noImplicitAny: false`, tipos de node, `maxNodeModuleJsDepth: 0`), con los 4
+  ficheros del servidor en `include`; el script `typecheck` del panel corre
+  ahora web + servidor, y `panel:check` del gateway lo hereda sin tocar
+  workflows. Primera pasada: **0 errores**; verificado con sonda (error
+  deliberado detectado por tsc y revertido) y con `--listFilesOnly` (los 4
+  ficheros están en el programa). Sin cambios de código.
+- **Verificación**: `cd apps/panel && npm run check` exit 0 (lint, ambos
+  typechecks, vitest y build); `cd apps/gateway && npm run check` exit 0
+  (689/689). Prettier sin cambios sobre `package.json`/`tsconfig.server.json`.
+- Con esto el diferido (a) de M4 queda cerrado en sus dos mitades (worker.js
+  en la unidad anterior). Siguiente punto exacto: paridad F7.6/panel legacy
+  (recomendado), JSON→SQLite por fichero, o migración de runtimes.
