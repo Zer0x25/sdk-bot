@@ -4051,3 +4051,36 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Con esto el diferido (a) de M4 queda cerrado en sus dos mitades (worker.js
   en la unidad anterior). Siguiente punto exacto: paridad F7.6/panel legacy
   (recomendado), JSON→SQLite por fichero, o migración de runtimes.
+
+## Migración de runtimes Node 26/Python 3.13 — pasos A+B (2026-12-14)
+
+- **Paso A (PR #69, mergeada)**: matrices de CI ampliadas —contracts y
+  gateway suman Node `26`; brain y STT estrenan matriz Python `3.12`/`3.13`—
+  y protección de `main` actualizada vía API a **12 contextos** requeridos
+  antes del merge (los jobs brain/stt ahora reportan con sufijo de matriz).
+  Preflight: check completo del gateway bajo Node 26.13.0 en local 689/689;
+  `pip install --require-hashes` de brain y STT limpio en `python:3.13-slim`;
+  los 3 fallos de la suite del brain en contenedor eran artefactos (sin node
+  para el test de reset, `chmod 0000` ineficaz como root). Las 12 patas en
+  verde a la primera, incluidas las nuevas.
+- **Paso B**: bases Docker a `node:26-bookworm-slim` (v26.15.0, las 3 etapas
+  del gateway) y `python:3.13-slim` (3.13.18) en brain/stt, con digest. El
+  gate Trivy marcó en las imágenes Python 3.13 cinco HIGH de librerías
+  **vendored del pip de la base** (`pip/_vendor/msgpack` 1.1.2,
+  `urllib3` 2.7.0 y el `setuptools==70.3.0` del `vendor.txt` de pip), no
+  dependencias de la app. Arreglo sin ignorar nada: desinstalar
+  pip/setuptools tras `pip install` en ambos Dockerfile y borrar
+  `ensurepip` (el runtime no los usa; verificado con import de la app FastAPI
+  y de faster-whisper/ctranslate2 ya sin pip). Resultado: Trivy exit 0 en las
+  tres imágenes; la del gateway en Node 26 sigue cubierta por la lista de
+  `.trivyignore` (cabecera revisada en el nuevo digest).
+- **Hallazgo (no de la migración)**: la transcripción STT en vivo falla con
+  `open() got an unexpected keyword argument 'metadata_errors'` — idéntico en
+  la imagen de producción actual (Python 3.12) y en la nueva (3.13).
+  faster-whisper 1.2.1 (bump #59) pasa ese kwarg a `av.open` y av 19.1.0 ya no
+  lo acepta: las transcripciones están rotas desde #59 (el gateway descarta el
+  audio con aviso). Registrado como **BUG-103**; fix en su propia unidad
+  (pin de `av` compatible + regresión con `decode_audio` real + smoke 200).
+- Siguiente punto exacto: merge del paso B, rebuild en vivo del stack local
+  con Node 26 y revisión (WhatsApp/Baileys y worker SQLite en el runtime
+  nuevo); después, fix BUG-103 y desbloqueo de undici ≥8 en Dependabot.
