@@ -1,0 +1,49 @@
+name: CodeQL
+
+# Advanced setup de escaneo de codigo (Free para repos publicos): suite
+# security-and-quality sobre JavaScript/TypeScript y Python, con resultados
+# en la pestaña Security. Se eligio advanced setup porque el alta por API
+# (code-scanning/default-setup) devuelve 404 en este repo y porque la
+# configuracion queda versionada y revisada por PR (docs/CI.md).
+# Los checks de CodeQL en PRs son informativos: la proteccion de main exige
+# los 10 contextos de CI, no los de CodeQL.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '42 5 * * 1' # lunes 05:42 UTC: barrido completo semanal
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: javascript-typescript
+          - language: python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Initialize CodeQL (${{ matrix.language }})
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          queries: security-and-quality
+      - name: Analyze (${{ matrix.language }})
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: '/language:${{ matrix.language }}'
