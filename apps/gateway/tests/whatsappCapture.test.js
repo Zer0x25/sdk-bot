@@ -7,6 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter, once } = require('node:events');
 const { createServer } = require('node:http');
+const net = require('node:net');
+const { Agent } = require('undici');
 const { withTempDbPaths } = require('./helpers/tmpPaths');
 const temporary = withTempDbPaths();
 after(() => temporary.restore());
@@ -100,9 +102,19 @@ test('BUG-037: Baileys media fetch closes its HTTP socket on cancellation and de
     });
 
     const address = server.address();
-    const download = createAbortableMediaDownload(downloadMediaMessage);
+    // Baileys >=7.2 solo descarga de URLs https en hosts *.whatsapp.net sin puerto:
+    // el mensaje lleva un host WA y el Agent conecta en claro al servidor local.
+    // El socket real y su cierre al abortar siguen siendo el objeto de la prueba.
+    const localAgent = () => new Agent({ connections: 1, connect: (_options, cb) => {
+        const socket = net.connect(address.port, '127.0.0.1');
+        let settled = false;
+        const finish = error => { if (!settled) { settled = true; cb(error, socket); } };
+        socket.once('connect', () => finish(null));
+        socket.once('error', finish);
+    } });
+    const download = createAbortableMediaDownload(downloadMediaMessage, localAgent);
     const message = { key: { id: 'bug037-media' }, message: { audioMessage: {
-        url: `http://127.0.0.1:${address.port}/media`, mediaKey: Buffer.alloc(32, 7).toString('base64'),
+        url: 'https://mmg.whatsapp.net/media', mediaKey: Buffer.alloc(32, 7).toString('base64'),
         mimetype: 'audio/ogg'
     } } };
     const timeout = (promise, ms) => {
