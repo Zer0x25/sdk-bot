@@ -4398,6 +4398,11 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   advanced setup versionado (`.github/workflows/codeql.yml`): suite
   `security-and-quality` para JS/TS y Python en PRs/push/semanal, checks
   informativos no requeridos.
+- **Private vulnerability reporting**: quedó fuera del inventario inicial;
+  al detectarlo se habilitó con su endpoint dedicado
+  (`PUT /repos/.../private-vulnerability-reporting`, 204) y se verificó
+  `enabled: false → true`. No va en `security_and_analysis` (PATCH sin
+  efecto, verificado). Los reportes llegan como advisories privadas.
 - **No disponibles en Free aquí**: patrones no-provider y validity checks de
   secret scanning (quedaron `disabled` tras pedirlas), GHAS, merge queue
   (estudio previo) y Copilot. Pages no se activó (sin propósito de

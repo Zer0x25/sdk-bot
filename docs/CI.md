@@ -34,6 +34,13 @@ Activadas por API sobre el repo público (Free; verificadas con GET posterior):
 - **Dependabot alerts** (alertas de vulnerabilidad) y **security updates**
   (PRs automáticas de seguridad): además de los bumps semanales ya
   configurados en `.github/dependabot.yml`.
+- **Private vulnerability reporting**: canal privado para reportar
+  vulnerabilidades (botón en Advisories; los reportes llegan como advisories
+  en borrador solo visibles para mantenedores). Tiene endpoint dedicado
+  `GET/PUT /repos/{owner}/{repo}/private-vulnerability-reporting` y **no**
+  forma parte de `security_and_analysis` (un PATCH ahí no tiene efecto;
+  verificado). Quedó fuera del inventario inicial de esta auditoría y se
+  añadió al detectarlo después (`enabled: false → true`).
 - **Dependency graph**: automático en repos públicos (visible en
   Insights → Dependency graph); no aparece en `security_and_analysis`.
 - **CodeQL** (`codeql.yml`, advanced setup): suite `security-and-quality`
