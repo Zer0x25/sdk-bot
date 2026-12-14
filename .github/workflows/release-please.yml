@@ -24,38 +24,9 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-      - name: Dispatch CI for the release PR
-        if: steps.release.outputs.prs_created == 'true'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const branch = 'release-please--branches--main--components--sdk-bot';
-            const { data: prs } = await github.rest.pulls.list({
-              owner,
-              repo,
-              state: 'open',
-              base: 'main',
-              head: `${owner}:${branch}`,
-            });
-
-            if (prs.length !== 1) {
-              core.setFailed(
-                `Expected one open Release Please PR on ${branch}; found ${prs.length}.`,
-              );
-              return;
-            }
-
-            const pr = prs[0];
-            await github.rest.actions.createWorkflowDispatch({
-              owner,
-              repo,
-              workflow_id: 'ci.yml',
-              ref: pr.head.ref,
-            });
-            core.notice(
-              `Dispatched CI for Release Please PR #${pr.number} at ${pr.head.sha}.`,
-            );
+      # Sin paso de dispatch de CI: la PR de release corre CI como pull_request
+      # (ci.yml sin paths-ignore) y esos checks si cuentan para la proteccion
+      # de main; un workflow_dispatch en paralelo duplicaria la corrida.
       - name: Dispatch image publishing for the new release
         if: steps.release.outputs.releases_created == 'true'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
