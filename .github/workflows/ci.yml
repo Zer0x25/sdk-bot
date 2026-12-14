@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node: ['22.13.0', '24']
+        node: ['22.13.0', '24', '26']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       matrix:
-        node: ['22.22.2', '24']
+        node: ['22.22.2', '24', '26']
     defaults:
       run:
         working-directory: apps/gateway
@@ -78,6 +78,9 @@ jobs:
   brain:
     name: Brain (ruff + pytest)
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.12', '3.13']
     defaults:
       run:
         working-directory: apps/brain
@@ -88,7 +91,7 @@ jobs:
           node-version: '22.22.2'
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: apps/brain/uv.lock
       # Lock de uv como fuente (M2): requirements*.txt son exportaciones pip
@@ -110,11 +113,14 @@ jobs:
     name: STT (contrato HTTP, sin modelo)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      matrix:
+        python: ['3.12', '3.13']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: apps/stt/requirements.txt
       - run: pip install -r apps/stt/requirements.txt pytest
