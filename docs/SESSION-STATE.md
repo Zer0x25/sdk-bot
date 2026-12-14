@@ -4188,3 +4188,10 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Paridad**: tras esta unidad, los únicos bloqueos documentados para retirar
   `/` son la búsqueda por teléfono/LID con contactos legacy sin conversación y
   la decisión formal sobre el botón/endpoint de prueba de Telegram.
+- **Verificación en vivo (2026-12-14)**: imagen del panel reconstruida en el
+  stack Docker local (`/inbox/system` 200, panel healthy, 0 errores en logs) y
+  comprobación en navegador real: las 8 tarjetas renderizan datos del `/status`
+  vivo — Admin WA vinculado, Brain 2 h 30 min, memoria 22 mensajes / 2 chats /
+  164 KB, 721 contactos (1 permitido, 720 neutros), broadcast desactivado con
+  límite diario 2 y cola 0/50 sin elemento antiguo (—). Pestaña cerrada tras
+  la comprobación; sin mutaciones.
