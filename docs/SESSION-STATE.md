@@ -4322,8 +4322,16 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `check:complexity`.
 - **Check completo**: `npm run check` del Gateway en verde: Panel 153/153
   (17 ficheros), lint, typecheck React/servidor, build Vite y Gateway 692/692.
+- **Verificación en vivo (2026-12-14)**: gateway y panel reconstruidos en el
+  stack Docker local; WhatsApp `open`, ambos healthy, `/inbox/contacts` 200 y
+  0 errores en logs. Sin mutaciones reales: el directorio sigue en 721 filas
+  (717 sin conversación antes y después); PATCH con id desconocido → 404,
+  con `accountId` inexistente → 404 sin provisionar, cuerpo vacío → 422 y
+  sin `Idempotency-Key` → 422; ninguna respuesta contiene JIDs. La sección
+  Agenda renderiza selects de permiso/perfil en la primera página (50).
+  Pestaña cerrada.
 - **Límite**: la provisión en vivo solo debe probarse con un contacto elegido
-  por el operador (es una mutación real sobre SQLite); queda pendiente esa
-  comprobación manual tras el despliegue. El legacy sigue devolviendo 404
-  para contactos sin conversación hasta retirar `/`; el botón Telegram de
-  prueba sigue siendo el único bloqueo de retiro.
+  por el operador (es una mutación real sobre SQLite); esa comprobación
+  manual queda pendiente a elección del operador. El legacy sigue
+  devolviendo 404 para contactos sin conversación hasta retirar `/`; el
+  botón Telegram de prueba sigue siendo el único bloqueo de retiro.
