@@ -4160,3 +4160,7 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `docs/BACKLOG.md` con esta evidencia.
 - **Pendiente inmediato**: mergear esta PR y re-ejecutar el check fallido de
   la PR #77; después, mergear #77 si CI queda verde.
+- **Cierre (2026-12-14)**: PR #78 mergeada con 10/10. La rama de #77 se
+  actualizó sobre `main` con el fix, su CI pasó 10/10 y #77 se mergeó
+  (`av 18.1.1`, dentro del rango <19 permitido). STT en vivo reconstruido:
+  `av 18.1.1`, healthy y transcripción interna 200. Sin PRs abiertas.
