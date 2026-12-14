@@ -1,6 +1,9 @@
 # SDK-BOT STT service — local speech-to-text (faster-whisper, CPU int8)
 # Mantener versiones fijas para reproducibilidad en producción.
 faster-whisper==1.2.1
+# av<19: faster-whisper 1.2.1 pasa metadata_errors a av.open() y av 19 lo
+# elimino (BUG-103: toda transcripcion fallaba). Reevaluar al subir faster-whisper.
+av==18.0.0
 ctranslate2==4.9.2
 fastapi==0.168.0
 uvicorn[standard]==0.56.0
