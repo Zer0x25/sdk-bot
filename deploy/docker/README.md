@@ -1,7 +1,7 @@
 # Producción con Docker Compose
 
-La producción Linux usa tres contenedores: `brain`, `gateway` y `panel`. El
-código es el mismo que en desarrollo; Docker aporta aislamiento, reinicio
+La producción Linux usa cuatro contenedores: `brain`, `stt`, `gateway` y `panel`.
+El código es el mismo que en desarrollo; Docker aporta aislamiento, reinicio
 automático y persistencia mediante volúmenes.
 
 ## Preparar Y Arrancar
@@ -82,6 +82,9 @@ imagen/contenedor puede variar según el proyecto de Compose; ajústalo si no es
   editados por el panel no desaparezcan al recrear la imagen.
 - Los volúmenes `sdk-bot-production-gateway-logs` y
   `sdk-bot-production-brain-logs` conservan los logs que consume el panel.
+- `sdk_bot_stt_models` conserva el modelo faster-whisper usado por el servicio
+  `stt` interno; no publica el puerto 9000 en el host y solo lo consume gateway
+  a través de la red Docker.
 - Para detener sin borrar datos: `docker compose -f deploy/docker/compose.yml down`.
 - Para actualizar: `docker compose -f deploy/docker/compose.yml build --pull && docker compose -f deploy/docker/compose.yml up -d`.
 - `docker compose down -v` es destructivo: borra el estado persistente y exige
