@@ -4367,9 +4367,17 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   pasara a organización quedó en `docs/CI.md`; no se añadió el trigger
   `merge_group` por ser configuración muerta sin elegibilidad.
 - **Verificación**: los 4 YAML parsean (pyyaml). El dispatch del nightly
-  exige el workflow en `main`, así que su verificación en vivo es el primer
-  dispatch tras el merge (pendiente al cerrar esta unidad); el CI de la PR
-  valida el job E2E en contenedor y el resto de cambios de `ci.yml`.
+  exige el workflow en `main`; tras el merge se despachó dos veces
+  (49372118419 con `upload-artifact` v6 y 49373039314 ya con v7 de la PR #96,
+  mergeada en la misma sesión): ambos `success`, con artefactos
+  `gateway-coverage` (~28 KB) y `brain-coverage` (~1,6 KB). El CI de la PR
+  #95 validó el job E2E en contenedor y el resto de cambios de `ci.yml`.
+- **Medido tras el merge** (runs 49371331557 y 49372295055): Gateway
+  1m38-1m46s (antes ~4,2 min), Brain 3.12 0m47-1m15s (antes ~3,0 min; su
+  sobrecoste era casi todo `--cov`) y E2E en contenedor 1m37-1m52s sin
+  outliers; el job crítico pasa a ser Docker (~3 min). Queda remediar
+  p50/p90 en una semana y confirmar que Dependabot ya no abre la PR de
+  Python 3.15 en su corrida semanal.
 - **Pendiente**: remediar p50/p90 una semana tras el merge (objetivo p50
   ~2,5 min, suelo en el job Docker); agregador por paths para PRs solo-docs,
   cache buildx/digest en release, `RELEASE_PLEASE_TOKEN` y endurecer la

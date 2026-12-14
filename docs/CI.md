@@ -87,7 +87,13 @@ Verificaciones del lote: los cuatro YAML parsean; el dispatch de prueba del
 nightly no puede lanzarse antes del merge (la API exige el workflow en la
 rama por defecto), así que se verificó tras mergear con
 `gh workflow run nightly.yml`. El propio CI de la PR validó el job E2E en
-contenedor.
+contenedor. Medido en las dos primeras PRs tras el cambio (runs 49371331557
+y 49372295055): Gateway 1m38-1m46s (antes media 4,2 min), Brain 3.12
+0m47-1m15s (antes 3,0 min: casi todo su sobrecoste era `--cov`), E2E en
+contenedor 1m37-1m52s sin outliers de `apt`; el job crítico pasó a ser
+Docker (~3 min, sin cambios en esta unidad). El nightly despachado en
+`main` (runs 49372118419 y 49373039314 —este ya con `upload-artifact` v7 de
+la PR #96—) terminó `success` con ambos artefactos de cobertura.
 
 ## Merge queue: estudio y veredicto
 
@@ -158,9 +164,9 @@ gh api repos/Zer0x25/sdk-bot/actions/runs/<run-id>/jobs \
 
 ## Pendiente tras el merge
 
-- Primer run del nightly en `main` (dispatch manual si no se quiere esperar
-  al cron de las 03:23 UTC) y comparar p50/p90 de PRs una semana después
-  (objetivo: p50 ~2,5 min y sin outliers de instalación de Playwright; el
-  pull de la imagen del contenedor pasa a ser el término variable).
-- Confirmar en la primera corrida semanal de Dependabot que ya no abre la
-  PR de `python:3.15-slim` (el `ignore` de Docker).
+- Comparar p50/p90 de PRs una semana después con la línea base de arriba
+  (las primeras muestras ya muestran Gateway/Brain/E2E muy por debajo; el
+  pull de la imagen del contenedor es ahora el término variable del E2E).
+- Confirmar en la primera corrida semanal de Dependabot tras el cambio que
+  ya no abre la PR de `python:3.15-slim` (el `ignore` de Docker); la #89
+  quedó cerrada con la causa el mismo día del merge.
