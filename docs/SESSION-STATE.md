@@ -4135,3 +4135,28 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   gateway/panel con undici 8 y revisión (WhatsApp en Node 26 ya verificado
   en el paso B; aquí se re-verifica con el dispatcher nuevo). Después:
   paridad F7.6/panel legacy o JSON→SQLite, a decisión del operador.
+
+## Flake de teardown del test de reset (BUG-104, 2026-12-14)
+
+- **Síntoma**: el check Gateway de la PR #77 (Dependabot `av 18.1.1`) falló
+  con `ENOTEMPTY, Directory not empty: '/tmp/sdkbot-test-*'` en
+  `handler reset cancels pending messages and waits for active AI and
+  detached enrichment`. Es la segunda aparición del mismo flake (ya anotada
+  en la revisión M1); ambas en CI, ninguna reproducible en local.
+- **Causa**: el test avanza los timers mockeados y dispara el guardado
+  diferido de `services/db.js`, que lanza `writeFile`/`rename` asíncronos.
+  El teardown (`t.after` → `rmSync` recursivo) borra el directorio temporal
+  mientras el `.tmp` está en vuelo; sin `maxRetries`, `rmSync` no reintenta
+  `ENOTEMPTY` y el test falla. No hay impacto de producto: solo señal de CI
+  y PRs bloqueadas por un check rojo ajeno.
+- **Fix (solo tests)**: `maxRetries: 5, retryDelay: 100` en el borrado de
+  `tests/helpers/tmpPaths.js` y `tests/helpers/tmpQueue.js` y en los
+  teardowns locales de `db.test.js`, `broadcastService.test.js` y
+  `presenceTracker.test.js` (mismo patrón que `scripts/sqlite-spike.js`).
+- **Verificación**: `messageHandlerReset.test.js` 25/25 ejecuciones
+  encadenadas sin fallo; `db.test.js`, `broadcastService.test.js` y
+  `presenceTracker.test.js` verdes; eslint de los ficheros tocados limpio y
+  `npm run check` del Gateway completo en verde. BUG-104 cerrado en
+  `docs/BACKLOG.md` con esta evidencia.
+- **Pendiente inmediato**: mergear esta PR y re-ejecutar el check fallido de
+  la PR #77; después, mergear #77 si CI queda verde.
