@@ -16,6 +16,7 @@ import {
   type UpdateConversationRequest
 } from '../inbox/api';
 import { useInfiniteScroll } from '../../shared/useInfiniteScroll';
+import { contactDisplayLabel } from '../inbox/contactDisplayLabel';
 
 type ContactUpdate =
   | { conversation: Conversation; kind: 'access'; value: ConversationControl['accessPolicy'] }
@@ -134,7 +135,7 @@ export function ContactsPage() {
       </header>
 
       <p className="contacts-privacy-note">
-        Solo aparecen contactos con una conversación archivada. Los teléfonos y las identidades técnicas del canal no se muestran.
+        Solo aparecen contactos con una conversación archivada. La búsqueda admite nombre, teléfono o LID visibles; las identidades técnicas del canal no se muestran.
       </p>
 
       <div className="contacts-toolbar">
@@ -142,7 +143,7 @@ export function ContactsPage() {
           <Search aria-hidden="true" size={16} />
           <span className="visually-hidden">Buscar contactos</span>
           <input type="search" value={searchText} onChange={event => setSearchText(event.currentTarget.value)}
-            placeholder="Buscar por nombre" />
+            placeholder="Buscar por nombre, teléfono o LID" />
         </label>
         <label className="contacts-channel-filter">
           <span>Canal</span>
@@ -192,7 +193,7 @@ export function ContactsPage() {
                 <th scope="col">Permiso</th><th scope="col">Perfil IA</th><th scope="col">Conversación</th>
               </tr></thead>
               <tbody>{conversations.map(conversation => {
-                const displayName = conversation.displayName?.trim() || 'Contacto sin nombre';
+                const label = contactDisplayLabel(conversation);
                 const busy = busyFor(conversation.id);
                 const profileKey = conversation.control.profileKey;
                 const profiles = profilesQuery.data?.items ?? [];
@@ -201,18 +202,18 @@ export function ContactsPage() {
                 return (
                   <tr key={conversation.id}>
                     <th scope="row">
-                      <span className="contacts-name">{displayName}</span>
+                      <span className="contacts-name">{label}</span>
                       {conversation.requiresReview && <span className="contacts-review">Requiere revisión</span>}
                     </th>
                     <td data-label="Canal">{account ? channelLabels[account.channel] : 'No disponible'}</td>
                     <td data-label="Permiso">{canManage ? (
-                      <select aria-label={`Permiso de ${displayName}`} value={conversation.control.accessPolicy}
+                      <select aria-label={`Permiso de ${label}`} value={conversation.control.accessPolicy}
                         disabled={busy} onChange={event => saveAccess(conversation, event.currentTarget.value)}>
                         <option value="neutral">Neutro</option><option value="allowed">Permitido</option><option value="ignored">Ignorado</option>
                       </select>
                     ) : accessLabels[conversation.control.accessPolicy]}</td>
                     <td data-label="Perfil IA">{canManage ? (
-                      <select aria-label={`Perfil IA de ${displayName}`} value={profileKey || ''}
+                      <select aria-label={`Perfil IA de ${label}`} value={profileKey || ''}
                         disabled={busy || profilesQuery.isPending || profilesQuery.isError}
                         onChange={event => saveProfile(conversation, event.currentTarget.value)}>
                         <option value="">Heredar del sistema</option>

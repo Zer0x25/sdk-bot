@@ -441,7 +441,10 @@ el fallback no los usa. Los registros legacy de `contacts_db.json` guardan
 vista permite editar acceso y perfil por conversación mediante PATCH v1 con `controlVersion` y
 `conversations:write`; actores de solo lectura ven valores sin controles de
 edición. La ficha de Bandeja muestra los mismos valores. BUG-094 quedó cerrado en
-`ea7354f`. `GET /profiles` entrega
+`ea7354f`. F7.6.2 amplía la búsqueda de la lista a teléfono y LID: compara el
+nombre visible, `contactPhone`, `identityFallback` y, solo en WhatsApp sin
+revisión, identidades archivadas exactas, sin publicarlas en el DTO. Los
+contactos legacy sin conversación siguen fuera de React. `GET /profiles` entrega
 solo claves/nombres, y la actualización valida el inventario de perfiles en
 ControlService. No se añadieron operadores con grants limitados ni se usaron rutas
 legacy para estas acciones; BUG-024 conserva su alcance explícito.

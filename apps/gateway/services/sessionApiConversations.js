@@ -99,7 +99,7 @@ function createConversationsRouter(deps) {
                     lastScanned = { lastActivityAt: row.last_activity_at, id: row.id };
                     scanned += 1;
                     const conversation = projectConversation(row, contacts, policy, nowMs, authority.mode);
-                    if (!matchesConversation(conversation, filters, search)) continue;
+                    if (!matchesConversation(conversation, filters, search, row)) continue;
                     if (items.length === limit) { moreMatches = true; break; }
                     items.push({ conversation, position: lastScanned });
                 }
