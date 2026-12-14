@@ -2,11 +2,14 @@
 # dentro de la imagen base oficial de Node (su npm/Corepack bundled:
 # brace-expansion, cross-spawn, tar, sigstore, ip-address, pacote, picomatch),
 # no dependencias de esta app: el escaneo Trivy del gateway no marca ningún
-# target propio tras el apt upgrade de la etapa runtime. Se revisan cuando
-# suba el digest de node:22-bookworm-slim (Dependabot) o al migrar a Node 24;
-# si un CVE de esta lista aparece en dependencias propias, la revisión debe
-# retirarlo de aquí. Gate: CI escanea CRITICAL+HIGH con ignore-unfixed
-# y exit-code 1 usando este fichero.
+# target propio tras el apt upgrade de la etapa runtime. Revisado en la
+# migración a Node 26 (2026-12-14, digest 4a580776…): el escaneo del gateway
+# sigue en exit 0 con esta lista; se revisa de nuevo cuando suba el digest de
+# node:26-bookworm-slim (Dependabot). Si un CVE de esta lista aparece en
+# dependencias propias, la revisión debe retirarlo de aquí. Gate: CI escanea
+# CRITICAL+HIGH con ignore-unfixed y exit-code 1 usando este fichero.
+# (brain/stt en Python 3.13 no usan esta lista: el inventario vendored viejo
+# del pip de la base se elimina desinstalando pip/setuptools en la imagen.)
 CVE-2026-102276
 CVE-2026-102278
 CVE-2026-13149

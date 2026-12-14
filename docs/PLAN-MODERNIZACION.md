@@ -89,6 +89,25 @@ observable salvo M5 (publicación), que es aditiva.
 
 ## Registro
 
+- **Migración de runtimes Node 26/Python 3.13 (2026-12-14, pasos A+B)**:
+  fuera del plan M1–M5, a petición del operador tras su
+  cierre. **Paso A** (PR #69): matrices de CI con Node 26 (contracts/gateway)
+  y Python 3.13 (brain/stt, nuevas matrices); la protección de `main` pasa a
+  12 contextos requeridos (actualizada vía API antes del merge). **Paso B**:
+  bases Docker a `node:26-bookworm-slim` (v26.15.0, 3 etapas) y
+  `python:3.13-slim` (3.13.18) con digest; en brain/stt se desinstala
+  pip/setuptools tras instalar dependencias (el runtime no los usa), lo que
+  elimina el inventario vendored viejo del pip de la base 3.13
+  (msgpack/urllib3/setuptools) y deja el gate Trivy en exit 0 en las tres
+  imágenes sin tocar `.trivyignore` para ellas (la lista M5 queda revisada
+  para el digest de Node 26). Preflight: check del gateway bajo Node 26.13 en
+  local 689/689 y pip con hashes limpio en 3.13 para brain y STT. En la
+  validación apareció un bug **preexistente** y ajeno a la migración
+  (transcripciones STT rotas desde el bump #59: faster-whisper 1.2.1 pasa
+  `metadata_errors` a `av.open` y av 19.1.0 no lo acepta; registrado como
+  BUG-103, fix en su propia unidad). Pendiente tras el merge: rebuild y
+  revisión en vivo del stack local ya con Node 26, y desbloquear undici ≥8
+  en Dependabot (el `ignore` de #61 solo tenía sentido en Node 22/24).
 - **Panel server `@ts-check` (2026-12-14)**: cerrado el diferido (a) de M4 por
   completo. Los cuatro ficheros del servidor del panel (`index.js`,
   `proxy.js`, `webApp.js`, `identity.js`) ya llevaban `// @ts-check`, pero el

@@ -1,4 +1,4 @@
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -16,6 +16,11 @@ WORKDIR /app
 # Deps primero (capa cacheable). faster-whisper tira de torch/ctranslate2.
 COPY apps/stt/requirements.txt /app/stt/requirements.txt
 RUN pip install --no-cache-dir -r /app/stt/requirements.txt
+
+# pip/setuptools son solo herramienta de build: al retirarlos (y el bundle de
+# ensurepip) la imagen deja de cargar el inventario vendored viejo del pip de
+# la base Python 3.13 (msgpack/urllib3/setuptools) que marca el gate Trivy.
+RUN pip uninstall -y setuptools pip && rm -rf /usr/local/lib/python3.*/ensurepip
 
 COPY apps/stt /app/stt
 
