@@ -49,8 +49,13 @@ Activadas por API sobre el repo público (Free; verificadas con GET posterior):
   este repo (verificado dos veces; el GET sí responde `not-configured`), así
   que se eligió la vía versionada, revisable por PR. Sus checks no son
   requeridos: alertan, no bloquean (la puerta sigue siendo la CI de arriba).
-- **Permisos por defecto de Actions en `read`** y sin aprobación de PRs por
-  el token: todos los workflows declaran ya su bloque `permissions:`.
+- **Permisos por defecto de Actions en `read`**: todos los workflows declaran
+  su bloque `permissions:`. La casilla «Allow GitHub Actions to create and
+  approve pull requests» permanece **activada a propósito**: Release Please la
+  necesita para crear la PR de release. Desactivarla el 2026-12-14 (junto al
+  cambio a `read`) rompió tres runs seguidos en push a `main`
+  (`GitHub Actions is not permitted to create or approve pull requests`);
+  restaurada y verificada con la release 0.14.0 el mismo día.
 - **`delete_branch_on_merge`**: las ramas de PR se borran al mergear (antes
   se limpiaban a mano en cada cierre).
 - **Wiki y Discussions**: habilitadas (`has_wiki`, `has_discussions`). La
@@ -67,6 +72,50 @@ Copilot (pago). GitHub Pages está disponible en repos públicos pero no se
 activó: no hay propósito de publicación y gran parte de `docs/` es registro
 interno de ingeniería. Los Projects nuevos son a nivel de usuario/organización:
 no hay nada que activar por repo.
+
+## Triaje de alertas de CodeQL (2026-12-14)
+
+Primer barrido completo sobre `main`: **98 alertas abiertas** (19 error, 55
+warning, 24 note; ~63 JS + 35 Python). Clasificación tras inspeccionar el
+código de cada grupo de seguridad; el detalle de la ejecución queda en
+`SESSION-STATE.md`.
+
+**Corregido en código** (esta unidad):
+
+- `js/incomplete-html-attribute-sanitization` ×11: `esc()` del panel legacy
+  no escapaba comillas y se interpola en atributos (`data-key="..."`); ahora
+  escapa `"` y `'`.
+- `py/empty-except` ×8: limpiezas con `except …: pass` convertidas a
+  `contextlib.suppress` con la misma excepción acotada (sin cambio de
+  semántica).
+- `py/unused-import` ×6: `pytest` y `_message` retirados en tests; los cuatro
+  de `main.py` son re-exports deliberados para `test_instance_lock.py`,
+  declarados ahora en `__all__` (ruff ya no necesita los `noqa`).
+- `js/useless-assignment-to-local` ×5 (uno en `conversation-load.js`
+  conservando el `await archive.ready`), `js/trivial-conditional` ×1
+  (redundancia tras guarda en `internalBusPairing`), y
+  `js/superfluous-trailing-arguments` ×1.
+
+**Descartado por API con motivo documentado** (tras el merge y el re-análisis
+de `main`, que cierra solo lo corregido):
+
+- `false_positive`: `js/file-access-to-http` ×20 (uploads previstos al brain
+  interno con endpoint fijo), `js/user-controlled-bypass` ×10 (el actor viene
+  verificado de la frontera firmada), `py/path-injection` ×5 (regex
+  `[a-z0-9_\-]+` antes de cada sink), `py/unused-global-variable` ×3 (las
+  variables sí se leen), `js/request-forgery` ×1 (origen interno fijo + guarda
+  de origen), `py/bind-socket-all-network-interfaces` ×1 (sonda de puerto;
+  el host real por defecto es `127.0.0.1`), `py/weak-sensitive-data-hashing`
+  ×1 (sha256 con sal aleatoria por proceso, clave de cache solo en memoria) y
+  `js/weak-cryptographic-algorithm` ×1 (sha1 exigido por la spec UUIDv5).
+- `wont_fix`: `js/file-system-race` ×8 (TOCTOU sobre directorios de estado
+  locales en proceso único), `js/stack-trace-exposure` ×2 +
+  `py/stack-trace-exposure` ×2 (mensajes de error, sin trazas, solo a clientes
+  autenticados de la frontera interna) y `js/trivial-conditional` ×3 del
+  panel legacy (guardas defensivas en código en retirada; no se toca lógica
+  legacy a ciegas).
+- `used_in_tests`: `py/import-and-import-from` ×5, `py/mixed-returns` ×2,
+  `py/overly-permissive-file` ×2.
 
 ## Línea base medida (2026-12-14)
 
