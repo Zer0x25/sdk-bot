@@ -371,6 +371,83 @@
       ],
       "additionalProperties": false
     },
+    "ContactDirectoryItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id",
+          "description": "UUID de la conversación archivada si existe; UUIDv5 determinista de la fila de agenda si no. Nunca la clave interna ni un JID."
+        },
+        "displayName": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 200,
+              "format": "unicode-text"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contactPhone": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 15,
+              "pattern": "^[1-9][0-9]{1,14}$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Teléfono de agenda en dígitos, visible solo si es único en la agenda; null en caso contrario."
+        },
+        "identityFallback": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversationIdentityFallback"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Solo se incluye cuando falta un nombre y existe un teléfono o LID único y validado en la agenda."
+        },
+        "accessPolicy": {
+          "$ref": "#/$defs/AccessPolicy",
+          "description": "Control SQLite si hay conversación vinculada; estado de agenda en caso contrario."
+        },
+        "profileKey": {
+          "anyOf": [
+            { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,80}$" },
+            { "type": "null" }
+          ]
+        },
+        "conversationId": {
+          "anyOf": [
+            { "$ref": "#/$defs/Id" },
+            { "type": "null" }
+          ],
+          "description": "Conversación archivada vinculada por identidad exacta única; null si el contacto aún no ha escrito o hay conflicto."
+        },
+        "requiresReview": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "displayName",
+        "contactPhone",
+        "identityFallback",
+        "accessPolicy",
+        "profileKey",
+        "conversationId",
+        "requiresReview"
+      ],
+      "additionalProperties": false
+    },
     "ConversationIdentityFallback": {
       "oneOf": [
         {
@@ -1117,6 +1194,31 @@
       "required": [],
       "additionalProperties": false
     },
+    "ContactDirectoryQuery": {
+      "type": "object",
+      "properties": {
+        "cursor": {
+          "$ref": "#/$defs/PageCursor"
+        },
+        "limit": {
+          "$ref": "#/$defs/PageLimit"
+        },
+        "search": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "format": "unicode-text"
+        },
+        "accessPolicy": {
+          "$ref": "#/$defs/AccessPolicy"
+        },
+        "soloSinConversacion": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
     "SummaryQuery": {
       "type": "object",
       "properties": {
@@ -1284,6 +1386,37 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/Conversation"
+          },
+          "maxItems": 100
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PageCursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snapshot": {
+          "$ref": "#/$defs/EventCursor"
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor",
+        "snapshot"
+      ],
+      "additionalProperties": false
+    },
+    "ContactDirectoryResponse": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContactDirectoryItem"
           },
           "maxItems": 100
         },

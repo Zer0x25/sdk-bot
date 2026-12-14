@@ -29,6 +29,7 @@ export type SummaryResponse = Contract<'SummaryResponse'>;
 export type ConversationAssistanceRequest = Contract<'ConversationAssistanceRequest'>;
 export type ConversationAssistanceResponse = Contract<'ConversationAssistanceResponse'>;
 export type AutomationProfilesResponse = Contract<'AutomationProfilesResponse'>;
+export type ContactDirectoryResponse = Contract<'ContactDirectoryResponse'>;
 export type ProfileInheritanceResponse = Contract<'ProfileInheritanceResponse'>;
 export type ProfileInheritanceItem = Contract<'ProfileInheritanceItem'>;
 export type UpdateConversationRequest = Contract<'UpdateConversationRequest'>;
@@ -194,6 +195,20 @@ export function getConversations(input: {
   if (input.lifecycle) query.set('lifecycle', input.lifecycle);
   if (input.channel) query.set('channel', input.channel);
   return getJson<ConversationsResponse>(`/conversations?${query.toString()}`, signal);
+}
+
+export function getContactDirectory(input: {
+  cursor?: PageCursor;
+  search?: string;
+  accessPolicy?: ConversationControl['accessPolicy'];
+  soloSinConversacion?: boolean;
+}, signal?: AbortSignal) {
+  const query = new URLSearchParams({ limit: '50' });
+  if (input.cursor) query.set('cursor', input.cursor);
+  if (input.search) query.set('search', input.search);
+  if (input.accessPolicy) query.set('accessPolicy', input.accessPolicy);
+  if (input.soloSinConversacion) query.set('soloSinConversacion', 'true');
+  return getJson<ContactDirectoryResponse>(`/contacts?${query.toString()}`, signal);
 }
 
 export function getConversation(conversationId: string, signal?: AbortSignal) {

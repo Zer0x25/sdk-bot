@@ -240,6 +240,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listContactDirectory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations": {
         parameters: {
             query?: never;
@@ -809,6 +825,34 @@ export interface components {
             displayName: string | null;
             id: components["schemas"]["Id"];
             identities: components["schemas"]["Identity"][];
+        };
+        ContactDirectoryItem: {
+            /** @description Control SQLite si hay conversación vinculada; estado de agenda en caso contrario. */
+            accessPolicy: components["schemas"]["AccessPolicy"];
+            /** @description Teléfono de agenda en dígitos, visible solo si es único en la agenda; null en caso contrario. */
+            contactPhone: string | null;
+            /** @description Conversación archivada vinculada por identidad exacta única; null si el contacto aún no ha escrito o hay conflicto. */
+            conversationId: components["schemas"]["Id"] | null;
+            displayName: string | null;
+            /** @description UUID de la conversación archivada si existe; UUIDv5 determinista de la fila de agenda si no. Nunca la clave interna ni un JID. */
+            id: components["schemas"]["Id"];
+            /** @description Solo se incluye cuando falta un nombre y existe un teléfono o LID único y validado en la agenda. */
+            identityFallback: components["schemas"]["ConversationIdentityFallback"] | null;
+            profileKey: string | null;
+            requiresReview: boolean;
+        };
+        ContactDirectoryQuery: {
+            accessPolicy?: components["schemas"]["AccessPolicy"];
+            cursor?: components["schemas"]["PageCursor"];
+            limit?: components["schemas"]["PageLimit"];
+            /** Format: unicode-text */
+            search?: string;
+            soloSinConversacion?: boolean;
+        };
+        ContactDirectoryResponse: {
+            items: components["schemas"]["ContactDirectoryItem"][];
+            nextCursor: components["schemas"]["PageCursor"] | null;
+            snapshot: components["schemas"]["EventCursor"];
         };
         Conversation: {
             accountId: components["schemas"]["Id"];
@@ -1493,6 +1537,7 @@ export interface components {
             recovery?: components["schemas"]["ResetRecoveryStatus"];
             snapshot: components["schemas"]["EventCursor"];
         };
+        soloSinConversacion: boolean;
         /** Format: unicode-text */
         StoredText: string;
         SummaryChannelMetrics: {
@@ -2063,6 +2108,44 @@ export interface operations {
             };
             401: components["responses"]["401"];
             403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    listContactDirectory: {
+        parameters: {
+            query?: {
+                /** @description Decodificar explícitamente parámetros; sin coerción de IDs. */
+                accessPolicy?: components["schemas"]["AccessPolicy"];
+                /** @description Decodificar explícitamente parámetros; sin coerción de IDs. */
+                cursor?: components["schemas"]["PageCursor"];
+                /** @description Decodificar explícitamente parámetros; sin coerción de IDs. */
+                limit?: components["schemas"]["PageLimit"];
+                /** @description Decodificar explícitamente parámetros; sin coerción de IDs. */
+                search?: components["schemas"]["search"];
+                /** @description Decodificar explícitamente parámetros; sin coerción de IDs. */
+                soloSinConversacion?: components["schemas"]["soloSinConversacion"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página del directorio de agenda (con y sin conversación archivada) y watermark. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactDirectoryResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            409: components["responses"]["409"];
+            410: components["responses"]["410"];
+            422: components["responses"]["422"];
             503: components["responses"]["503"];
         };
     };

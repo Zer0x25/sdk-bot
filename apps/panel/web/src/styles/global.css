@@ -409,6 +409,11 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .contacts-load-more-sentinel { display: flex; justify-content: center; min-height: 42px; color: var(--muted); font-size: 10px; }
 .contacts-pagination-error { display: grid; justify-items: center; gap: 4px; color: var(--danger); }
 .contacts-error { border: 1px solid var(--danger-border); border-radius: 8px; margin: 10px 0; padding: 9px 11px; color: var(--danger); background: var(--danger-soft); font-size: 11px; }
+.agenda-section { display: flex; min-height: 0; flex: 0 1 42%; flex-direction: column; margin-top: 18px; overflow: hidden; }
+.agenda-section h2 { margin: 0 0 4px; color: var(--ink); font-size: 16px; font-weight: 700; }
+.agenda-section .contacts-subtitle { flex: 0 0 auto; margin-bottom: 10px; }
+.agenda-section .contacts-table-wrap { flex: 1 1 auto; }
+.agenda-load-more { display: flex; flex: 0 0 auto; justify-content: center; padding-top: 8px; color: var(--muted); font-size: 10px; }
 
 .channels-page { width: min(100%, 1680px); min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 38px clamp(20px, 4vw, 48px) 48px; }
 .channels-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--line); padding-bottom: 19px; }

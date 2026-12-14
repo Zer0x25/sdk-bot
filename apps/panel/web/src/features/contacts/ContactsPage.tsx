@@ -6,6 +6,7 @@ import { MessageCircleMore, RefreshCw, Search, UsersRound } from 'lucide-react';
 import {
   getAutomationProfiles,
   getAccounts,
+  getContactDirectory,
   getConversations,
   PanelApiError,
   updateConversationSettings,
@@ -81,6 +82,29 @@ export function ContactsPage() {
     tableWrapRef.current?.scrollTo?.({ top: 0 });
   }, [search, channel]);
 
+  const agendaQuery = useInfiniteQuery({
+    queryKey: ['contacts', 'directory', search],
+    initialPageParam: undefined as PageCursor | undefined,
+    queryFn: ({ pageParam, signal }) => getContactDirectory({
+      search: search || undefined,
+      soloSinConversacion: true,
+      cursor: pageParam
+    }, signal),
+    getNextPageParam: page => page.nextCursor ?? undefined,
+    staleTime: 5_000
+  });
+  const agendaItems = agendaQuery.data?.pages.flatMap(page => page.items) ?? [];
+
+  function retryAgendaNextPage() {
+    const error = asError(agendaQuery.error);
+    if (error instanceof PanelApiError
+      && (error.code === 'CURSOR_EXPIRED' || error.code === 'DATA_EPOCH_MISMATCH')) {
+      void queryClient.resetQueries({ queryKey: ['contacts', 'directory', search] });
+      return;
+    }
+    void agendaQuery.fetchNextPage();
+  }
+
   const updateMutation = useMutation({
     mutationFn: ({ conversation, kind, value }: ContactUpdate) => {
       const request: UpdateConversationRequest = {
@@ -135,7 +159,7 @@ export function ContactsPage() {
       </header>
 
       <p className="contacts-privacy-note">
-        Solo aparecen contactos con una conversación archivada. La búsqueda admite nombre, teléfono o LID visibles; las identidades técnicas del canal no se muestran.
+        Contactos con conversación archivada y agenda sin conversación. La búsqueda admite nombre, teléfono o LID visibles; las identidades técnicas del canal no se muestran.
       </p>
 
       <div className="contacts-toolbar">
@@ -246,6 +270,63 @@ export function ContactsPage() {
           </div>
         )}
       </div>
+
+      {channel !== 'telegram' && (
+        <section className="agenda-section" aria-labelledby="agenda-title">
+          <h2 id="agenda-title">Agenda sin conversación</h2>
+          <p className="contacts-subtitle">Contactos de la agenda que todavía no tienen una conversación archivada. Solo consulta: no se puede cambiar su permiso ni su perfil desde aquí.</p>
+
+          {agendaQuery.isPending && <div className="contacts-state" role="status">Cargando agenda…</div>}
+          {agendaQuery.isError && !agendaQuery.data && (
+            <div className="contacts-state contacts-state-error" role="alert">
+              <div><h2>No se pudo cargar la agenda</h2><p>{asError(agendaQuery.error).message}</p></div>
+              <button type="button" onClick={() => void agendaQuery.refetch()}><RefreshCw aria-hidden="true" size={15} /> Reintentar</button>
+            </div>
+          )}
+          {agendaQuery.data && agendaItems.length === 0 && (
+            <p className="contacts-subtitle">{search ? 'Sin resultados en la agenda para esta búsqueda.' : 'No hay contactos de agenda sin conversación.'}</p>
+          )}
+
+          {agendaItems.length > 0 && (
+            <div className="contacts-table-wrap" role="region" aria-label="Lista de contactos de agenda">
+              <table className="contacts-table">
+                <thead><tr>
+                  <th scope="col">Contacto</th><th scope="col">Teléfono</th>
+                  <th scope="col">Permiso</th><th scope="col">Perfil IA</th>
+                </tr></thead>
+                <tbody>{agendaItems.map(item => {
+                  const label = contactDisplayLabel(item);
+                  return (
+                    <tr key={item.id}>
+                      <th scope="row">
+                        <span className="contacts-name">{label}</span>
+                        {item.requiresReview && <span className="contacts-review">Requiere revisión</span>}
+                      </th>
+                      <td data-label="Teléfono">{item.contactPhone || '—'}</td>
+                      <td data-label="Permiso">{accessLabels[item.accessPolicy]}</td>
+                      <td data-label="Perfil IA">{item.profileKey || 'Por defecto'}</td>
+                    </tr>
+                  );
+                })}</tbody>
+              </table>
+            </div>
+          )}
+
+          {agendaQuery.hasNextPage && (
+            <div className="agenda-load-more">
+              {agendaQuery.isFetchingNextPage ? <span role="status">Cargando agenda…</span>
+                : agendaQuery.isFetchNextPageError ? (
+                  <span role="alert">No se pudo cargar más agenda.{' '}
+                    <button className="text-button" type="button" onClick={retryAgendaNextPage}>Reintentar</button></span>
+                ) : (
+                  <button className="contacts-load-more" type="button" onClick={() => void agendaQuery.fetchNextPage()}>
+                    Cargar más agenda
+                  </button>
+                )}
+            </div>
+          )}
+        </section>
+      )}
     </section>
   );
 }
