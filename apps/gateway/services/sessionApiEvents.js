@@ -180,17 +180,14 @@ function createEventStream(deps) {
                     assertValid('EventCursor', page.snapshot);
                     if (page.snapshot.dataEpoch !== watermark.dataEpoch) {
                         await resyncAtLatest('epoch_changed');
-                        expired = true;
                         break;
                     }
                     if (page.oldestSeq === null || BigInt(page.oldestSeq) > replayed + 1n) {
                         await resyncAtLatest('cursor_expired');
-                        expired = true;
                         break;
                     }
                     if (!page.items.length) {
                         await resyncAtLatest('cursor_expired');
-                        expired = true;
                         break;
                     }
                     for (const event of page.items) {
@@ -207,7 +204,6 @@ function createEventStream(deps) {
                     if (expired) break;
                     if (replayed < through && page.items.length < EVENT_REPLAY_PAGE_SIZE) {
                         await resyncAtLatest('cursor_expired');
-                        expired = true;
                         break;
                     }
                 }

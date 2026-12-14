@@ -7,7 +7,7 @@ import secrets
 import signal
 import sys
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -82,21 +82,25 @@ from provider_store import (
 from providers import generate_ai_response, safe_log
 from routes_ai import create_ai_router
 from singleton import (
-    BRAIN_LOCK_FILE,  # noqa: F401 - re-exported for instance-lock tests
+    BRAIN_LOCK_FILE,
     BRAIN_PORT,
     ensure_singleton,
     handle_shutdown_signal,
     remove_lock,
 )
 from singleton import (
-    read_lock as _read_lock,  # noqa: F401 - re-exported for instance-lock tests
+    read_lock as _read_lock,
 )
 from singleton import (
-    remove_lock as _remove_lock,  # noqa: F401 - re-exported for instance-lock tests
+    remove_lock as _remove_lock,
 )
 from singleton import (
-    write_lock as _write_lock,  # noqa: F401 - re-exported for instance-lock tests
+    write_lock as _write_lock,
 )
+
+# Re-exported for tests/instance-lock checks (tests/test_instance_lock.py):
+# without __all__ these read as unused imports to static analysis.
+__all__ = ["BRAIN_LOCK_FILE", "_read_lock", "_remove_lock", "_write_lock"]
 
 START_TIME = time.time()
 AI_STORE = ProviderStore()
@@ -119,10 +123,8 @@ async def _lifespan(_app):
         yield
     finally:
         retention_task.cancel()
-        try:
+        with suppress(asyncio.CancelledError):
             await retention_task
-        except asyncio.CancelledError:
-            pass
 
 
 app = FastAPI(title="SDK-Bot Brain API (Modular Multi-Provider Router)", lifespan=_lifespan)
@@ -507,12 +509,10 @@ async def _generate_with_memory(request, fingerprint, system_instruction, histor
     if plan is None:
         return first_text, provider, updated
     _context_metrics["generations_with_memory_search"] += 1
-    try:
+    with suppress(Exception):
         context_save_search_plan(
             generation_id=request.generation_id, fingerprint=fingerprint,
             query=plan["query"], limit=plan["limit"], categories=plan["categories"])
-    except Exception:
-        pass
     evidence = _memory_search_evidence(bot_id, contact_id, plan)
     final_history = [*history, *evidence, {"role": "user", "content":
         "Responde ahora al cliente con la evidencia disponible; si el dato no está, "

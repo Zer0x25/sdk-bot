@@ -150,8 +150,8 @@ function wsReadyState(sock) {
 function hasActiveSession() {
     if (!activeSock) return false;
     if (typeof activeSock.isSessionRegistered === 'function') return activeSock.isSessionRegistered();
-    // Fallback for native sock
-    return !!(activeSock && activeSock.user && (activeSock.user.id || activeSock.user.lid));
+    // Fallback for native sock (activeSock ya es truthy por la guarda inicial)
+    return !!(activeSock.user && (activeSock.user.id || activeSock.user.lid));
 }
 
 function pairingStatus() {

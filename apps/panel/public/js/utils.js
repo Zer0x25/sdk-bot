@@ -8,7 +8,10 @@ export const $$ = s => document.querySelectorAll(s);
 
 export function esc(s) {
   s = String(s ?? '');
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  // Incluye comillas: esc() tambien se interpola en contextos de atributo
+  // (data-key="...", value="..."), donde sin escaparlas se rompe el atributo.
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 export const fmt = n => (n ?? 0).toLocaleString();

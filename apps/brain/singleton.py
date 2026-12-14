@@ -11,6 +11,7 @@ import signal
 import socket
 import sys
 import time
+from contextlib import suppress
 
 from logging_setup import make_logger
 from runtime_paths import BRAIN_STATE_DIR
@@ -56,11 +57,9 @@ def read_lock():
 
 
 def remove_lock():
-    try:
+    with suppress(OSError):
         if read_lock() == os.getpid():
             os.remove(BRAIN_LOCK_FILE)
-    except OSError:
-        pass
 
 
 def write_lock():
@@ -80,10 +79,8 @@ def ensure_singleton(allow_restart=False):
             # (restart: unless-stopped), el lock persiste en su capa escribible.
             # No es otra instancia: limpiamos y continuamos (evita el crash-loop).
             log.info(f"[info] Lock apunta a este mismo proceso (PID {existing}). Ignorando y continuando.")
-            try:
+            with suppress(OSError):
                 os.remove(BRAIN_LOCK_FILE)
-            except OSError:
-                pass
         elif allow_restart:
             log.info(f"[restart] Brain anterior detectado (PID {existing}). Cerrando y reiniciando...")
             try:
@@ -100,10 +97,8 @@ def ensure_singleton(allow_restart=False):
             sys.exit(1)
     elif existing:
         log.info(f"🧹 Lock huérfano detectado (PID {existing} ya no existe). Limpiando...")
-        try:
+        with suppress(OSError):
             os.remove(BRAIN_LOCK_FILE)
-        except OSError:
-            pass
 
     if _port_in_use(BRAIN_PORT):
         log.info(f"🔒 El puerto {BRAIN_PORT} ya está ocupado por otro proceso.")

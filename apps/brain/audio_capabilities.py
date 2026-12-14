@@ -17,6 +17,7 @@ import json
 import os
 import tempfile
 import threading
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -92,10 +93,8 @@ class AudioCapabilityStore:
             os.replace(temporary, self.path)
             self._cache = data
         except BaseException:
-            try:
+            with suppress(OSError):
                 os.unlink(temporary)
-            except OSError:
-                pass
             raise
 
     def all(self) -> list[dict]:

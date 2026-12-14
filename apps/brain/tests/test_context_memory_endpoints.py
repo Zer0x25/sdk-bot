@@ -17,7 +17,6 @@ from tests.test_context_memory import (
     SOURCE_ID,
     _fact,
     _maintenance,
-    _message,
     _mutation,
 )
 

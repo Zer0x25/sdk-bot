@@ -1,6 +1,5 @@
 """Todas las rutas administrativas AI fallan cerrado con configuración corrupta."""
 
-import pytest
 from fastapi.testclient import TestClient
 
 import main

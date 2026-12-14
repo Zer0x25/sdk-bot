@@ -211,7 +211,7 @@ function startQrFeed() {
   qrEs.onmessage = e => {
     try {
       const d = JSON.parse(e.data);
-      if (d.session !== undefined) setSession(!!d.session, '');
+      if (d.session !== undefined) setSession(!!d.session);
       renderQrState(d);
     } catch (err) { /* evento inválido */ }
   };

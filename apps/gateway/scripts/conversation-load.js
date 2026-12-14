@@ -664,7 +664,8 @@ async function runFull({ reportPath, temporaryRoot } = {}) {
         const dataset = await generateDataset(datasetDirectory);
         process.stdout.write(`F2E.2: JSONL generado; importando en lotes de 1.000…\n`);
         archive = createArchive({ path: databasePath, timeoutMs: 60_000 });
-        let ready = await archive.ready;
+        await archive.ready;
+        let ready;
         stage = 'import dataset';
         const imported = await importDataset(archive, dataset, progress => {
             process.stdout.write(`F2E.2: ${progress.imported.toLocaleString('es')}/${progress.total.toLocaleString('es')} mensajes\n`);

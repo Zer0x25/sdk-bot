@@ -14,6 +14,7 @@ import socket
 import tempfile
 import threading
 import uuid
+from contextlib import suppress
 from copy import deepcopy
 from datetime import UTC, datetime
 from pathlib import Path
@@ -419,10 +420,8 @@ class ProviderStore:
             os.replace(temporary, self.path)
             self._cache = data
         except BaseException:
-            try:
+            with suppress(OSError):
                 os.unlink(temporary)
-            except OSError:
-                pass
             raise
 
     def _write_new_unlocked(self, data: dict) -> bool:

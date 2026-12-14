@@ -4,6 +4,8 @@ The actual routing, snapshot and adapters live in provider_registry.py. This
 module keeps the historical import surface used by main.py and older tests.
 """
 
+from contextlib import suppress
+
 from logging_setup import make_logger
 from provider_registry import generate_ai_response as _generate_response
 
@@ -11,10 +13,9 @@ log = make_logger("brain.ai")
 
 
 def safe_log(msg: str):
-    try:
+    # Logging nunca debe tumbar al llamante.
+    with suppress(Exception):
         log.info(msg)
-    except Exception:
-        pass
 
 
 async def generate_ai_response(system_instruction: str, message: str, memory_history: list, user_id: str,
