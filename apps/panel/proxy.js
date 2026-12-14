@@ -15,6 +15,7 @@ function responseContract(method, pathname, status) {
     if (method === 'GET' && pathname === '/v1/summary') return 'SummaryResponse';
     if (method === 'GET' && pathname === '/v1/conversations') return 'ConversationsResponse';
     if (method === 'GET' && pathname === '/v1/contacts') return 'ContactDirectoryResponse';
+    if (method === 'PATCH' && /^\/v1\/contacts\/[^/]+$/.test(pathname)) return 'UpdateContactDirectoryResponse';
     if (method === 'GET' && /^\/v1\/operations\/[^/]+$/.test(pathname)) return 'Operation';
     if (method === 'GET' && /^\/v1\/conversations\/[^/]+\/pending-resume$/.test(pathname)) return 'PendingResumeResponse';
     if (method === 'GET' && /^\/v1\/conversations\/[^/]+$/.test(pathname)) return 'ConversationResponse';

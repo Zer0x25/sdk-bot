@@ -33,6 +33,7 @@ export type ContactDirectoryResponse = Contract<'ContactDirectoryResponse'>;
 export type ProfileInheritanceResponse = Contract<'ProfileInheritanceResponse'>;
 export type ProfileInheritanceItem = Contract<'ProfileInheritanceItem'>;
 export type UpdateConversationRequest = Contract<'UpdateConversationRequest'>;
+export type UpdateContactDirectoryRequest = Contract<'UpdateContactDirectoryRequest'>;
 
 export type ControlResponse = Contract<'TakeoverConfirmedResponse'> | Contract<'TakeoverPendingResponse'>;
 
@@ -265,13 +266,19 @@ export function updateConversationLifecycle(conversationId: string, expectedVers
 }
 
 export function updateConversationSettings(conversationId: string, request: UpdateConversationRequest) {
-  return fetchConversationUpdate<ControlResponse>(conversationId, request, `panel_conversation_update_${crypto.randomUUID()}`);
+  return patchSettings<ControlResponse>(`/conversations/${encodeURIComponent(conversationId)}`, request,
+    `panel_conversation_update_${crypto.randomUUID()}`, 'Tu cuenta no tiene permiso para cambiar el estado de la conversación.');
 }
 
-async function fetchConversationUpdate<T>(conversationId: string, body: unknown, idempotencyKey: string): Promise<T> {
+export function updateContactDirectory(contactId: string, request: UpdateContactDirectoryRequest) {
+  return patchSettings<Contract<'UpdateContactDirectoryResponse'>>(`/contacts/${encodeURIComponent(contactId)}`, request,
+    `panel_contact_update_${crypto.randomUUID()}`, 'Tu cuenta no tiene permiso para cambiar el permiso del contacto.');
+}
+
+async function patchSettings<T>(pathname: string, body: unknown, idempotencyKey: string, forbiddenMessage: string): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api/v1/conversations/${encodeURIComponent(conversationId)}`, {
+    response = await fetch(`/api/v1${pathname}`, {
       method: 'PATCH',
       credentials: 'same-origin',
       headers: { accept: 'application/json', 'content-type': 'application/json', 'idempotency-key': idempotencyKey },
@@ -287,7 +294,7 @@ async function fetchConversationUpdate<T>(conversationId: string, body: unknown,
   if (!response.ok) {
     const code = typeof (payload as ErrorPayload)?.error?.code === 'string' ? (payload as ErrorPayload).error!.code as string : null;
     throw new PanelApiError(response.status, code, response.status === 403
-      ? 'Tu cuenta no tiene permiso para cambiar el estado de la conversación.'
+      ? forbiddenMessage
       : code === 'CONTROL_VERSION_CONFLICT' ? 'La conversación cambió. Actualízala e inténtalo de nuevo.'
         : 'No se pudo cambiar el estado de la conversación.');
   }

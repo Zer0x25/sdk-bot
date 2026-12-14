@@ -2161,6 +2161,44 @@
       "additionalProperties": false,
       "description": "CAS por controlVersion; se requiere al menos un cambio de ciclo, acceso o perfil. null en profileKey hereda el perfil global."
     },
+    "UpdateContactDirectoryRequest": {
+      "type": "object",
+      "properties": {
+        "accessPolicy": {
+          "$ref": "#/$defs/AccessPolicy"
+        },
+        "profileKey": {
+          "anyOf": [
+            { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,80}$" },
+            { "type": "null" }
+          ]
+        },
+        "accountId": {
+          "$ref": "#/$defs/Id",
+          "description": "Cuenta de WhatsApp destino; solo se usa al provisionar un contacto sin conversación cuando hay varias cuentas."
+        }
+      },
+      "required": [],
+      "anyOf": [
+        { "properties": { "accessPolicy": { "$ref": "#/$defs/AccessPolicy" } }, "required": ["accessPolicy"] },
+        { "properties": { "profileKey": { "anyOf": [
+          { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,80}$" },
+          { "type": "null" }
+        ] } }, "required": ["profileKey"] }
+      ],
+      "additionalProperties": false,
+      "description": "Edita permiso o perfil de un contacto de la agenda por su id de directorio. Si el contacto ya tiene conversación archivada, actualiza su control SQLite; si no tiene, el primer cambio provisiona conversación y control en SQLite con las identidades exactas de la agenda. Idempotency-Key obligatorio: repetir la misma solicitud devuelve el mismo contacto sin duplicar la conversación. null en profileKey hereda el perfil global."
+    },
+    "UpdateContactDirectoryResponse": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/ContactDirectoryItem"
+        }
+      },
+      "required": ["item"],
+      "additionalProperties": false
+    },
     "Operation": {
       "type": "object",
       "properties": {

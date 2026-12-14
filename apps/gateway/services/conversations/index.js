@@ -100,6 +100,7 @@ function createArchive(options = {}) {
         completeControlTakeover: input => call('completeControlTakeover', input),
         controlOperation: id => call('controlOperation', id),
         pendingControlOperations: () => call('pendingControlOperations'),
+        provisionContactConversation: input => call('provisionContactConversation', input),
         controlTargets: input => call('controlTargets', input),
         controlByIdentity: input => call('controlByIdentity', input),
         beginOutboundIntent: input => call('beginOutboundIntent', input),

@@ -252,6 +252,26 @@ function createControlService(archive, { drainConversation = null, onResumePendi
                 expectedVersion: target.control.controlVersion, mutate: current => ({ ...current, profileKey, ...profileReviewCleared(current) }) });
             return { ...result, target };
         },
+        async provisionAgendaContact({ actorId, accountId, identities, accessPolicy, profileKey, idempotencyKey,
+            checkProfile = true }) {
+            await assertAuthority();
+            // Solo se valida el perfil cuando el cliente lo fija en esta
+            // solicitud; un perfil heredado de la agenda se conserva tal cual
+            // (como el control ya importado) para no bloquear un cambio de
+            // permiso por un perfil legacy que ya no existe.
+            if (checkProfile) await assertProfile(profileKey);
+            if (typeof archive.provisionContactConversation !== 'function') fail('CONTROL_SERVICE_NOT_READY', 503);
+            try {
+                return await archive.provisionContactConversation({ actorId, accountId, identities,
+                    accessPolicy, profileKey, idempotencyKey });
+            } catch (error) {
+                const code = /** @type {{code?: string}} */ (error)?.code;
+                if (['IDENTITY_AMBIGUOUS', 'CONTROL_HUMAN_SEND_IN_FLIGHT', 'ACCOUNT_MISMATCH'].includes(code || '')) {
+                    fail(code === 'ACCOUNT_MISMATCH' ? 'IDENTITY_AMBIGUOUS' : /** @type {string} */ (code), 409);
+                }
+                throw error;
+            }
+        },
         async setGlobalPolicy({ globalMode, globalProfileKey, actorId = LEGACY_ADMIN_ACTOR }) {
             await assertAuthority();
             if (globalProfileKey !== undefined) await assertProfile(globalProfileKey);

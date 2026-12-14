@@ -451,11 +451,15 @@ legacy para estas acciones; BUG-024 conserva su alcance explícito. F7.6.3 añad
 directorio de agenda en solo lectura (`GET /v1/contacts`, contrato
 `ContactDirectory*`): proyecta la agenda legacy con su conversación archivada
 vinculada por identidad exacta única o marcada sin conversación; nunca expone
-JIDs ni claves internas. La edición de contactos sin conversación se hará con
-provisión de conversación+control en SQLite al primer cambio (F7.6.4, decisión
-del operador 2026-12-14): con la autoridad SQLite activa, los botones legacy
-para esos contactos devuelven 404 y su estado pre-asignado no se aplica al
-primer mensaje.
+JIDs ni claves internas. F7.6.4 (decisión del operador 2026-12-14) permite
+editar permiso/perfil de la agenda con `PATCH /v1/contacts/{id}`: si el
+contacto ya tiene conversación, delega en el mismo control SQLite; si no, el
+primer cambio provisiona conversación+control en SQLite con sus identidades
+exactas (teléfono/LID de la agenda, sin alias inventados), de modo que el
+estado elegido se aplica desde el primer mensaje archivado. Sin cuenta
+indicada, la provisión exige una única cuenta de WhatsApp (si hay varias,
+409 `IDENTITY_AMBIGUOUS`); los contactos en revisión no se pueden editar.
+El JSON de agenda nunca es autoridad de control.
 
 **Unidad F7.4 — Asistente:** `/inbox/assistant` preserva la paridad de perfiles
 Markdown con protección de permisos. Las sesiones de solo lectura consultan solo
