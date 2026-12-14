@@ -117,6 +117,12 @@ de `main`, que cierra solo lo corregido):
 - `used_in_tests`: `py/import-and-import-from` ×5, `py/mixed-returns` ×2,
   `py/overly-permissive-file` ×2.
 
+Ejecutado y verificado el 2026-12-14: el re-análisis en `main` tras el merge
+cerró exactamente las 32 alertas corregidas (98 → 66; CodeQL también acepta
+el `__all__` de `main.py`), y las 66 restantes se descartaron por API con el
+motivo de su grupo. Estado final: **0 abiertas**, 32 `fixed`, 66 `dismissed`
+con comentario justificativo visible en la pestaña Security.
+
 ## Línea base medida (2026-12-14)
 
 Últimos 100 runs de CI: 71 success / 24 failure / 4 cancelled / 1
