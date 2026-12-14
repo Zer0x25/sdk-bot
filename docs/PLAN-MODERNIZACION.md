@@ -89,6 +89,17 @@ observable salvo M5 (publicación), que es aditiva.
 
 ## Registro
 
+- **Worker `@ts-check` (2026-12-14)**: cerrado el diferido (a) de M4 en su
+  mitad de gateway: `services/conversations/worker.js` (1835 líneas, dispatch
+  central del archivo) pasa a chequeo con solo 13 errores iniciales en las
+  categorías ya vistas en el slice de M4 — anotación `bigint | null` en
+  `previousInBatch`, tipo del `metadata` de `legacyResumeRouting` con los
+  opcionales `phoneNumber`/`lid`, casts `(/** @type {any} */ (error)).code`
+  como en `attachments.js`, y un guard de arranque con alias const de
+  `parentPort` para que el narrowing llegue al handler (sin cambio de
+  comportamiento: un worker sin parent port ya fallaba en su primer
+  `postMessage`). Check completo del gateway: 689/689. Queda diferido el
+  `@ts-check` del servidor JS del panel, en su propia unidad.
 - **M5 (2026-12-13)**: cerrada. **Métricas**: `GET /metrics` en el status
   server con formato Prometheus (solo numéricos y etiquetas de enum
   cerrado; `formatPrometheus` exportado y testeado). **Publicación**:

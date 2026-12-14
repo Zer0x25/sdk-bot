@@ -1,5 +1,8 @@
-const { parentPort, workerData, isMainThread } = require('node:worker_threads');
+// @ts-check
+const { parentPort: receivedPort, workerData, isMainThread } = require('node:worker_threads');
 if (isMainThread) throw new Error('Archive SQL requires a worker.');
+if (!receivedPort) throw new Error('Archive SQL requires a parent port.');
+const parentPort = receivedPort;
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -691,6 +694,7 @@ function captureTelegramBatch(input) {
     if (!account || account.channel !== 'telegram') fail('ACCOUNT_MISMATCH');
     const row = one('SELECT last_update_id FROM telegram_cursors WHERE account_id=?', input.accountId);
     let cursor = row?.last_update_id ?? null;
+    /** @type {bigint | null} */
     let previousInBatch = null;
     const results = [];
     for (const update of input.updates) {
@@ -1115,6 +1119,7 @@ function legacyResumeRouting(message, conversationId, resumeMetadata) {
     const content = message.content;
     const text = resumeCandidateText(message);
     if (!text) fail('PENDING_RESUME_MESSAGE_NOT_ELIGIBLE');
+    /** @type {{ isFromMe: boolean, isAdminChannel: boolean, phoneNumber?: string, lid?: string, [key: string]: unknown }} */
     const metadata = { isFromMe: false, isAdminChannel: false, ...parseResumeMetadata(resumeMetadata) };
     if (identity.kind === 'whatsapp_jid' && identity.rawId.endsWith('@s.whatsapp.net')) {
         metadata.phoneNumber = identity.rawId.slice(0, -'@s.whatsapp.net'.length);
@@ -1825,11 +1830,11 @@ try {
             for (const event of committedEvents(method, value)) parentPort.postMessage({ committedEvent: event });
             if (method === 'close') parentPort.close();
         } catch (error) {
-            parentPort.postMessage({ id, error: { code: error.code || 'ARCHIVE_OPERATION_FAILED' } });
+            parentPort.postMessage({ id, error: { code: (/** @type {any} */ (error)).code || 'ARCHIVE_OPERATION_FAILED' } });
         }
     });
 } catch (error) {
     try { db?.close(); } catch { /* preserve initial failure */ }
-    parentPort.postMessage({ startupError: { code: error.code || 'ARCHIVE_START_FAILED' } });
+    parentPort.postMessage({ startupError: { code: (/** @type {any} */ (error)).code || 'ARCHIVE_START_FAILED' } });
     parentPort.close();
 }
