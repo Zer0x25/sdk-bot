@@ -4195,3 +4195,28 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   164 KB, 721 contactos (1 permitido, 720 neutros), broadcast desactivado con
   límite diario 2 y cola 0/50 sin elemento antiguo (—). Pestaña cerrada tras
   la comprobación; sin mutaciones.
+
+## Búsqueda por teléfono/LID en Contactos (F7.6.2, 2026-12-14)
+
+- **Unidad**: cerrar la búsqueda por identidad que F7.6 dejó pendiente para
+  retirar `/`, sin tocar contratos ni añadir rutas. Elección del operador tras
+  completar el diagnóstico de Sistema.
+- **Backend**: `GET /v1/conversations?search=` compara el nombre visible,
+  `contactPhone`, `identityFallback` y, solo en WhatsApp sin revisión, las
+  identidades archivadas exactas de teléfono/LID. Las identidades usadas solo
+  para comparar no se añaden al DTO. La consulta acepta teléfonos con formato
+  (`+56 9 ...`) comparando también solo sus dígitos; sigue sin buscar en el
+  texto de los mensajes.
+- **UI**: el buscador de Contactos anuncia «nombre, teléfono o LID» y las filas
+  sin nombre usan `contactDisplayLabel`, la misma etiqueta que Bandeja
+  (`teléfono` o `LID · dígitos`). No se añadieron mutaciones ni permisos: se
+  conserva `conversations:read` y la edición por `controlVersion`.
+- **Pruebas**: `conversationArchive.test.js` 22/22 con un caso firmado que
+  verifica búsqueda por nombre, teléfono, teléfono formateado y LID, ausencia de
+  JIDs en la respuesta y que el texto de mensajes no participa.
+  `ContactsPage.test.tsx` 4/4 con la consulta enviada y la etiqueta `LID · ...`.
+- **Check completo**: `npm run check` del Gateway en verde: Panel 151/151
+  (17 ficheros), lint, typecheck React/servidor, build Vite y Gateway 690/690.
+- **Límite**: los contactos de la agenda legacy sin conversación siguen fuera de
+  React; no se añadió endpoint de agenda ni edición de contactos no archivados.
+  Es el único bloqueo funcional de Contactos para retirar `/`.
