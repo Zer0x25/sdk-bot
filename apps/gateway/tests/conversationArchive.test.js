@@ -521,6 +521,59 @@ test('v1 conversation reads project safe contacts, filter/paginate stably, and k
     }
 });
 
+test('v1 conversation search matches names, archived phones and LIDs without exposing raw identities', async t => {
+    const { archive } = await fixture(t);
+    const namedJid = '56912345000@s.whatsapp.net';
+    const lid = '272048244940855@lid';
+    saveContactsDB({ agenda: { phone: '56912345000', lid: null, savedName: 'Ana', estado: 'neutro' } });
+    const [named] = await archive.ingestBatch([message(key(namedJid), 'identity-search-name',
+        { occurredAt: '2026-01-02T00:00:00.000Z' })]);
+    const [anonymous] = await archive.ingestBatch([message({
+        accountId: account, channel: 'whatsapp', kind: 'whatsapp_lid', exactValue: lid
+    }, 'identity-search-lid', { occurredAt: '2026-01-03T00:00:00.000Z' })]);
+    const old = process.env.SDK_PANEL_GATEWAY_SECRET;
+    const secret = 'test-conversation-identity-search-secret-32b';
+    process.env.SDK_PANEL_GATEWAY_SECRET = secret;
+    const bus = startInternalBus({ port: 0, archive });
+    await once(bus, 'listening');
+    const base = `http://127.0.0.1:${bus.address().port}`;
+    const actor = { id: actorId('operator:identity-search'), displayName: 'Operador', capabilities: ['conversations:read'] };
+    async function search(value) {
+        const path = `/v1/conversations?search=${encodeURIComponent(value)}`;
+        const headers = signContext({ secret, actor, requestId: randomUUID(), method: 'GET',
+            target: path, body: Buffer.alloc(0) });
+        const response = await fetch(base + path, { headers });
+        assert.equal(response.status, 200, await response.clone().text());
+        return assertValid('ConversationsResponse', await response.json());
+    }
+    t.after(async () => {
+        bus.closeAllConnections(); await new Promise(resolve => bus.close(resolve));
+        if (old === undefined) delete process.env.SDK_PANEL_GATEWAY_SECRET;
+        else process.env.SDK_PANEL_GATEWAY_SECRET = old;
+    });
+
+    const byName = await search('ANA');
+    assert.deepEqual(byName.items.map(item => item.displayName), ['Ana']);
+    assert.deepEqual(byName.items.map(item => item.id), [named.message.conversationId]);
+
+    const byPhone = await search('56912345000');
+    assert.deepEqual(byPhone.items.map(item => item.id), [named.message.conversationId]);
+    assert.equal(byPhone.items[0].contactPhone, '56912345000');
+    const byFormattedPhone = await search('+56 9 1234 5000');
+    assert.deepEqual(byFormattedPhone.items.map(item => item.id), [named.message.conversationId]);
+
+    const byLid = await search('272048244940855');
+    assert.deepEqual(byLid.items.map(item => item.id), [anonymous.message.conversationId]);
+    assert.deepEqual(byLid.items[0].identityFallback, { kind: 'lid', value: '272048244940855' });
+    assert.equal(byLid.items[0].displayName ?? null, null);
+
+    assert.equal((await search('56912345000@s.whatsapp.net')).items.length, 0);
+    assert.equal((await search('272048244940855@lid')).items.length, 0);
+    assert.equal((await search('private')).items.length, 0);
+    assert.ok(!JSON.stringify(byPhone).includes('@s.whatsapp.net'));
+    assert.ok(!JSON.stringify(byLid).includes('@lid'));
+});
+
 test('F6.2 and F7 summary migrations preserve v9 watermarks without replaying old messages', async t => {
     const { archive, dbPath } = await fixture(t);
     const [created] = await archive.ingestBatch([message()]);

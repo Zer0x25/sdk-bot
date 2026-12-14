@@ -32,6 +32,15 @@ const secondConversation: Conversation = {
   canonicalIdentityId: '66666666-6666-4666-8666-666666666666',
   displayName: 'Beatriz Soto'
 };
+const lidOnlyConversation: Conversation = {
+  ...conversation,
+  id: '77777777-7777-4777-8777-777777777777',
+  contactId: '88888888-8888-4888-8888-888888888888',
+  canonicalIdentityId: '88888888-8888-4888-8888-888888888888',
+  displayName: null,
+  identityFallback: { kind: 'lid', value: '272048244940855' },
+  contactPhone: null
+};
 const snapshot = { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' };
 
 class MockIntersectionObserver {
@@ -87,6 +96,9 @@ function installContactsApi(canWrite: boolean, paginate = false) {
       return jsonResponse({ conversation: currentConversation });
     }
     if (url.pathname === '/api/v1/conversations') {
+      if (url.searchParams.get('search') === '272048244940855') {
+        return jsonResponse({ items: [lidOnlyConversation], nextCursor: null, snapshot });
+      }
       if (paginate && url.searchParams.get('cursor') === 'contacts-page-2') {
         return jsonResponse({ items: [secondConversation], nextCursor: null, snapshot });
       }
@@ -154,6 +166,30 @@ describe('contact management', () => {
     expect(screen.getByText('Permitido')).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Permiso de Ana Pérez' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Perfil IA de Ana Pérez' })).not.toBeInTheDocument();
+  });
+
+  it('searches contacts by phone or LID and labels unnamed identities', async () => {
+    const user = userEvent.setup();
+    const fetchMock = installContactsApi(false);
+    renderContacts();
+
+    expect(await screen.findByText('Ana Pérez')).toBeInTheDocument();
+    const search = screen.getByRole('searchbox', { name: 'Buscar contactos' });
+    expect(search).toHaveAttribute('placeholder', 'Buscar por nombre, teléfono o LID');
+
+    await user.type(search, '56912345678');
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => {
+      const url = new URL(String(input), 'http://panel.local');
+      return url.pathname === '/api/v1/conversations' && url.searchParams.get('search') === '56912345678';
+    })).toBe(true));
+
+    await user.clear(search);
+    await user.type(search, '272048244940855');
+    expect(await screen.findByText('LID · 272048244940855')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([input]) => {
+      const url = new URL(String(input), 'http://panel.local');
+      return url.pathname === '/api/v1/conversations' && url.searchParams.get('search') === '272048244940855';
+    })).toBe(true);
   });
 
   it('loads more contacts inside the contact list when scrolling to its end', async () => {

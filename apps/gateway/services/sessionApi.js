@@ -321,17 +321,41 @@ function projectConversation(row, projection, globalPolicy, nowMs, authority = '
     });
 }
 
-function matchesConversation(conversation, filters, search) {
+function conversationSearchText(row, conversation) {
+    const values = [conversation.displayName, conversation.contactPhone,
+        conversation.identityFallback ? conversation.identityFallback.value : null];
+    // La agenda legacy permite buscar por teléfono/LID aunque el nombre esté
+    // presente. Se comparan solo identidades archivadas seguras (sin revisión)
+    // y nunca se publican en el DTO.
+    if (!conversation.requiresReview && row && row.channel === 'whatsapp') {
+        const identities = Array.isArray(row.identity_keys) ? row.identity_keys : [];
+        for (const identity of identities) {
+            const phone = exactWhatsappPhone(identity);
+            const lid = exactWhatsappLid(identity);
+            if (phone) values.push(phone);
+            if (lid) values.push(lid);
+        }
+    }
+    return values.filter(Boolean).join(' ');
+}
+
+function matchesConversation(conversation, filters, search, row = null) {
     if (filters.automationMode && conversation.control.automationMode !== filters.automationMode) return false;
     if (filters.lifecycle && conversation.control.lifecycle !== filters.lifecycle) return false;
     if (filters.unreadOnly && conversation.unreadCount === 0) return false;
-    if (search && !search.test(conversation.displayName || '')) return false;
+    if (search && !search.test(conversationSearchText(row, conversation))) return false;
     return true;
 }
 
 function searchExpression(value) {
     if (!value) return null;
-    const escaped = value.normalize('NFKC').toLocaleLowerCase('es-CL').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const normalized = value.normalize('NFKC').toLocaleLowerCase('es-CL');
+    const alternatives = [normalized];
+    // Acepta el teléfono tal como se muestra (+56 9 1234 5678) comparando
+    // también solo sus dígitos; el texto libre conserva la comparación literal.
+    const digits = normalized.replace(/\D/g, '');
+    if (/^[+\d\s().-]+$/.test(normalized) && digits && digits !== normalized) alternatives.push(digits);
+    const escaped = alternatives.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
     return new RegExp(escaped, 'iu');
 }
 
