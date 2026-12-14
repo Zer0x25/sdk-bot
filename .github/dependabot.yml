@@ -83,6 +83,14 @@ updates:
       interval: 'weekly'
       day: 'monday'
     open-pull-requests-limit: 2
+    # Python >=3.14 bloqueado a proposito (auditoria CI 2026-12-14, docs/CI.md):
+    # sin wheels de onnxruntime para cp314/cp315, faster-whisper no instala y
+    # el build del STT roto (PR #89, 3.15-slim). Reevaluar cuando se publiquen
+    # wheels; Docker usa sintaxis Bundler en `versions`. El salto intermedio
+    # (3.14) tampoco se propone hasta que la matriz CI lo cubra.
+    ignore:
+      - dependency-name: 'python'
+        versions: ['>= 3.14']
     groups:
       all:
         patterns: ['*']
