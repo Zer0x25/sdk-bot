@@ -4217,6 +4217,13 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `ContactsPage.test.tsx` 4/4 con la consulta enviada y la etiqueta `LID · ...`.
 - **Check completo**: `npm run check` del Gateway en verde: Panel 151/151
   (17 ficheros), lint, typecheck React/servidor, build Vite y Gateway 690/690.
+- **Verificación en vivo (2026-12-14)**: imágenes de gateway y panel
+  reconstruidas en el stack Docker local; WhatsApp `open`, ambos contenedores
+  healthy, `/inbox/contacts` 200 y 0 errores en logs. Sobre 5 conversaciones
+  reales: buscar el teléfono filtró a una sola fila; el teléfono formateado
+  `+56 9 ...` devolvió la misma fila; buscar el LID mostró `LID · ...`; los JID
+  crudos (`@s.whatsapp.net`/`@lid`) devolvieron 0. Pestaña cerrada y sin
+  mutaciones.
 - **Límite**: los contactos de la agenda legacy sin conversación siguen fuera de
   React; no se añadió endpoint de agenda ni edición de contactos no archivados.
   Es el único bloqueo funcional de Contactos para retirar `/`.
