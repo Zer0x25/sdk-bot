@@ -57,6 +57,13 @@ updates:
       interval: 'weekly'
       day: 'monday'
     open-pull-requests-limit: 2
+    # av>=19: faster-whisper 1.2.1 pasa metadata_errors a av.open() y av 19 lo
+    # elimino (BUG-103: toda transcripcion fallaba). El pin av==18.0.0 de
+    # requirements.txt es deliberado; la regresion test_decode_audio.py caza
+    # cualquier subida en CI (PR #75). Reevaluar al subir faster-whisper.
+    ignore:
+      - dependency-name: 'av'
+        versions: ['>= 19']
     groups:
       minor-patch:
         patterns: ['*']
