@@ -5,6 +5,14 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.11.0](https://github.com/Zer0x25/sdk-bot/compare/v0.10.0...v0.11.0) (2026-12-14)
+
+
+### Features
+
+* **panel:** busqueda de contactos por telefono y LID (F7.6.2) ([0003a0f](https://github.com/Zer0x25/sdk-bot/commit/0003a0ffa7ca0359761e21c169f98c8ba8aecaee))
+* **panel:** búsqueda de contactos por teléfono y LID (F7.6.2) ([9818fb2](https://github.com/Zer0x25/sdk-bot/commit/9818fb26e7b5a429de1bcfda57c2ae8131d2bbf5))
+
 ## [0.10.0](https://github.com/Zer0x25/sdk-bot/compare/v0.9.1...v0.10.0) (2026-12-14)
 
 
