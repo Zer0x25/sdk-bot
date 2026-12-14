@@ -251,6 +251,137 @@ test('F5.4 API uses signed actor identity, expectedVersion and durable operation
     assert.equal(profileUpdate.response.conversation.control.profileKey, 'default');
 });
 
+test('F7.6.4 agenda edit delegates when linked and provisions conversation+control on first change', async t => {
+    const previousSecret = process.env.SDK_PANEL_GATEWAY_SECRET;
+    process.env.SDK_PANEL_GATEWAY_SECRET = 'test-agenda-edit-panel-secret-32-bytes-long';
+    t.after(() => { if (previousSecret === undefined) delete process.env.SDK_PANEL_GATEWAY_SECRET;
+        else process.env.SDK_PANEL_GATEWAY_SECRET = previousSecret; });
+    const { archive, accountId, migrationId } = await fixture(t, ['111']);
+    await cutover(archive, migrationId);
+    const service = createControlService(archive, { drainConversation: () => ({ drained: true }),
+        validateProfile: async key => ['default', 'ventas'].includes(key) });
+    let agenda = {
+        'whatsapp:111': { phone: '111', lid: '272048244940801', savedName: 'Ana', estado: 'neutro' },
+        'whatsapp:56922222222': { phone: '56922222222', lid: '272048244940802', savedName: 'Carla Agenda', estado: 'ignorado', perfil: 'default' },
+        'whatsapp:56988888888': { phone: '56988888888', lid: null, savedName: 'Elena Agenda', estado: 'neutro', perfil: 'perfil-borrado' },
+        dupUno: { phone: '56944444444', lid: null, savedName: 'Dup Uno', estado: 'neutro' },
+        dupDos: { phone: '56944444444', lid: null, savedName: 'Dup Dos', estado: 'neutro' }
+    };
+    const route = createSessionApi(() => ({ globalMode: 'ignored_all', globalPaused: false, policyVersion: '1' }),
+        archive, () => agenda, undefined, service, undefined, async () => [
+            { key: 'default', nombre: 'Predeterminado' }, { key: 'ventas', nombre: 'Ventas' }
+        ]);
+    const actor = { id: randomUUID(), capabilities: ['conversations:read', 'conversations:write'] };
+    async function request(method, pathname, body = null, headers = {}, requestActor = actor) {
+        let status, response;
+        const res = { writeHead(value) { status = value; }, end(value) { response = JSON.parse(value); } };
+        try {
+            await route({ method, url: pathname, headers }, res, { actor: requestActor, requestId: randomUUID() }, pathname,
+                body === null ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body)));
+        } catch (error) { return { status: error.status, response: { code: error.code } }; }
+        return { status, response };
+    }
+    async function directoryItem(name) {
+        const listed = await request('GET', '/v1/contacts');
+        assert.equal(listed.status, 200);
+        return listed.response.items.find(item => item.displayName === name);
+    }
+
+    const anaItem = await directoryItem('Ana');
+    const anaTarget = await service.resolveLegacyTarget({ targetId: '111', channel: 'whatsapp', accountId });
+    assert.equal(anaItem.conversationId, anaTarget.conversationId);
+    const anaPatch = await request('PATCH', `/v1/contacts/${anaItem.id}`, { accessPolicy: 'allowed' },
+        { 'idempotency-key': 'agenda-ana-access-0001' });
+    assert.equal(anaPatch.status, 200);
+    assert.equal(anaPatch.response.item.conversationId, anaTarget.conversationId);
+    assert.equal(anaPatch.response.item.accessPolicy, 'allowed');
+    assert.equal((await archive.controlState(anaTarget.conversationId)).accessPolicy, 'allowed');
+
+    const carlaItem = await directoryItem('Carla Agenda');
+    assert.equal(carlaItem.conversationId, null);
+    const conversationsBefore = (await archive.conversations({ limit: 100 })).length;
+    const provisioned = await request('PATCH', `/v1/contacts/${carlaItem.id}`,
+        { accessPolicy: 'allowed', profileKey: 'ventas' }, { 'idempotency-key': 'agenda-carla-provision-01' });
+    assert.equal(provisioned.status, 200);
+    assert.equal(provisioned.response.item.accessPolicy, 'allowed');
+    assert.equal(provisioned.response.item.profileKey, 'ventas');
+    assert.equal(provisioned.response.item.contactPhone, '56922222222');
+    assert.equal(provisioned.response.item.requiresReview, false);
+    assert.match(provisioned.response.item.conversationId, /^[0-9a-f-]{36}$/);
+    assert.equal(provisioned.response.item.id, provisioned.response.item.conversationId);
+    const provisionedControl = await archive.controlState(provisioned.response.item.conversationId);
+    assert.equal(provisionedControl.accessPolicy, 'allowed');
+    assert.equal(provisionedControl.profileKey, 'ventas');
+    assert.equal(provisionedControl.automationMode, 'ai');
+    assert.equal(provisionedControl.controlVersion, '1');
+    assert.equal((await archive.conversations({ limit: 100 })).length, conversationsBefore + 1);
+    const byPhone = await archive.controlByIdentity({ accountId, channel: 'whatsapp',
+        kind: 'whatsapp_jid', exactValue: '56922222222@s.whatsapp.net' });
+    const byLid = await archive.controlByIdentity({ accountId, channel: 'whatsapp',
+        kind: 'whatsapp_lid', exactValue: '272048244940802@lid' });
+    assert.equal(byPhone.conversationId, provisioned.response.item.conversationId);
+    assert.equal(byLid.conversationId, provisioned.response.item.conversationId);
+
+    const replay = await request('PATCH', `/v1/contacts/${carlaItem.id}`,
+        { accessPolicy: 'allowed', profileKey: 'ventas' }, { 'idempotency-key': 'agenda-carla-provision-01' });
+    assert.equal(replay.status, 200);
+    assert.equal(replay.response.item.conversationId, provisioned.response.item.conversationId);
+    assert.equal((await archive.controlState(provisioned.response.item.conversationId)).controlVersion, '1');
+    assert.equal((await archive.conversations({ limit: 100 })).length, conversationsBefore + 1);
+
+    const [ingested] = await archive.ingestBatch([{ identity: { accountId, channel: 'whatsapp',
+        kind: 'whatsapp_jid', exactValue: '56922222222@s.whatsapp.net' }, providerMessageId: 'carla-first-message',
+        source: 'live', direction: 'inbound', authorKind: 'customer', occurredAt: '2026-10-21T12:00:00.000Z',
+        content: { type: 'text', text: 'hola' } }]);
+    assert.equal(ingested.message.conversationId, provisioned.response.item.conversationId);
+    assert.equal((await archive.controlState(provisioned.response.item.conversationId)).accessPolicy, 'allowed');
+
+    const elenaItem = await directoryItem('Elena Agenda');
+    const elenaProvisioned = await request('PATCH', `/v1/contacts/${elenaItem.id}`, { accessPolicy: 'allowed' },
+        { 'idempotency-key': 'agenda-elena-provision-01' });
+    assert.equal(elenaProvisioned.status, 200);
+    assert.equal(elenaProvisioned.response.item.accessPolicy, 'allowed');
+    assert.equal(elenaProvisioned.response.item.profileKey, 'perfil-borrado');
+
+    const dupItem = await directoryItem('Dup Uno');
+    const dupPatch = await request('PATCH', `/v1/contacts/${dupItem.id}`, { accessPolicy: 'allowed' },
+        { 'idempotency-key': 'agenda-dup-access-0000001' });
+    assert.equal(dupPatch.status, 409);
+    assert.equal(dupPatch.response.code, 'IDENTITY_AMBIGUOUS');
+    assert.equal((await request('PATCH', `/v1/contacts/${randomUUID()}`, { accessPolicy: 'allowed' },
+        { 'idempotency-key': 'agenda-unknown-00000001' })).status, 404);
+    assert.equal((await request('PATCH', `/v1/contacts/${carlaItem.id}`, { accessPolicy: 'ignored' })).status, 422);
+    assert.equal((await request('PATCH', `/v1/contacts/${carlaItem.id}`, { accountId },
+        { 'idempotency-key': 'agenda-only-account-001' })).status, 422);
+    assert.equal((await request('PATCH', `/v1/contacts/${carlaItem.id}`, { profileKey: 'inexistente' },
+        { 'idempotency-key': 'agenda-bad-profile-00001' })).status, 422);
+    const readOnly = await request('PATCH', `/v1/contacts/${carlaItem.id}`, { accessPolicy: 'ignored' },
+        { 'idempotency-key': 'agenda-readonly-0000001' },
+        { id: actor.id, capabilities: ['conversations:read'] });
+    assert.equal(readOnly.status, 403);
+
+    const otherAccount = randomUUID();
+    await archive.registerAccount({ id: otherAccount, channel: 'whatsapp', providerKey: 'wa-agenda-second' });
+    agenda = { ...agenda,
+        'whatsapp:56977777777': { phone: '56977777777', lid: null, savedName: 'Dora Agenda', estado: 'neutro' } };
+    const doraItem = await directoryItem('Dora Agenda');
+    const ambiguous = await request('PATCH', `/v1/contacts/${doraItem.id}`, { accessPolicy: 'ignored' },
+        { 'idempotency-key': 'agenda-dora-ambiguous-01' });
+    assert.equal(ambiguous.status, 409);
+    assert.equal(ambiguous.response.code, 'IDENTITY_AMBIGUOUS');
+    const doraProvisioned = await request('PATCH', `/v1/contacts/${doraItem.id}`,
+        { accessPolicy: 'ignored', accountId: otherAccount }, { 'idempotency-key': 'agenda-dora-provision-01' });
+    assert.equal(doraProvisioned.status, 200);
+    assert.equal(doraProvisioned.response.item.accessPolicy, 'ignored');
+    const doraAddress = await archive.conversationAddress({ conversationId: doraProvisioned.response.item.conversationId });
+    assert.equal(doraAddress.accountId, otherAccount);
+
+    const raw = JSON.stringify([provisioned.response, replay.response, doraProvisioned.response]);
+    assert.ok(!raw.includes('@s.whatsapp.net'));
+    assert.ok(!raw.includes('@lid'));
+    assert.ok(!raw.includes('whatsapp:569'));
+});
+
 test('F6 panel send requires claiming an unowned human handoff first', async t => {
     const previousSecret = process.env.SDK_PANEL_GATEWAY_SECRET;
     process.env.SDK_PANEL_GATEWAY_SECRET = 'test-unowned-human-handoff-panel-secret-32-bytes';

@@ -85,6 +85,8 @@ function jsonResponse(value: unknown, status = 200) {
 
 function installContactsApi(canWrite: boolean, paginate = false) {
   let currentConversation = conversation;
+  let currentAgenda = agendaItem;
+  const provisionedConversationId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://panel.local');
     if (url.pathname === '/api/v1/session') {
@@ -114,11 +116,27 @@ function installContactsApi(canWrite: boolean, paginate = false) {
       };
       return jsonResponse({ conversation: currentConversation });
     }
+    if ((url.pathname === `/api/v1/contacts/${agendaItem.id}`
+      || url.pathname === `/api/v1/contacts/${provisionedConversationId}`) && init?.method === 'PATCH') {
+      if (!canWrite) return jsonResponse({ error: { code: 'FORBIDDEN', message: 'Sin permiso' } }, 403);
+      const request = JSON.parse(String(init.body)) as { accessPolicy?: string; profileKey?: string | null; accountId?: string };
+      expect(request.accountId).toBe(accountId);
+      const headers = init.headers as Record<string, string>;
+      expect(headers['idempotency-key']).toMatch(/^panel_contact_update_/);
+      currentAgenda = {
+        ...currentAgenda,
+        ...(request.accessPolicy ? { accessPolicy: request.accessPolicy as typeof currentAgenda.accessPolicy } : {}),
+        ...(request.profileKey !== undefined ? { profileKey: request.profileKey } : {}),
+        id: provisionedConversationId,
+        conversationId: provisionedConversationId
+      };
+      return jsonResponse({ item: currentAgenda });
+    }
     if (url.pathname === '/api/v1/contacts') {
       if (url.searchParams.get('search') === '272048244940802') {
         return jsonResponse({ items: [lidAgendaItem], nextCursor: null, snapshot });
       }
-      return jsonResponse({ items: [agendaItem], nextCursor: null, snapshot });
+      return jsonResponse({ items: [currentAgenda], nextCursor: null, snapshot });
     }
     if (url.pathname === '/api/v1/conversations') {
       if (url.searchParams.get('search') === '272048244940855') {
@@ -239,6 +257,31 @@ describe('contact management', () => {
       return url.pathname === '/api/v1/contacts'
         && url.searchParams.get('search') === '272048244940802'
         && url.searchParams.get('soloSinConversacion') === 'true';
+    })).toBe(true));
+  });
+
+  it('edits agenda contacts and provisions their archived conversation on first change', async () => {
+    const user = userEvent.setup();
+    const fetchMock = installContactsApi(true);
+    renderContacts();
+
+    expect(await screen.findByText('Carla Agenda')).toBeInTheDocument();
+    const agendaRegion = screen.getByRole('region', { name: 'Lista de contactos de agenda' });
+    await user.selectOptions(
+      within(agendaRegion).getByRole('combobox', { name: 'Permiso de Carla Agenda' }), 'allowed');
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input, init]) => {
+      const url = new URL(String(input), 'http://panel.local');
+      return url.pathname === `/api/v1/contacts/${agendaItem.id}`
+        && init?.method === 'PATCH'
+        && JSON.stringify(JSON.parse(String(init.body))) === JSON.stringify({ accessPolicy: 'allowed', accountId });
+    })).toBe(true));
+
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Perfil IA de Carla Agenda' }), 'ventas');
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input, init]) => {
+      const url = new URL(String(input), 'http://panel.local');
+      return url.pathname === '/api/v1/contacts/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+        && init?.method === 'PATCH'
+        && JSON.stringify(JSON.parse(String(init.body))) === JSON.stringify({ profileKey: 'ventas', accountId });
     })).toBe(true));
   });
 

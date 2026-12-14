@@ -1,9 +1,10 @@
 // @ts-check
-// Directorio de agenda v1 (`/v1/contacts`, F7.6.3): proyección de solo lectura
-// de la agenda legacy (`contacts_db.json`) vinculada por identidad exacta
-// unica a su conversacion archivada cuando existe. Nunca expone claves
-// internas ni JID: solo digitos visibles, como el panel legacy. La edicion
-// (F7.6.4) reutilizara el id determinista de agenda calculado aqui.
+// Directorio de agenda v1 (`/v1/contacts`, F7.6.3 lectura; F7.6.4 edicion):
+// proyeccion de la agenda legacy (`contacts_db.json`) vinculada por identidad
+// exacta unica a su conversacion archivada cuando existe. Nunca expone
+// claves internas ni JID: solo digitos visibles, como el panel legacy. Editar
+// un contacto ya vinculado delega en ControlService; el primer cambio de uno
+// sin conversacion provisiona conversacion+control en SQLite (nunca JSON).
 
 const { createHash } = require('node:crypto');
 const { assertValid, validate } = require('@sdk-bot/contracts');
@@ -203,13 +204,118 @@ function parseDirectoryPosition(query, scope, startSnapshot, { decodeCursor, req
     return candidate;
 }
 
+/** Identidades exactas de la fila, en el orden canonico telefono,LID. @param {any} record */
+function recordIdentities(record) {
+    return identityKeysOf(record).map(identityKey => {
+        const separator = identityKey.indexOf('|');
+        return { kind: identityKey.slice(0, separator), exactValue: identityKey.slice(separator + 1) };
+    });
+}
+
+function findDirectoryCandidate(records, accounts, targetsByIdentity, identityOwners, targetId) {
+    for (const record of records) {
+        const item = projectDirectoryItem(record, accounts, targetsByIdentity, identityOwners);
+        // Tras provisionar, el id visible pasa a ser el de la conversacion; el
+        // id determinista de agenda sigue resolviendo al mismo contacto para
+        // que repetir la solicitud original sea idempotente (no 404).
+        if (item.id === targetId || agendaDirectoryId(record.key) === targetId) return { record, item };
+    }
+    return null;
+}
+
+function parseContactUpdate(req, segment, requestBody, { rejectQuery, invalid }) {
+    rejectQuery(req);
+    let id;
+    try { id = decodeURIComponent(segment); }
+    catch { throw invalid('Identificador inválido.'); }
+    if (!validate('Id', id).valid) throw invalid('Identificador inválido.');
+    const idempotencyKey = req.headers?.['idempotency-key'];
+    if (!validate('IdempotencyKey', idempotencyKey).valid) throw invalid('Falta Idempotency-Key válido.');
+    let body;
+    try { body = JSON.parse(requestBody.toString('utf8')); }
+    catch { throw invalid('Cuerpo JSON inválido.'); }
+    if (!validate('UpdateContactDirectoryRequest', body).valid) throw invalid('Solicitud de actualización inválida.');
+    return { id, body, idempotencyKey };
+}
+
+function resolveProvisionAccount(accounts, accountId) {
+    if (accountId) {
+        if (!accounts.some(account => account.id === accountId)) {
+            throw new BoundaryError(404, 'NOT_FOUND', 'Cuenta de WhatsApp no encontrada.');
+        }
+        return accountId;
+    }
+    if (accounts.length === 1) return accounts[0].id;
+    throw new BoundaryError(409, 'IDENTITY_AMBIGUOUS',
+        'Hay varias cuentas de WhatsApp; indica la cuenta destino.');
+}
+
+async function applyLinkedDirectoryUpdate(deps, candidate, body, actorId) {
+    const { archive, controlService } = deps;
+    const state = await archive.controlState(candidate.item.conversationId);
+    if (!state) throw new BoundaryError(404, 'NOT_FOUND', 'Conversación no encontrada.');
+    await controlService.updateConversation({ conversationId: candidate.item.conversationId, actorId,
+        expectedVersion: state.controlVersion, accessPolicy: body.accessPolicy,
+        profileKey: Object.hasOwn(body, 'profileKey') ? body.profileKey : undefined });
+}
+
+async function provisionDirectoryContact(deps, candidate, body, actorId, idempotencyKey, accounts) {
+    const accountId = resolveProvisionAccount(accounts, body.accountId);
+    return deps.controlService.provisionAgendaContact({ actorId, accountId,
+        identities: recordIdentities(candidate.record),
+        accessPolicy: body.accessPolicy ?? candidate.record.accessPolicy,
+        profileKey: Object.hasOwn(body, 'profileKey') ? body.profileKey : candidate.record.profileKey,
+        checkProfile: Object.hasOwn(body, 'profileKey'),
+        idempotencyKey });
+}
+
+async function refreshedDirectoryItem(deps, recordKey) {
+    const { archive, getContacts, safeString, phoneDigits } = deps;
+    const records = buildAgendaRecords(getContacts(), Date.now(), safeString, phoneDigits);
+    const record = records.find(item => item.key === recordKey);
+    if (!record) return null;
+    const identityOwners = countIdentityOwners(records);
+    const { accounts, targetsByIdentity } = await linkAgendaTargets(archive, [record]);
+    return projectDirectoryItem(record, accounts, targetsByIdentity, identityOwners);
+}
+
+async function handleContactUpdate(req, res, context, segment, requestBody, deps) {
+    const { send, controlService } = deps;
+    const { id, body, idempotencyKey } = parseContactUpdate(req, segment, requestBody, deps);
+    if (!controlService) {
+        throw new BoundaryError(503, 'CONTROL_SERVICE_NOT_READY', 'Servicio de control no disponible.');
+    }
+    const { archive, getContacts, safeString, phoneDigits } = deps;
+    const records = buildAgendaRecords(getContacts(), Date.now(), safeString, phoneDigits);
+    const identityOwners = countIdentityOwners(records);
+    const { accounts, targetsByIdentity } = await linkAgendaTargets(archive, records);
+    const candidate = findDirectoryCandidate(records, accounts, targetsByIdentity, identityOwners, id);
+    if (!candidate) throw new BoundaryError(404, 'NOT_FOUND', 'Contacto no encontrado en la agenda.');
+    if (candidate.item.conversationId) {
+        await applyLinkedDirectoryUpdate(deps, candidate, body, context.actor.id);
+    } else {
+        if (candidate.item.requiresReview) {
+            throw new BoundaryError(409, 'IDENTITY_AMBIGUOUS', 'Este contacto requiere revisión antes de editarse.');
+        }
+        await provisionDirectoryContact(deps, candidate, body, context.actor.id, idempotencyKey, accounts);
+    }
+    const item = await refreshedDirectoryItem(deps, candidate.record.key);
+    if (!item) throw new BoundaryError(404, 'NOT_FOUND', 'Contacto no encontrado en la agenda.');
+    const response = assertValid('UpdateContactDirectoryResponse', { item });
+    return send(res, 200, response, context.requestId);
+}
+
 function createContactsRouter(deps) {
     const {
         archive, getContacts, send, parseQuery, encodeCursor, decodeCursor, requireEpoch,
         stableHash, contactProjection, safeString, phoneDigits, searchExpression, invalid
     } = deps;
 
-    return async function routeContacts(req, res, context, pathname) {
+    return async function routeContacts(req, res, context, pathname, requestBody = Buffer.alloc(0)) {
+        const updateMatch = /^\/v1\/contacts\/([^/]+)$/.exec(pathname);
+        if (req.method === 'PATCH' && updateMatch) {
+            return handleContactUpdate(req, res, context, updateMatch[1], requestBody, deps);
+        }
         if (req.method !== 'GET' || pathname !== '/v1/contacts') {
             throw new BoundaryError(404, 'NOT_FOUND', 'Ruta no disponible.');
         }
