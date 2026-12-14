@@ -26,6 +26,7 @@ function capabilityFor(method, pathname) {
     if (method === 'POST' && /^\/v1\/conversations\/[^/]+\/outbound-intents\/[^/]+\/reconcile$/.test(pathname)) return 'messages:send';
     if (method === 'POST' && /^\/v1\/conversations\/[^/]+\/read$/.test(pathname)) return 'conversations:read';
     if (method === 'PATCH' && /^\/v1\/conversations\/[^/]+$/.test(pathname)) return 'conversations:write';
+    if (method === 'PATCH' && /^\/v1\/contacts\/[^/]+$/.test(pathname)) return 'conversations:write';
     if (method === 'GET' && pathname === '/v1/config') return 'admin:write';
     if (method === 'PATCH' && pathname === '/v1/config') return 'admin:write';
     if (method === 'GET' && pathname === '/v1/config/audit') return 'admin:write';
@@ -445,7 +446,8 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
     });
     const routeContacts = createContactsRouter({
         archive, getContacts, send, invalid, parseQuery, encodeCursor, decodeCursor, requireEpoch,
-        stableHash, contactProjection, safeString, phoneDigits, searchExpression
+        stableHash, contactProjection, safeString, phoneDigits, searchExpression,
+        controlService, rejectQuery
     });
     const routeConversations = createConversationsRouter({
         archive, getContacts, getPolicy, getChannelStatus, controlService, getAdapter,
@@ -526,7 +528,9 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                 return send(res, 200, body, context.requestId);
             }
             if (req.method === 'GET' && (pathname === '/v1/profiles' || pathname === '/v1/profiles/inheritance')) return routeProfiles(req, res, context, pathname);
-            if (pathname === '/v1/contacts') return await routeContacts(req, res, context, pathname);
+            if (pathname === '/v1/contacts' || /^\/v1\/contacts\/[^/]+$/.test(pathname)) {
+                return await routeContacts(req, res, context, pathname, requestBody);
+            }
             if (req.method === 'GET' && pathname === '/v1/summary') {
                 const query = parseQuery(req, 'SummaryQuery');
                 const body = assertValid('SummaryResponse', await archive.summary(query));
