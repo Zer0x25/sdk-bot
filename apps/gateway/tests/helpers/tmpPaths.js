@@ -28,7 +28,10 @@ function withTempDbPaths() {
             delete process.env.SDK_CONTACTS_DB_PATH;
             delete process.env.SDK_SETTINGS_DB_PATH;
             delete process.env.BRAIN_PROVIDERS_CONFIG_PATH;
-            fs.rmSync(tmpDir, { recursive: true, force: true });
+            // Un guardado diferido de db.js (timer + writeFile/rename asincrono)
+            // puede seguir en vuelo al terminar el test: rmSync reintenta
+            // ENOTEMPTY/EPERM en vez de fallar el teardown (BUG-104).
+            fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
         }
     };
 }
