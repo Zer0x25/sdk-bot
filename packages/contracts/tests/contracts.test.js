@@ -21,6 +21,11 @@ const conversation = {
   aggregateVersion: '9007199254740993', lastActivityAt: now,
   historyCoverage: { kind: 'partial_import', capturingSince: now }, unreadCount: 2, requiresReview: false,
 };
+const directoryItem = {
+  id: id(9), displayName: 'Contacto de agenda', contactPhone: '56912345678',
+  identityFallback: null, accessPolicy: 'neutral', profileKey: null,
+  conversationId: null, requiresReview: false,
+};
 const message = {
   id: id(6), conversationId: id(5), providerMessageId: '10', clientMessageId: null,
   inboundSeq: '9007199254740993', direction: 'inbound', authorKind: 'customer', actorId: null,
@@ -53,7 +58,7 @@ test('OpenAPI 3.1 references resolve locally and every component uses the canoni
       if (!op) continue;
       for (const param of op.parameters || []) {
         if (param.in !== 'query') continue;
-        const query = path === '/conversations' ? 'ConversationsQuery' : path === '/summary' ? 'SummaryQuery'
+        const query = path === '/conversations' ? 'ConversationsQuery' : path === '/contacts' ? 'ContactDirectoryQuery' : path === '/summary' ? 'SummaryQuery'
           : path === '/conversations/{conversationId}/search' ? 'MessageSearchQuery'
             : path === '/profiles/inheritance' ? 'ProfileInheritanceQuery'
               : path === '/conversations/{conversationId}/outbound-reconciliations' ? 'OutboundReconciliationQuery' : 'MessagesQuery';
@@ -219,6 +224,10 @@ test('entities and snapshots roundtrip JSON with explicit nullable fields', () =
     ['ConversationsResponse', { items: [conversation], nextCursor: null, snapshot: cursor }],
     ['ConversationResponse', { conversation, channelCapabilities: { historySync: false, attachments: false, reply: true, edit: false, deliveryReceipt: false, readReceipt: false }, snapshot: cursor }],
     ['MessagesResponse', { items: [message], nextCursor: null, snapshot: cursor }],
+    ['ContactDirectoryItem', directoryItem],
+    ['ContactDirectoryResponse', { items: [directoryItem], nextCursor: null, snapshot: cursor }],
+    ['ContactDirectoryQuery', {}],
+    ['ContactDirectoryQuery', { search: 'ana', accessPolicy: 'allowed', soloSinConversacion: true, limit: 10 }],
   ];
   for (const [name, value] of cases) accept(name, JSON.parse(JSON.stringify(value)));
   const noProviderId = { ...message, providerMessageId: null, deduplicationQuality: 'unknown' };
@@ -234,6 +243,16 @@ test('entities and snapshots roundtrip JSON with explicit nullable fields', () =
   reject('Conversation', { ...conversation, identityFallback: { kind: 'lid', value: '272048244940855@lid' } });
   reject('Conversation', { ...conversation, identityFallback: { kind: 'telegram_chat_id', value: '123456' } });
   reject('Message', { ...message, raw: { secret: 'DO_NOT_ECHO' } });
+  reject('ContactDirectoryItem', { ...directoryItem, contactPhone: '56912345678@s.whatsapp.net' });
+  reject('ContactDirectoryItem', { ...directoryItem, identityFallback: { kind: 'lid', value: '272048244940855@lid' } });
+  reject('ContactDirectoryItem', { ...directoryItem, profileKey: 'invalid key' });
+  reject('ContactDirectoryItem', { ...directoryItem, key: 'whatsapp:56912345678' });
+  const withoutConversation = { ...directoryItem }; delete withoutConversation.conversationId;
+  reject('ContactDirectoryItem', withoutConversation);
+  accept('ContactDirectoryItem', { ...directoryItem, displayName: null, contactPhone: null, identityFallback: { kind: 'lid', value: '272048244940855' } });
+  reject('ContactDirectoryQuery', { search: '' });
+  reject('ContactDirectoryQuery', { soloSinConversacion: 'true' });
+  reject('ContactDirectoryQuery', { accessPolicy: 'permitido' });
   reject('Identity', { ...identity, key: { ...key, token: 'DO_NOT_ECHO' } });
 });
 

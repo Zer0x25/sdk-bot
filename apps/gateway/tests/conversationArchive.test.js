@@ -574,6 +574,111 @@ test('v1 conversation search matches names, archived phones and LIDs without exp
     assert.ok(!JSON.stringify(byLid).includes('@lid'));
 });
 
+test('v1 contact directory merges agenda rows with archived conversations without exposing raw identities', async t => {
+    const { archive } = await fixture(t);
+    const [ana] = await archive.ingestBatch([message(key('56911111111@s.whatsapp.net'), 'directory-ana',
+        { occurredAt: '2026-01-02T00:00:00.000Z' })]);
+    saveContactsDB({
+        'whatsapp:56911111111': { phone: '56911111111', lid: '272048244940801', savedName: 'Ana', estado: 'neutro', perfil: 'ventas' },
+        'whatsapp:56922222222': { phone: '56922222222', lid: '272048244940802', savedName: 'Carla Agenda', estado: 'ignorado', perfil: 'default', isContact: true },
+        'whatsapp:56933333333': { phone: '56933333333', lid: null, savedName: null, estado: 'permitido' },
+        dupUno: { phone: '56944444444', lid: null, savedName: 'Dup Uno', estado: 'neutro' },
+        dupDos: { phone: '56944444444', lid: null, savedName: 'Dup Dos', estado: 'neutro' },
+        'telegram:-1001234567890': { phone: null, lid: '-1001234567890', savedName: 'Admin Telegram', estado: 'neutro' }
+    });
+    const old = process.env.SDK_PANEL_GATEWAY_SECRET;
+    const secret = 'test-contact-directory-boundary-secret-32b';
+    process.env.SDK_PANEL_GATEWAY_SECRET = secret;
+    const bus = startInternalBus({ port: 0, archive });
+    await once(bus, 'listening');
+    const base = `http://127.0.0.1:${bus.address().port}`;
+    const actor = { id: actorId('operator:directory'), displayName: 'Operador', capabilities: ['conversations:read'] };
+    const otherActor = { id: actorId('operator:directory-other'), displayName: 'Otra persona', capabilities: ['conversations:read'] };
+    async function directory(path, signedActor = actor) {
+        const headers = signContext({ secret, actor: signedActor, requestId: randomUUID(), method: 'GET',
+            target: path, body: Buffer.alloc(0) });
+        return fetch(base + path, { headers });
+    }
+    async function list(path, signedActor) {
+        const response = await directory(path, signedActor);
+        assert.equal(response.status, 200, await response.clone().text());
+        return assertValid('ContactDirectoryResponse', await response.json());
+    }
+    t.after(async () => {
+        bus.closeAllConnections(); await new Promise(resolve => bus.close(resolve));
+        if (old === undefined) delete process.env.SDK_PANEL_GATEWAY_SECRET;
+        else process.env.SDK_PANEL_GATEWAY_SECRET = old;
+    });
+
+    const all = await list('/v1/contacts?limit=100');
+    assert.equal(all.items.length, 5);
+    const byName = new Map(all.items.map(item => [item.displayName, item]));
+    const anaItem = byName.get('Ana');
+    assert.equal(anaItem.id, ana.message.conversationId);
+    assert.equal(anaItem.conversationId, ana.message.conversationId);
+    assert.equal(anaItem.contactPhone, '56911111111');
+    assert.equal(anaItem.accessPolicy, 'neutral');
+    assert.equal(anaItem.profileKey, null);
+    assert.equal(anaItem.requiresReview, false);
+
+    const carla = byName.get('Carla Agenda');
+    assert.equal(carla.conversationId, null);
+    assert.match(carla.id, /^[0-9a-f-]{36}$/);
+    assert.notEqual(carla.id, anaItem.id);
+    assert.equal(carla.accessPolicy, 'ignored');
+    assert.equal(carla.profileKey, null);
+    assert.equal(carla.contactPhone, '56922222222');
+    assert.equal(carla.identityFallback, null);
+
+    const unnamed = all.items.find(item => item.contactPhone === '56933333333');
+    assert.equal(unnamed.displayName, null);
+    assert.deepEqual(unnamed.identityFallback, { kind: 'phone', value: '56933333333' });
+    assert.equal(unnamed.accessPolicy, 'allowed');
+    assert.equal(unnamed.conversationId, null);
+
+    const dups = all.items.filter(item => item.displayName && item.displayName.startsWith('Dup'));
+    assert.equal(dups.length, 2);
+    for (const dup of dups) {
+        assert.equal(dup.contactPhone, null);
+        assert.equal(dup.requiresReview, true);
+        assert.equal(dup.conversationId, null);
+    }
+
+    const raw = JSON.stringify(all);
+    assert.ok(!raw.includes('@s.whatsapp.net'));
+    assert.ok(!raw.includes('@lid'));
+    assert.ok(!raw.includes('Admin Telegram'));
+    assert.ok(!raw.includes('whatsapp:569'));
+
+    const secondRead = await list('/v1/contacts?limit=100');
+    assert.equal(secondRead.items.find(item => item.displayName === 'Carla Agenda').id, carla.id);
+
+    assert.deepEqual((await list('/v1/contacts?search=272048244940802')).items.map(item => item.displayName), ['Carla Agenda']);
+    assert.deepEqual((await list('/v1/contacts?search=' + encodeURIComponent('+56 9 2222 2222'))).items.map(item => item.displayName), ['Carla Agenda']);
+    assert.equal((await list('/v1/contacts?search=56922222222@s.whatsapp.net')).items.length, 0);
+    assert.equal((await list('/v1/contacts?soloSinConversacion=true&limit=100')).items.length, 4);
+    assert.deepEqual((await list('/v1/contacts?accessPolicy=ignored')).items.map(item => item.displayName), ['Carla Agenda']);
+
+    const collected = [];
+    let cursor = null;
+    do {
+        const page = await list('/v1/contacts?limit=2' + (cursor ? `&cursor=${cursor}` : ''));
+        collected.push(...page.items.map(item => item.id));
+        cursor = page.nextCursor;
+    } while (cursor);
+    assert.equal(collected.length, 5);
+    assert.equal(new Set(collected).size, 5);
+
+    const first = await list('/v1/contacts?limit=2');
+    const tampered = `${first.nextCursor[0] === 'A' ? 'B' : 'A'}${first.nextCursor.slice(1)}`;
+    assert.equal((await directory(`/v1/contacts?limit=2&cursor=${tampered}`)).status, 410);
+    assert.equal((await directory(`/v1/contacts?limit=2&cursor=${first.nextCursor}`, otherActor)).status, 410);
+    assert.equal((await directory('/v1/contacts', { ...actor, capabilities: [] })).status, 403);
+    assert.equal((await directory('/v1/contacts?limit=0')).status, 422);
+    assert.equal((await directory('/v1/contacts?soloSinConversacion=si')).status, 422);
+    assert.equal((await directory('/v1/contacts?cursor=x&cursor=y')).status, 422);
+});
+
 test('F6.2 and F7 summary migrations preserve v9 watermarks without replaying old messages', async t => {
     const { archive, dbPath } = await fixture(t);
     const [created] = await archive.ingestBatch([message()]);

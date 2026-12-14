@@ -320,6 +320,91 @@
         ]
       }
     },
+    "/contacts": {
+      "get": {
+        "operationId": "listContactDirectory",
+        "responses": {
+          "200": {
+            "description": "Página del directorio de agenda (con y sin conversación archivada) y watermark.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactDirectoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "410": {
+            "$ref": "#/components/responses/410"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "./schema.json#/$defs/ContactDirectoryQuery/properties/cursor"
+            },
+            "description": "Decodificar explícitamente parámetros; sin coerción de IDs."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "./schema.json#/$defs/ContactDirectoryQuery/properties/limit"
+            },
+            "description": "Decodificar explícitamente parámetros; sin coerción de IDs."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "./schema.json#/$defs/ContactDirectoryQuery/properties/search"
+            },
+            "description": "Decodificar explícitamente parámetros; sin coerción de IDs."
+          },
+          {
+            "name": "accessPolicy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "./schema.json#/$defs/ContactDirectoryQuery/properties/accessPolicy"
+            },
+            "description": "Decodificar explícitamente parámetros; sin coerción de IDs."
+          },
+          {
+            "name": "soloSinConversacion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "./schema.json#/$defs/ContactDirectoryQuery/properties/soloSinConversacion"
+            },
+            "description": "Decodificar explícitamente parámetros; sin coerción de IDs."
+          }
+        ]
+      }
+    },
     "/conversations/{conversationId}": {
       "get": {
         "operationId": "getConversation",
@@ -1471,6 +1556,15 @@
       },
       "ConversationsResponse": {
         "$ref": "./schema.json#/$defs/ConversationsResponse"
+      },
+      "ContactDirectoryItem": {
+        "$ref": "./schema.json#/$defs/ContactDirectoryItem"
+      },
+      "ContactDirectoryQuery": {
+        "$ref": "./schema.json#/$defs/ContactDirectoryQuery"
+      },
+      "ContactDirectoryResponse": {
+        "$ref": "./schema.json#/$defs/ContactDirectoryResponse"
       },
       "ConversationResponse": {
         "$ref": "./schema.json#/$defs/ConversationResponse"

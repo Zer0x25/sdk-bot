@@ -5,6 +5,7 @@ import type { Contract } from '@sdk-bot/contracts';
 import App, { createAppQueryClient } from '../../app/App';
 
 type Conversation = Contract<'Conversation'>;
+type ContactDirectoryItem = Contract<'ContactDirectoryItem'>;
 const conversationId = '11111111-1111-4111-8111-111111111111';
 const accountId = '22222222-2222-4222-8222-222222222222';
 const contactId = '33333333-3333-4333-8333-333333333333';
@@ -40,6 +41,24 @@ const lidOnlyConversation: Conversation = {
   displayName: null,
   identityFallback: { kind: 'lid', value: '272048244940855' },
   contactPhone: null
+};
+const agendaItem: ContactDirectoryItem = {
+  id: '99999999-9999-4999-8999-999999999999',
+  displayName: 'Carla Agenda',
+  contactPhone: '56922222222',
+  identityFallback: null,
+  accessPolicy: 'ignored',
+  profileKey: null,
+  conversationId: null,
+  requiresReview: false
+};
+const lidAgendaItem: ContactDirectoryItem = {
+  ...agendaItem,
+  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  displayName: null,
+  contactPhone: null,
+  identityFallback: { kind: 'lid', value: '272048244940802' },
+  accessPolicy: 'neutral'
 };
 const snapshot = { dataEpoch: '44444444-4444-4444-8444-444444444444', seq: '2' };
 
@@ -95,6 +114,12 @@ function installContactsApi(canWrite: boolean, paginate = false) {
       };
       return jsonResponse({ conversation: currentConversation });
     }
+    if (url.pathname === '/api/v1/contacts') {
+      if (url.searchParams.get('search') === '272048244940802') {
+        return jsonResponse({ items: [lidAgendaItem], nextCursor: null, snapshot });
+      }
+      return jsonResponse({ items: [agendaItem], nextCursor: null, snapshot });
+    }
     if (url.pathname === '/api/v1/conversations') {
       if (url.searchParams.get('search') === '272048244940855') {
         return jsonResponse({ items: [lidOnlyConversation], nextCursor: null, snapshot });
@@ -131,7 +156,7 @@ describe('contact management', () => {
     expect(await screen.findByRole('heading', { name: 'Contactos' })).toBeInTheDocument();
     expect(await screen.findByText('Ana Pérez')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /Ana Pérez/ })).getByText('WhatsApp')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Contacto' })).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader', { name: 'Contacto' })).toHaveLength(2);
     const contactRow = screen.getByRole('row', { name: /Ana Pérez/ });
     expect(within(contactRow).getByText('WhatsApp').closest('td')).toHaveAttribute('data-label', 'Canal');
     expect(within(contactRow).getByRole('combobox', { name: 'Permiso de Ana Pérez' }).closest('td'))
@@ -190,6 +215,31 @@ describe('contact management', () => {
       const url = new URL(String(input), 'http://panel.local');
       return url.pathname === '/api/v1/conversations' && url.searchParams.get('search') === '272048244940855';
     })).toBe(true);
+  });
+
+  it('lists agenda contacts without conversation read-only and searches the directory', async () => {
+    const user = userEvent.setup();
+    const fetchMock = installContactsApi(false);
+    renderContacts();
+
+    expect(await screen.findByRole('heading', { name: 'Agenda sin conversación' })).toBeInTheDocument();
+    expect(await screen.findByText('Carla Agenda')).toBeInTheDocument();
+    const agendaRegion = screen.getByRole('region', { name: 'Lista de contactos de agenda' });
+    expect(within(agendaRegion).getByText('56922222222')).toBeInTheDocument();
+    expect(within(agendaRegion).getByText('Ignorado')).toBeInTheDocument();
+    expect(within(agendaRegion).getByText('Por defecto')).toBeInTheDocument();
+    expect(within(agendaRegion).queryByRole('combobox')).not.toBeInTheDocument();
+    expect(within(agendaRegion).queryByRole('link', { name: 'Abrir chat' })).not.toBeInTheDocument();
+    expect(within(agendaRegion).queryByText('56922222222@s.whatsapp.net')).not.toBeInTheDocument();
+
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar contactos' }), '272048244940802');
+    expect(await screen.findByText('LID · 272048244940802')).toBeInTheDocument();
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => {
+      const url = new URL(String(input), 'http://panel.local');
+      return url.pathname === '/api/v1/contacts'
+        && url.searchParams.get('search') === '272048244940802'
+        && url.searchParams.get('soloSinConversacion') === 'true';
+    })).toBe(true));
   });
 
   it('loads more contacts inside the contact list when scrolling to its end', async () => {

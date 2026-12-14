@@ -8,6 +8,7 @@ const { createAiRouter } = require('./sessionApiAi');
 const { createProfilesRouter } = require('./sessionApiProfiles');
 const { createEventStream } = require('./sessionApiEvents');
 const { createConversationsRouter } = require('./sessionApiConversations');
+const { createContactsRouter } = require('./sessionApiContacts');
 
 const PAGE_SCAN = 250;
 const PAGE_SCAN_MAX = 5000;
@@ -17,7 +18,7 @@ const CAPABILITIES = {
 };
 
 function capabilityFor(method, pathname) {
-    if (method === 'GET' && (/^\/v1\/(session|accounts|profiles(?:\/inheritance)?|summary|conversations(?:\/[^/]+(?:\/(?:messages|pending-resume|outbound-reconciliations|search))?)?|operations\/[^/]+|events)$/.test(pathname)
+    if (method === 'GET' && (/^\/v1\/(session|accounts|contacts|profiles(?:\/inheritance)?|summary|conversations(?:\/[^/]+(?:\/(?:messages|pending-resume|outbound-reconciliations|search))?)?|operations\/[^/]+|events)$/.test(pathname)
         || /^\/v1\/attachments\/[0-9a-f-]{36}$/.test(pathname))) return 'conversations:read';
     if (method === 'POST' && /^\/v1\/conversations\/[^/]+\/(takeover|release)$/.test(pathname)) return 'control:write';
     if (method === 'POST' && /^\/v1\/conversations\/[^/]+\/assistance$/.test(pathname)) return 'admin:write';
@@ -83,9 +84,11 @@ function parseQuery(req, contract) {
     const url = currentUrl(req);
     const allowed = contract === 'ConversationsQuery'
         ? new Set(['cursor', 'limit', 'channel', 'accountId', 'automationMode', 'lifecycle', 'unreadOnly', 'search'])
-        : contract === 'SummaryQuery' ? new Set(['from', 'to'])
-            : contract === 'MessageSearchQuery' ? new Set(['query', 'cursor', 'limit'])
-                : contract === 'ProfileInheritanceQuery' ? new Set(['cursor', 'limit']) : new Set(['cursor', 'limit']);
+        : contract === 'ContactDirectoryQuery'
+            ? new Set(['cursor', 'limit', 'search', 'accessPolicy', 'soloSinConversacion'])
+            : contract === 'SummaryQuery' ? new Set(['from', 'to'])
+                : contract === 'MessageSearchQuery' ? new Set(['query', 'cursor', 'limit'])
+                    : contract === 'ProfileInheritanceQuery' ? new Set(['cursor', 'limit']) : new Set(['cursor', 'limit']);
     const values = new Map();
     for (const [key, value] of url.searchParams) {
         if (!allowed.has(key) || values.has(key)) throw invalid();
@@ -102,13 +105,18 @@ function parseQuery(req, contract) {
         if (!/^[1-9][0-9]*$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw invalid();
         result.limit = Number(raw);
     }
-    for (const key of ['channel', 'accountId', 'automationMode', 'lifecycle', 'search', 'query']) {
+    for (const key of ['channel', 'accountId', 'automationMode', 'lifecycle', 'search', 'query', 'accessPolicy']) {
         if (values.has(key)) result[key] = values.get(key);
     }
     if (values.has('unreadOnly')) {
         const value = values.get('unreadOnly');
         if (value !== 'true' && value !== 'false') throw invalid();
         result.unreadOnly = value === 'true';
+    }
+    if (values.has('soloSinConversacion')) {
+        const value = values.get('soloSinConversacion');
+        if (value !== 'true' && value !== 'false') throw invalid();
+        result.soloSinConversacion = value === 'true';
     }
     if (!validate(contract, result).valid) throw invalid();
     return result;
@@ -435,6 +443,10 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
         getProfiles, getPolicy, archive, send, invalid, parseQuery, safeString, rejectQuery,
         encodeCursor, decodeCursor, requireEpoch
     });
+    const routeContacts = createContactsRouter({
+        archive, getContacts, send, invalid, parseQuery, encodeCursor, decodeCursor, requireEpoch,
+        stableHash, contactProjection, safeString, phoneDigits, searchExpression
+    });
     const routeConversations = createConversationsRouter({
         archive, getContacts, getPolicy, getChannelStatus, controlService, getAdapter,
         assistConversation, attachmentStore, readRevisions,
@@ -514,6 +526,7 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                 return send(res, 200, body, context.requestId);
             }
             if (req.method === 'GET' && (pathname === '/v1/profiles' || pathname === '/v1/profiles/inheritance')) return routeProfiles(req, res, context, pathname);
+            if (pathname === '/v1/contacts') return await routeContacts(req, res, context, pathname);
             if (req.method === 'GET' && pathname === '/v1/summary') {
                 const query = parseQuery(req, 'SummaryQuery');
                 const body = assertValid('SummaryResponse', await archive.summary(query));
