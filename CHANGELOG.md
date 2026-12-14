@@ -5,6 +5,14 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.10.0](https://github.com/Zer0x25/sdk-bot/compare/v0.9.1...v0.10.0) (2026-12-14)
+
+
+### Features
+
+* **panel:** diagnostico restante del dashboard legacy en Sistema (F7.6.1) ([9da7868](https://github.com/Zer0x25/sdk-bot/commit/9da7868691c205257800a9dcafe1731dd3310bff))
+* **panel:** diagnóstico restante del dashboard legacy en Sistema (F7.6.1) ([1f68e79](https://github.com/Zer0x25/sdk-bot/commit/1f68e79c7a540c4814e86a300821e8e6ef05c65e))
+
 ## [0.9.1](https://github.com/Zer0x25/sdk-bot/compare/v0.9.0...v0.9.1) (2026-12-14)
 
 
