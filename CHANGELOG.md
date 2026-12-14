@@ -5,6 +5,14 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.14.1](https://github.com/Zer0x25/sdk-bot/compare/v0.14.0...v0.14.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **code-scanning:** fixes del triaje (esc, suppress, imports, calidad JS) ([b00c32e](https://github.com/Zer0x25/sdk-bot/commit/b00c32e2593a4779658a384169c6bc3d0c7ce6cb))
+* **code-scanning:** fixes del triaje de CodeQL ([fde79b9](https://github.com/Zer0x25/sdk-bot/commit/fde79b9242ebd5c4e02caae87dac8f8550bac17d))
+
 ## [0.14.0](https://github.com/Zer0x25/sdk-bot/compare/v0.13.0...v0.14.0) (2026-12-14)
 
 
