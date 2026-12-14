@@ -5,6 +5,16 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.9.0](https://github.com/Zer0x25/sdk-bot/compare/v0.8.0...v0.9.0) (2026-12-14)
+
+
+### Features
+
+* **gateway:** [@ts-check](https://github.com/ts-check) en worker.js (cierre del diferido de M4) ([360e2ff](https://github.com/Zer0x25/sdk-bot/commit/360e2ff28e0016a2f5399f8d87b450a5d59995b0))
+* **gateway:** [@ts-check](https://github.com/ts-check) en worker.js (cierre del diferido de M4) ([46b861b](https://github.com/Zer0x25/sdk-bot/commit/46b861b6195dff1e57e67851f5510b02b2a55b15))
+* **panel:** typecheck del servidor JS en CI (cierre del diferido de M4) ([75a8967](https://github.com/Zer0x25/sdk-bot/commit/75a896778a9a9f1612d2bcbd4f8b92e6a27cc8a9))
+* **panel:** typecheck del servidor JS en CI (cierre del diferido de M4) ([a1dce24](https://github.com/Zer0x25/sdk-bot/commit/a1dce24d0a198ca55d1b5e43745dade3dc3dc177))
+
 ## [0.8.0](https://github.com/Zer0x25/sdk-bot/compare/v0.7.0...v0.8.0) (2026-12-14)
 
 
