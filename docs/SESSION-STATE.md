@@ -4275,3 +4275,63 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Límite**: la edición sigue pendiente (F7.6.4, provisión al editar). En el
   legacy, editar un contacto sin conversación continúa devolviendo 404 hasta
   retirar `/`.
+
+## Edición de agenda con provisión (F7.6.4, 2026-12-14)
+
+- **Unidad**: editar permiso/perfil de los contactos de agenda sin
+  conversación desde React, provisionando conversación+control en SQLite al
+  primer cambio. Decisión del operador (2026-12-14); el JSON nunca es
+  autoridad de control.
+- **Contratos**: nuevos `UpdateContactDirectoryRequest` y
+  `UpdateContactDirectoryResponse` + `PATCH /contacts/{contactId}` en
+  OpenAPI; tipos regenerados y copia instalada en gateway/panel (`npm ci` en
+  ambos). El proxy del panel valida la respuesta contra el contrato.
+  Contratos raíz 24/24 (acepta acceso/perfil/cuenta; rechaza sin cambios,
+  solo-cuenta, valores inválidos y campos desconocidos).
+- **Backend**: `PATCH /v1/contacts/{id}` (capacidad `conversations:write`,
+  `Idempotency-Key` obligatorio). El `id` acepta el visible del directorio y
+  el UUID determinista de agenda. Con conversación vinculada delega en
+  `ControlService.updateConversation` con la versión vigente. Sin
+  conversación, el RPC transaccional `provisionContactConversation` del
+  worker crea contacto, conversación y las identidades exactas de la fila
+  (teléfono→`whatsapp_jid`, LID→`whatsapp_lid`, sin alias) con el estado
+  pedido y emite `control.changed`; si una identidad ya pertenece a otra
+  conversación en la cuenta elegida devuelve 409 `IDENTITY_AMBIGUOUS`.
+  Cuenta: la indicada o la única de WhatsApp; con varias sin `accountId`,
+  409. En revisión (identidad duplicada/conflicto), 409 sin editar. El
+  perfil explícito se valida contra el inventario; el heredado de la agenda
+  se conserva sin validar. Repetir
+  la solicitud original tras provisionar resuelve por el id de agenda y no
+  duplica conversación ni versión. Baseline de complejidad del worker:
+  104→105 por el nuevo caso `dispatch` del RPC.
+- **UI**: la sección «Agenda sin conversación» muestra selects de permiso y
+  perfil (componentes compartidos con la tabla de conversaciones) cuando el
+  actor puede escribir y el contacto no requiere revisión; envía la única
+  cuenta de WhatsApp como `accountId` cuando existe exactamente una. Al
+  guardar se invalidan ambas listas de Contactos y la bandeja.
+- **Pruebas**: `controlService.test.js` con un caso nuevo por ruta API
+  (delegación vinculada, provisión con teléfono+LID, repetición idempotente
+  sin duplicar, convergencia al primer mensaje ingestado con el estado
+  provisionado, 409 duplicado, 404 desconocido, 422 sin clave/solo-cuenta/
+  perfil inexistente, 403 solo lectura, 409 multi-cuenta sin `accountId` y
+  provisión con cuenta explícita; respuestas sin JIDs ni claves).
+  `ContactsPage.test.tsx` 6/6 (edición de agenda con provisión: PATCH con
+  `accountId` de la única cuenta e `Idempotency-Key`; segundo cambio por el
+  nuevo id de conversación). Suites enfocadas gateway de control+archivo:
+  36/36. Baselines de raíz en verde: `check:dup`, `check:deadcode`,
+  `check:complexity`.
+- **Check completo**: `npm run check` del Gateway en verde: Panel 153/153
+  (17 ficheros), lint, typecheck React/servidor, build Vite y Gateway 692/692.
+- **Verificación en vivo (2026-12-14)**: gateway y panel reconstruidos en el
+  stack Docker local; WhatsApp `open`, ambos healthy, `/inbox/contacts` 200 y
+  0 errores en logs. Sin mutaciones reales: el directorio sigue en 721 filas
+  (717 sin conversación antes y después); PATCH con id desconocido → 404,
+  con `accountId` inexistente → 404 sin provisionar, cuerpo vacío → 422 y
+  sin `Idempotency-Key` → 422; ninguna respuesta contiene JIDs. La sección
+  Agenda renderiza selects de permiso/perfil en la primera página (50).
+  Pestaña cerrada.
+- **Límite**: la provisión en vivo solo debe probarse con un contacto elegido
+  por el operador (es una mutación real sobre SQLite); esa comprobación
+  manual queda pendiente a elección del operador. El legacy sigue
+  devolviendo 404 para contactos sin conversación hasta retirar `/`; el
+  botón Telegram de prueba sigue siendo el único bloqueo de retiro.

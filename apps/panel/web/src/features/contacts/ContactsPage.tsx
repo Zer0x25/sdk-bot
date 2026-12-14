@@ -9,11 +9,15 @@ import {
   getContactDirectory,
   getConversations,
   PanelApiError,
+  updateContactDirectory,
   updateConversationSettings,
+  type AutomationProfilesResponse,
   type Channel,
+  type ContactDirectoryResponse,
   type Conversation,
   type ConversationControl,
   type PageCursor,
+  type UpdateContactDirectoryRequest,
   type UpdateConversationRequest
 } from '../inbox/api';
 import { useInfiniteScroll } from '../../shared/useInfiniteScroll';
@@ -22,6 +26,43 @@ import { contactDisplayLabel } from '../inbox/contactDisplayLabel';
 type ContactUpdate =
   | { conversation: Conversation; kind: 'access'; value: ConversationControl['accessPolicy'] }
   | { conversation: Conversation; kind: 'profile'; value: string | null };
+
+type AgendaContact = ContactDirectoryResponse['items'][number];
+type AgendaUpdate =
+  | { item: AgendaContact; kind: 'access'; value: ConversationControl['accessPolicy'] }
+  | { item: AgendaContact; kind: 'profile'; value: string | null };
+
+function AccessPolicySelect({ label, value, disabled, onChange }: {
+  label: string;
+  value: ConversationControl['accessPolicy'];
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <select aria-label={`Permiso de ${label}`} value={value} disabled={disabled}
+      onChange={event => onChange(event.currentTarget.value)}>
+      <option value="neutral">Neutro</option><option value="allowed">Permitido</option><option value="ignored">Ignorado</option>
+    </select>
+  );
+}
+
+function ProfileSelect({ label, profileKey, profiles, profileExists, disabled, onChange }: {
+  label: string;
+  profileKey: string | null;
+  profiles: AutomationProfilesResponse['items'];
+  profileExists: boolean;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <select aria-label={`Perfil IA de ${label}`} value={profileKey || ''} disabled={disabled}
+      onChange={event => onChange(event.currentTarget.value)}>
+      <option value="">Heredar del sistema</option>
+      {profileKey && !profileExists && <option value={profileKey}>{profileKey} (no disponible)</option>}
+      {profiles.map(profile => <option key={profile.key} value={profile.key}>{profile.name}</option>)}
+    </select>
+  );
+}
 
 const channelLabels: Record<Channel, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram' };
 const accessLabels: Record<ConversationControl['accessPolicy'], string> = {
@@ -125,6 +166,27 @@ export function ContactsPage() {
     }
   });
 
+  const agendaMutation = useMutation({
+    mutationFn: ({ item, kind, value }: AgendaUpdate) => {
+      const request: UpdateContactDirectoryRequest = kind === 'access'
+        ? { accessPolicy: value as ConversationControl['accessPolicy'] }
+        : { profileKey: value as string | null };
+      const whatsappAccounts = (accountsQuery.data?.items ?? []).filter(account => account.channel === 'whatsapp');
+      return updateContactDirectory(item.id, whatsappAccounts.length === 1
+        ? { ...request, accountId: whatsappAccounts[0].id }
+        : request);
+    },
+    onSuccess: () => {
+      setUpdateError(null);
+      void queryClient.invalidateQueries({ queryKey: ['contacts'] });
+      void queryClient.invalidateQueries({ queryKey: ['inbox'] });
+    },
+    onError: error => {
+      setUpdateError(asError(error).message);
+      void queryClient.invalidateQueries({ queryKey: ['contacts'] });
+    }
+  });
+
   const conversations = conversationsQuery.data?.pages.flatMap(page => page.items) ?? [];
   const canManage = sessionQuery.data?.actor.capabilities.includes('conversations:write') === true;
   const busyFor = (conversationId: string) => updateMutation.isPending
@@ -137,6 +199,18 @@ export function ContactsPage() {
 
   function saveProfile(conversation: Conversation, value: string) {
     updateMutation.mutate({ conversation, kind: 'profile', value: value || null });
+  }
+
+  const agendaBusyFor = (itemId: string) => agendaMutation.isPending
+    && agendaMutation.variables?.item.id === itemId;
+
+  function saveAgendaAccess(item: AgendaContact, value: string) {
+    if (!['allowed', 'ignored', 'neutral'].includes(value)) return;
+    agendaMutation.mutate({ item, kind: 'access', value: value as ConversationControl['accessPolicy'] });
+  }
+
+  function saveAgendaProfile(item: AgendaContact, value: string) {
+    agendaMutation.mutate({ item, kind: 'profile', value: value || null });
   }
 
   function retryNextPage() {
@@ -231,19 +305,13 @@ export function ContactsPage() {
                     </th>
                     <td data-label="Canal">{account ? channelLabels[account.channel] : 'No disponible'}</td>
                     <td data-label="Permiso">{canManage ? (
-                      <select aria-label={`Permiso de ${label}`} value={conversation.control.accessPolicy}
-                        disabled={busy} onChange={event => saveAccess(conversation, event.currentTarget.value)}>
-                        <option value="neutral">Neutro</option><option value="allowed">Permitido</option><option value="ignored">Ignorado</option>
-                      </select>
+                      <AccessPolicySelect label={label} value={conversation.control.accessPolicy} disabled={busy}
+                        onChange={value => saveAccess(conversation, value)} />
                     ) : accessLabels[conversation.control.accessPolicy]}</td>
                     <td data-label="Perfil IA">{canManage ? (
-                      <select aria-label={`Perfil IA de ${label}`} value={profileKey || ''}
+                      <ProfileSelect label={label} profileKey={profileKey} profiles={profiles} profileExists={profileExists}
                         disabled={busy || profilesQuery.isPending || profilesQuery.isError}
-                        onChange={event => saveProfile(conversation, event.currentTarget.value)}>
-                        <option value="">Heredar del sistema</option>
-                        {profileKey && !profileExists && <option value={profileKey}>{profileKey} (no disponible)</option>}
-                        {profiles.map(profile => <option key={profile.key} value={profile.key}>{profile.name}</option>)}
-                      </select>
+                        onChange={value => saveProfile(conversation, value)} />
                     ) : profileKey || 'Heredado del sistema'}</td>
                     <td data-label="Conversación"><Link className="contacts-open-link" to={`/${conversation.id}`}>
                       <MessageCircleMore aria-hidden="true" size={15} /> Abrir chat
@@ -274,7 +342,7 @@ export function ContactsPage() {
       {channel !== 'telegram' && (
         <section className="agenda-section" aria-labelledby="agenda-title">
           <h2 id="agenda-title">Agenda sin conversación</h2>
-          <p className="contacts-subtitle">Contactos de la agenda que todavía no tienen una conversación archivada. Solo consulta: no se puede cambiar su permiso ni su perfil desde aquí.</p>
+          <p className="contacts-subtitle">Contactos de la agenda que todavía no tienen una conversación archivada. Al cambiar su permiso o perfil se crea su conversación archivada con ese estado.</p>
 
           {agendaQuery.isPending && <div className="contacts-state" role="status">Cargando agenda…</div>}
           {agendaQuery.isError && !agendaQuery.data && (
@@ -296,6 +364,11 @@ export function ContactsPage() {
                 </tr></thead>
                 <tbody>{agendaItems.map(item => {
                   const label = contactDisplayLabel(item);
+                  const busy = agendaBusyFor(item.id);
+                  const editable = canManage && !item.requiresReview;
+                  const profiles = profilesQuery.data?.items ?? [];
+                  const profileExists = item.profileKey === null || profiles.some(profile => profile.key === item.profileKey)
+                    || item.profileKey === (sessionQuery.data?.policy.globalProfileKey ?? 'default');
                   return (
                     <tr key={item.id}>
                       <th scope="row">
@@ -303,8 +376,15 @@ export function ContactsPage() {
                         {item.requiresReview && <span className="contacts-review">Requiere revisión</span>}
                       </th>
                       <td data-label="Teléfono">{item.contactPhone || '—'}</td>
-                      <td data-label="Permiso">{accessLabels[item.accessPolicy]}</td>
-                      <td data-label="Perfil IA">{item.profileKey || 'Por defecto'}</td>
+                      <td data-label="Permiso">{editable ? (
+                        <AccessPolicySelect label={label} value={item.accessPolicy} disabled={busy}
+                          onChange={value => saveAgendaAccess(item, value)} />
+                      ) : accessLabels[item.accessPolicy]}</td>
+                      <td data-label="Perfil IA">{editable ? (
+                        <ProfileSelect label={label} profileKey={item.profileKey} profiles={profiles} profileExists={profileExists}
+                          disabled={busy || profilesQuery.isPending || profilesQuery.isError}
+                          onChange={value => saveAgendaProfile(item, value)} />
+                      ) : item.profileKey || 'Por defecto'}</td>
                     </tr>
                   );
                 })}</tbody>

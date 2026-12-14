@@ -256,6 +256,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/contacts/{contactId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateContactDirectory"];
+        trace?: never;
+    };
     "/conversations": {
         parameters: {
             query?: never;
@@ -1591,6 +1607,20 @@ export interface components {
          */
         Timestamp: string;
         unreadOnly: boolean;
+        /** @description Edita permiso o perfil de un contacto de la agenda por su id de directorio. Si el contacto ya tiene conversación archivada, actualiza su control SQLite; si no tiene, el primer cambio provisiona conversación y control en SQLite con las identidades exactas de la agenda. Idempotency-Key obligatorio: repetir la misma solicitud devuelve el mismo contacto sin duplicar la conversación. null en profileKey hereda el perfil global. */
+        UpdateContactDirectoryRequest: {
+            accessPolicy?: components["schemas"]["AccessPolicy"];
+            /** @description Cuenta de WhatsApp destino; solo se usa al provisionar un contacto sin conversación cuando hay varias cuentas. */
+            accountId?: components["schemas"]["Id"];
+            profileKey?: string | null;
+        } | {
+            accessPolicy: components["schemas"]["AccessPolicy"];
+        } | {
+            profileKey: string | null;
+        };
+        UpdateContactDirectoryResponse: {
+            item: components["schemas"]["ContactDirectoryItem"];
+        };
         /** @description CAS por controlVersion; se requiere al menos un cambio de ciclo, acceso o perfil. null en profileKey hereda el perfil global. */
         UpdateConversationRequest: {
             accessPolicy?: components["schemas"]["AccessPolicy"];
@@ -2145,6 +2175,41 @@ export interface operations {
             404: components["responses"]["404"];
             409: components["responses"]["409"];
             410: components["responses"]["410"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    updateContactDirectory: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Id de directorio: conversación archivada vinculada o UUID determinista de la fila de agenda. */
+                contactId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateContactDirectoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Contacto de agenda actualizado; tras provisionar, ya vinculado a su conversación archivada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateContactDirectoryResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            409: components["responses"]["409"];
             422: components["responses"]["422"];
             503: components["responses"]["503"];
         };

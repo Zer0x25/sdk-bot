@@ -5,6 +5,14 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.13.0](https://github.com/Zer0x25/sdk-bot/compare/v0.12.0...v0.13.0) (2026-12-14)
+
+
+### Features
+
+* **panel:** editar permiso/perfil de agenda con provision en SQLite (F7.6.4) ([25ff042](https://github.com/Zer0x25/sdk-bot/commit/25ff042960140a40fda29873f6e93e5c08090c19))
+* **panel:** editar permiso/perfil de agenda con provisión en SQLite (F7.6.4) ([7da6190](https://github.com/Zer0x25/sdk-bot/commit/7da619028bd660f2c7c168de527c07bd2819b137))
+
 ## [0.12.0](https://github.com/Zer0x25/sdk-bot/compare/v0.11.0...v0.12.0) (2026-12-14)
 
 

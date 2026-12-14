@@ -810,6 +810,80 @@ function bindAlias(input) {
     // Two already independent histories are quarantined, never silently merged.
     return { status: 'linked', identity: lookup(input.alias) };
 }
+const PROVISION_IDENTITY_SHAPES = {
+    whatsapp_jid: /^[1-9][0-9]{1,14}@s\.whatsapp\.net$/,
+    whatsapp_lid: /^[1-9][0-9]{0,31}@lid$/
+};
+/** Primer cambio de un contacto de agenda sin conversacion (F7.6.4): garantiza
+ * conversacion+control SQLite con las identidades exactas indicadas, sin
+ * inventar alias. Idempotente por identidad: si ya existe, aplica el estado
+ * deseado como actualizacion absoluta (repetir la solicitud no duplica). */
+function provisionContactConversation(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) fail('INVALID_PROVISION_REQUEST');
+    assertValid('Id', input.actorId);
+    assertValid('Id', input.accountId);
+    if (!['allowed','ignored','neutral'].includes(input.accessPolicy)) fail('INVALID_ACCESS_POLICY');
+    if (input.profileKey !== null && (typeof input.profileKey !== 'string'
+        || !/^[A-Za-z0-9_.-]{1,80}$/.test(input.profileKey))) fail('INVALID_PROFILE_KEY');
+    if (typeof input.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(input.idempotencyKey)) {
+        fail('INVALID_IDEMPOTENCY_KEY');
+    }
+    const identities = input.identities;
+    if (!Array.isArray(identities) || !identities.length || identities.length > 2) fail('INVALID_PROVISION_REQUEST');
+    const kinds = new Set();
+    for (const identity of identities) {
+        const shape = PROVISION_IDENTITY_SHAPES[identity?.kind];
+        if (!shape || typeof identity.exactValue !== 'string' || !shape.test(identity.exactValue)
+            || kinds.has(identity.kind)) fail('INVALID_PROVISION_REQUEST');
+        kinds.add(identity.kind);
+    }
+    const account = one('SELECT channel FROM accounts WHERE id=?', input.accountId);
+    if (!account || account.channel !== 'whatsapp') fail('ACCOUNT_MISMATCH');
+
+    const found = identities.map(identity => lookup({ accountId: input.accountId,
+        channel: 'whatsapp', kind: identity.kind, exactValue: identity.exactValue }));
+    const conversationIds = new Set(found.filter(Boolean).map(row => row.conversation_id));
+    if (conversationIds.size > 1) fail('IDENTITY_AMBIGUOUS');
+    const now = new Date().toISOString();
+
+    if (conversationIds.size === 1) {
+        const conversationId = [...conversationIds][0];
+        const current = controlState(conversationId);
+        const ignored = input.accessPolicy === 'ignored';
+        const result = writeControlState({ conversationId, actorId: input.actorId,
+            expectedVersion: current.controlVersion, state: { ...current,
+                accessPolicy: input.accessPolicy,
+                automationMode: ignored ? 'off' : current.automationMode === 'human' ? 'human' : 'ai',
+                ownerId: ignored ? null : current.ownerId,
+                takenAt: ignored ? null : current.takenAt,
+                handoffReason: ignored ? null : current.handoffReason,
+                profileKey: input.profileKey } });
+        if (result.status === 'human_send_in_flight') fail('CONTROL_HUMAN_SEND_IN_FLIGHT');
+        return { status: 'existing', conversationId, accountId: input.accountId,
+            control: result.control ?? controlState(conversationId), event: result.event ?? null };
+    }
+
+    const contactId = randomUUID(), conversationId = randomUUID(), canonicalId = randomUUID();
+    run('INSERT INTO contacts VALUES(?,?)', contactId, input.accountId);
+    run(`INSERT INTO conversations(id,account_id,contact_id,canonical_id,access_policy,automation_mode,profile_key)
+        VALUES(?,?,?,?,?,?,?)`, conversationId, input.accountId, contactId, canonicalId,
+    input.accessPolicy, input.accessPolicy === 'ignored' ? 'off' : 'ai', input.profileKey);
+    identities.forEach((identity, index) => {
+        run('INSERT INTO identities VALUES(?,?,?,?,?,?,?)', index === 0 ? canonicalId : randomUUID(),
+            input.accountId, 'whatsapp', identity.kind, identity.exactValue,
+            canonicalId, conversationId);
+    });
+    const cursor = snapshot();
+    cursor.seq = String(BigInt(cursor.seq) + 1n);
+    const event = assertValid('Event', { schemaVersion: 1, cursor, type: 'control.changed', occurredAt: now,
+        data: { conversationId, aggregateVersion: '1', controlVersion: '1' } });
+    run('INSERT INTO events(seq,conversation_id,message_id,created_at,actor_id,payload) VALUES(?,?,?,?,?,?)',
+        cursor.seq, conversationId, null, now, input.actorId, JSON.stringify(event));
+    run('UPDATE archive_meta SET seq=? WHERE id=1', cursor.seq);
+    pruneRetainedEvents();
+    return { status: 'created', conversationId, accountId: input.accountId,
+        control: controlState(conversationId), event };
+}
 function stable(value) {
     if (value === null || typeof value !== 'object') return JSON.stringify(value);
     if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
@@ -1743,6 +1817,7 @@ function dispatch(method, input) {
         case 'completeControlTakeover': return transaction(() => completeControlTakeover(input));
         case 'controlOperation': return controlOperation(input);
         case 'pendingControlOperations': return pendingControlOperations();
+        case 'provisionContactConversation': return transaction(() => provisionContactConversation(input));
         case 'controlTargets': return controlTargets(input);
         case 'controlByIdentity': return controlByIdentity(input);
         case 'beginOutboundIntent': return transaction(() => beginOutboundIntent(input));
@@ -1813,6 +1888,7 @@ function committedEvents(method, value) {
     if (['updateTranscription','editProviderMessage','deleteProviderMessage'].includes(method) && value?.event) return [value.event];
     if (['registerAttachment','markAttachmentCaptureFailed','markAttachmentUnavailable','expireAttachment'].includes(method) && value?.event) return [value.event];
     if (method === 'writeControlState' && value?.event) return [value.event];
+    if (method === 'provisionContactConversation' && value?.event) return [value.event];
     if (method === 'clearAIContext' && value?.event) return [value.event];
     if (method === 'writeControlPolicy' && value?.event) return [value.event];
     if (['beginControlTakeover','completeControlTakeover'].includes(method) && Array.isArray(value?.events)) return value.events;

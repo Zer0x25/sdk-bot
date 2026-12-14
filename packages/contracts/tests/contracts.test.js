@@ -253,6 +253,16 @@ test('entities and snapshots roundtrip JSON with explicit nullable fields', () =
   reject('ContactDirectoryQuery', { search: '' });
   reject('ContactDirectoryQuery', { soloSinConversacion: 'true' });
   reject('ContactDirectoryQuery', { accessPolicy: 'permitido' });
+  accept('UpdateContactDirectoryRequest', { accessPolicy: 'allowed' });
+  accept('UpdateContactDirectoryRequest', { profileKey: 'ventas' });
+  accept('UpdateContactDirectoryRequest', { profileKey: null });
+  accept('UpdateContactDirectoryRequest', { accessPolicy: 'ignored', profileKey: 'ventas', accountId: id(1) });
+  reject('UpdateContactDirectoryRequest', {});
+  reject('UpdateContactDirectoryRequest', { accountId: id(1) });
+  reject('UpdateContactDirectoryRequest', { accessPolicy: 'permitido' });
+  reject('UpdateContactDirectoryRequest', { profileKey: 'invalid key' });
+  reject('UpdateContactDirectoryRequest', { accessPolicy: 'allowed', expectedVersion: '3' });
+  accept('UpdateContactDirectoryResponse', { item: directoryItem });
   reject('Identity', { ...identity, key: { ...key, token: 'DO_NOT_ECHO' } });
 });
 

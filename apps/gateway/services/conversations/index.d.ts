@@ -194,6 +194,11 @@ export interface Archive {
         { status: 'missing' }>;
     controlOperation(id: string): Promise<ControlOperation | null>;
     pendingControlOperations(): Promise<ControlOperation[]>;
+    provisionContactConversation(input: { actorId: string; accountId: string;
+        identities: Array<{ kind: 'whatsapp_jid' | 'whatsapp_lid'; exactValue: string }>;
+        accessPolicy: 'allowed' | 'ignored' | 'neutral'; profileKey: string | null; idempotencyKey: string }): Promise<{
+        status: 'created' | 'existing'; conversationId: string; accountId: string;
+        control: Contract<'ConversationControl'>; event?: Contract<'Event'> | null }>;
     controlTargets(input: { channel: 'whatsapp' | 'telegram'; accountId?: string | null;
         candidates: Contract<'IdentityKey'>[] }): Promise<ControlTarget[]>;
     controlByIdentity(identity: Contract<'IdentityKey'>): Promise<{

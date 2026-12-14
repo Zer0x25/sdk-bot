@@ -405,6 +405,65 @@
         ]
       }
     },
+    "/contacts/{contactId}": {
+      "patch": {
+        "operationId": "updateContactDirectory",
+        "responses": {
+          "200": {
+            "description": "Contacto de agenda actualizado; tras provisionar, ya vinculado a su conversación archivada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateContactDirectoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "409": {
+            "$ref": "#/components/responses/409"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "503": {
+            "$ref": "#/components/responses/503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "contactId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "description": "Id de directorio: conversación archivada vinculada o UUID determinista de la fila de agenda."
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateContactDirectoryRequest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/conversations/{conversationId}": {
       "get": {
         "operationId": "getConversation",
@@ -1565,6 +1624,12 @@
       },
       "ContactDirectoryResponse": {
         "$ref": "./schema.json#/$defs/ContactDirectoryResponse"
+      },
+      "UpdateContactDirectoryRequest": {
+        "$ref": "./schema.json#/$defs/UpdateContactDirectoryRequest"
+      },
+      "UpdateContactDirectoryResponse": {
+        "$ref": "./schema.json#/$defs/UpdateContactDirectoryResponse"
       },
       "ConversationResponse": {
         "$ref": "./schema.json#/$defs/ConversationResponse"
