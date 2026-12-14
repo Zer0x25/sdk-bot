@@ -4164,3 +4164,27 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   actualizó sobre `main` con el fix, su CI pasó 10/10 y #77 se mergeó
   (`av 18.1.1`, dentro del rango <19 permitido). STT en vivo reconstruido:
   `av 18.1.1`, healthy y transcripción interna 200. Sin PRs abiertas.
+
+## Diagnóstico restante en Sistema (F7.6.1, 2026-12-14)
+
+- **Unidad**: mover a Sistema, en solo lectura, los detalles del Dashboard
+  legacy que F7.6 dejó pendientes para poder retirar `/`. Elección del
+  operador sobre las opciones de continuidad.
+- **Cambios de UI**: Canales gana «Admin WA» (vinculado/—); Brain gana su
+  uptime; nueva tarjeta «Memoria del Brain» (mensajes, chats, tamaño de DB);
+  nueva tarjeta «Contactos» (agenda, permitidos, ignorados, handoff, neutros);
+  nueva tarjeta «Broadcast» (estado, pendientes, enviando, entrega incierta,
+  total, límite diario); nueva tarjeta «Cola» (pendientes/máximo y edad del
+  más antiguo, con `formatAge`). La tarjeta de automatización se separa en
+  «Bot y automatización».
+- **Sin backend ni contratos**: todo sale del `/status` legacy ya consumido por
+  Sistema; no se añadieron rutas, DTOs ni mutaciones. La vista sigue exigiendo
+  `admin:write` y no expone identidades ni texto. `/status` solo publica
+  `adminLinked` (booleano); el panel legacy tampoco mostraba número/LID.
+- **Verificación**: `SystemPage.test.tsx` 13/13 (nuevo caso con snapshot de
+  `/status` ampliado), `npm run typecheck` del panel y suite del panel verdes;
+  `npm run check` del Gateway completo en verde: Panel 150/150 (17 ficheros),
+  build Vite y Gateway 689/689.
+- **Paridad**: tras esta unidad, los únicos bloqueos documentados para retirar
+  `/` son la búsqueda por teléfono/LID con contactos legacy sin conversación y
+  la decisión formal sobre el botón/endpoint de prueba de Telegram.

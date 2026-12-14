@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import App, { createAppQueryClient } from '../../app/App';
@@ -28,7 +28,7 @@ function jsonResponse(value: unknown, statusCode = 200) {
   return new Response(JSON.stringify(value), { status: statusCode, headers: { 'content-type': 'application/json' } });
 }
 
-function installSystemApi(options: { canManage?: boolean; commandOk?: boolean; recovery?: boolean } = {}) {
+function installSystemApi(options: { canManage?: boolean; commandOk?: boolean; recovery?: boolean; status?: Record<string, unknown> } = {}) {
   const calls: Array<{ path: string; method: string; body: unknown }> = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://panel.local');
@@ -45,7 +45,7 @@ function installSystemApi(options: { canManage?: boolean; commandOk?: boolean; r
       ...(options.recovery ? { recovery: { status: 'recovery', ready: false, code: 'RESET_RECOVERY_REQUIRED',
         phase: 'purging', resetId: 'recovery-fixture', purged: null } } : {})
     });
-    if (url.pathname === '/api/status') return jsonResponse(status);
+    if (url.pathname === '/api/status') return jsonResponse(options.status ?? status);
     if (url.pathname === '/api/commands') return jsonResponse({ commands: [
       { key: 'estado', category: 'system', categoryLabel: 'Sistema', description: 'Resumen del bot, listas y menú', usage: '/estado', aliases: ['/estado', '/e'], examples: [], destructive: false, surfaces: ['whatsapp', 'telegram', 'panel'] },
       { key: 'pausar', category: 'system', categoryLabel: 'Sistema', description: 'Pausar la IA para todos los chats', usage: '/pausar', aliases: ['/pausar', '/pg'], examples: [], destructive: false, surfaces: ['whatsapp', 'telegram', 'panel'] },
@@ -144,6 +144,63 @@ describe('system operations', () => {
 
     expect(await screen.findByText('Brain iniciándose.')).toBeInTheDocument();
     expect(calls.some(call => call.path === '/api/brain/start' && call.method === 'POST')).toBe(true);
+  });
+
+  it('renders the remaining dashboard diagnostics in read-only cards', async () => {
+    const oldestAt = new Date(Date.now() - 5 * 60_000).toISOString();
+    installSystemApi({
+      canManage: true,
+      status: {
+        ...status,
+        bot: { ...status.bot, adminLinked: true },
+        database: { contacts: 12, globalMode: 'ignored_all', byState: { neutro: 3, permitido: 5, ignorado: 2, handoff: 1 } },
+        brain: {
+          ...status.brain,
+          health: {
+            ...status.brain.health,
+            state: 'Running', reachable: true,
+            health: {
+              uptime_seconds: 3661,
+              providers: { primary: 'Groq (llama-3.1)' },
+              memory: { messages: 120, chats: 7, size_bytes: 2 * 1024 * 1024 }
+            }
+          }
+        },
+        queue: { ...status.queue, oldestAt },
+        broadcast: { enabled: true, pending: 2, sending: 1, deliveryUnknown: 1, total: 9, dailyLimit: 50 }
+      }
+    });
+    renderSystem();
+
+    const channels = (await screen.findByRole('heading', { name: 'Canales' })).closest('article')!;
+    expect(within(channels).getByText('Admin WA').parentElement).toHaveTextContent('Vinculado');
+
+    const brain = screen.getByRole('heading', { name: 'Brain' }).closest('article')!;
+    expect(within(brain).getByText('Tiempo activo').parentElement).toHaveTextContent('1 h 1 min');
+
+    const brainMemory = screen.getByRole('heading', { name: 'Memoria del Brain' }).closest('article')!;
+    expect(within(brainMemory).getByText('Mensajes').parentElement).toHaveTextContent('120');
+    expect(within(brainMemory).getByText('Chats').parentElement).toHaveTextContent('7');
+    expect(within(brainMemory).getByText('Base de datos').parentElement).toHaveTextContent('2.0 MB');
+
+    const contacts = screen.getByRole('heading', { name: 'Contactos' }).closest('article')!;
+    expect(within(contacts).getByText('Agenda').parentElement).toHaveTextContent('12');
+    expect(within(contacts).getByText('Permitidos').parentElement).toHaveTextContent('5');
+    expect(within(contacts).getByText('Ignorados').parentElement).toHaveTextContent('2');
+    expect(within(contacts).getByText('Handoff').parentElement).toHaveTextContent('1');
+    expect(within(contacts).getByText('Neutros').parentElement).toHaveTextContent('3');
+
+    const broadcast = screen.getByRole('heading', { name: 'Broadcast' }).closest('article')!;
+    expect(within(broadcast).getByText('Estado').parentElement).toHaveTextContent('Activado');
+    expect(within(broadcast).getByText('Pendientes').parentElement).toHaveTextContent('2');
+    expect(within(broadcast).getByText('Enviando').parentElement).toHaveTextContent('1');
+    expect(within(broadcast).getByText('Entrega incierta').parentElement).toHaveTextContent('1');
+    expect(within(broadcast).getByText('Total').parentElement).toHaveTextContent('9');
+    expect(within(broadcast).getByText('Límite diario').parentElement).toHaveTextContent('50');
+
+    const queue = screen.getByRole('heading', { name: 'Cola' }).closest('article')!;
+    expect(within(queue).getByText('Mensajes').parentElement).toHaveTextContent('1 / 200');
+    expect(within(queue).getByText('Más antiguo').parentElement).toHaveTextContent('5 min');
   });
 
   it('executes a command once through the admin command handler and renders its result as text', async () => {

@@ -77,6 +77,16 @@ export function formatUptime(value: unknown) {
   return days ? `${days} d ${hours} h` : hours ? `${hours} h ${minutes} min` : `${minutes} min`;
 }
 
+// Edad de un elemento encolado (ISO 8601), al estilo del panel legacy:
+// minutos bajo una hora, horas a partir de ahí; valores inválidos o futuros → «—».
+export function formatAge(value: unknown, now = Date.now()) {
+  if (typeof value !== 'string' || !value) return '—';
+  const ms = now - Date.parse(value);
+  if (!Number.isFinite(ms) || ms < 0) return '—';
+  const minutes = Math.floor(ms / 60_000);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h`;
+}
+
 export function formatLog(value: unknown, component: SystemComponent, id: number): SystemLogLine | null {
   if (typeof value !== 'string') return null;
   let message = value.trimEnd();
