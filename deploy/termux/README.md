@@ -16,7 +16,11 @@ cd ~/sdk-bot
 bash deploy/termux/setup-termux.sh
 ```
 
-Se requiere Node >= 22.13. El instalador detecta la ruta del repositorio; también
+Se requiere Node >= 26 (el gateway usa undici 8, incompatible con el fetch
+interno de Node 22/24): verifica `node --version` en el dispositivo; el track
+`nodejs-lts` de Termux debe resolver 26 o superior. El instalador lo comprueba
+y falla si es menor. La validación en dispositivo sigue pendiente de evidencia
+(ver `docs/VALIDACION-PLATAFORMAS.md`). El instalador detecta la ruta del repositorio; también
 puede pasarse con `SDK_BOT_REPO`. Crea `brain/venv`, instala dependencias Python
 con `requirements-termux.txt`, ejecuta `npm ci` para gateway y panel, compila el
 frontend y registra los tres servicios en `~/.local/share/sdk-bot/service`.

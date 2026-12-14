@@ -18,7 +18,9 @@ revisión de teclado y móvil, y el smoke de Telegram
 
 ### Compilar y ejecutar localmente
 
-Usa Node.js 22.13.0 o superior. Desde la raíz del repositorio:
+Usa Node.js 26 (gateway y panel lo requieren desde que el runtime es Node 26
+y undici 8; el paquete de contratos por sí solo sigue soportando >=22.13.0).
+Desde la raíz del repositorio:
 
 ```bash
 # Instala por separado los paquetes del gateway y del panel si faltan o cambió un lockfile

@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       matrix:
-        node: ['22.22.2', '24', '26']
+        node: ['26']
     defaults:
       run:
         working-directory: apps/gateway
@@ -64,13 +64,13 @@ jobs:
       - run: npm run panel:check
       - run: npm run spike:sqlite
       - run: npm test
-        if: matrix.node != '24'
-      # Cobertura baseline (sin gate hasta M3 del plan de modernización):
-      # solo en una pata de la matriz para no duplicar la suite en ambas.
-      # No bloqueante: la instrumentación ralentiza tests sensibles a timing
-      # (p. ej. expiración de QR) y el baseline no debe enmascarar la suite real.
+      # Cobertura baseline (sin gate): la suite instrumentada corre además en
+      # la misma (única) pata 26 — el gateway ya no corre en Node 22/24 desde
+      # que undici 8 exige el fetch interno de Node 26. No bloqueante: la
+      # instrumentación ralentiza tests sensibles a timing (p. ej. expiración
+      # de QR) y el baseline no debe enmascarar la suite real.
       - name: Tests con cobertura (baseline, sin gate)
-        if: matrix.node == '24'
+        if: matrix.node == '26'
         continue-on-error: true
         run: npm run test:coverage -- --test-concurrency=2 --test-timeout=180000
       - run: SDK_BOT_DEV_SMOKE_INBOX=1 PANEL_CONVERSATIONS_UI_ENABLED=true bash ../../deploy/linux/tests/dev-smoke.sh
@@ -88,7 +88,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22.22.2'
+          node-version: '26'
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
@@ -137,7 +137,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22.22.2'
+          node-version: '26'
           cache: npm
           cache-dependency-path: apps/panel/package-lock.json
       - run: npm ci
