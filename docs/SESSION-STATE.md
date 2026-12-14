@@ -4001,3 +4001,32 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - Sin PRs abiertas tras esta revisión. Siguiente punto exacto: ninguno
   bloqueante; quedan los diferidos de M4 y, si se quiere, la migración de
   runtimes (Node 26/Python 3.13) como unidad propia con matriz ampliada.
+
+## `@ts-check` en `worker.js` (2026-12-14)
+
+- Antes de la unidad: rebuild Docker local y revisión de la app en marcha
+  (stack `docker` recreado con las imágenes actuales de `main`: los 4
+  contenedores healthy, gateway `ready:true`, WhatsApp `open` sin re-pairing,
+  `/metrics` 200, panel e inbox 200, 0 errores en logs; Baileys 7.2.0 y
+  undici 7.30.5 dentro de la imagen del gateway). Las imágenes GHCR `v0.8.0`
+  no cambian; son las de la release.
+- **Unidad**: `// @ts-check` en `apps/gateway/services/conversations/worker.js`
+  (1835 líneas), cerrando la mitad de gateway del diferido (a) de M4. 13
+  errores iniciales, todos en categorías ya resueltas en el slice de
+  conversations: `previousInBatch` inferido como `null` (anotado
+  `bigint | null`), `metadata` de `legacyResumeRouting` sin los opcionales
+  `phoneNumber`/`lid` (JSDoc con índice `[key: string]: unknown`), dos
+  `error.code` sobre el `unknown` del catch (cast como en `attachments.js`) y
+  `parentPort` posiblemente nulo en el handler (guard de arranque «requires a
+  parent port» + alias `const parentPort = receivedPort` para que el
+  narrowing alcance el closure; sin cambio de comportamiento en workers
+  válidos). Diff final: 8 inserciones, 3 borrados, todo anotaciones/casts.
+- **Verificación**: `npm run typecheck` limpio; `eslint` sobre el fichero solo
+  con las 4 warnings de complejidad preexistentes; `cd apps/gateway &&
+  npm run check` exit 0 (lint, typecheck, panel y **689/689** gateway).
+- Queda diferido el `@ts-check` del servidor JS del panel (`apps/panel/index.js`,
+  `proxy.js`, `webApp.js`) como unidad propia; los diferidos (b) panel legacy
+  y (c) JSON→SQLite no cambian.
+- Siguiente punto exacto: `@ts-check` del servidor JS del panel (segunda
+  mitad del diferido (a) de M4) o paridad F7.6/panel legacy, a decisión del
+  operador.
