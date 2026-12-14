@@ -89,6 +89,22 @@ observable salvo M5 (publicación), que es aditiva.
 
 ## Registro
 
+- **Undici 8 y gateway solo Node 26 (2026-12-14)**: cerrado el desbloqueo que
+  quedó pendiente tras la migración de runtimes. El gateway sube a
+  `undici 8.14.1` (pin exacto) y declara `engines.node >=26`; Dependabot
+  pierde el `ignore: undici >=8` de #61. A cambio, el soporte de Node 22/24
+  del gateway se suelta: la matriz del job gateway queda solo en `26` (la
+  cobertura baseline se reubica a esa pata), los `setup-node` de brain y
+  panel-e2e suben a 26, y la protección de `main` pasa a 10 contextos
+  requeridos vía API. Contratos mantiene su matriz 22.13/24/26 (no usa
+  undici; su mínimo sigue siendo el suelo de `node:sqlite`). Mínimos
+  documentados alineados: README raíz, AGENTS (spike como prueba de suelo y
+  descripción real de matrices) y Termux (`setup-termux.sh` exige >=26 y su
+  README avisa de que `nodejs-lts` debe resolver 26+; la validación en
+  dispositivo sigue pendiente). Verificación local bajo Node 26.13:
+  `npm run spike:sqlite` OK y check del gateway 689/689 con undici 8,
+  incluido BUG-037 (descarga real de Baileys con dispatcher externo, que en
+  Node 22/24 era el fallo de la PR #51). YAML/prettier/sintaxis validados.
 - **Migración de runtimes Node 26/Python 3.13 (2026-12-14, pasos A+B)**:
   fuera del plan M1–M5, a petición del operador tras su
   cierre. **Paso A** (PR #69): matrices de CI con Node 26 (contracts/gateway)

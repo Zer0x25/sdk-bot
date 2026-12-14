@@ -4104,3 +4104,34 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   su evidencia se suma al cierre de la PR. Siguiente punto tras eso:
   decisión sobre undici ≥8 (exige soltar Node 22/24 en el gateway o quedarse
   en 7.30.5).
+
+## Undici 8 y gateway solo Node 26 (2026-12-14)
+
+- **Decisión del operador**: subir undici a 8.14.1 soltando Node 22/24 en el
+  gateway. El runtime Docker ya era Node 26 (paso B) y el fetch interno de
+  Node 26 acepta el dispatcher externo de undici 8 (reproducido en mínimo
+  fuera de CI); en 22/24 lo rechaza con `UND_ERR_INVALID_ARG` (PR #51).
+- **Cambios**: pin exacto `undici 8.14.1` en `apps/gateway` (estilo del
+  fichero) + `engines.node >=26` en su `package.json`; retirado el
+  `ignore: undici >=8` de Dependabot; matriz del job gateway a solo `26`
+  (suite normal siempre; cobertura baseline, no bloqueante, reubicada a esa
+  pata); `setup-node` de brain (test de reset) y panel-e2e a `26`. Contratos
+  no cambia (sigue 22.13.0/24/26: no usa undici). Protección de `main`
+  actualizada vía API a 10 contextos (fuera Gateway 22.22.2 y 24) junto a
+  esta PR, antes de mergearla.
+- **Mínimos documentados**: README raíz (gateway/panel Node 26, contratos
+  >=22.13), AGENTS (el spike queda como prueba del suelo `node:sqlite`
+  >=22.13 y la línea de CI describe las matrices reales) y Termux
+  (`setup-termux.sh` exige >=26; su README pide verificar `node --version`
+  en el dispositivo porque `nodejs-lts` debe resolver 26+; la validación en
+  dispositivo sigue pendiente, sin cambios en esa evidencia).
+- **Verificación local (Node 26.13.0)**: `npm run spike:sqlite` OK;
+  `cd apps/gateway && npm run check` exit 0, **689/689**, incluido BUG-037
+  (Baileys real contra HTTP local con dispatcher de undici 8). YAML de
+  workflows/dependabot parseado, `bash -n` del instalador de Termux y
+  Prettier sobre json/yaml sin cambios. Nota: el `README.md` raíz ya no era
+  Prettier-limpio en HEAD; no se ha reformateado (fuera de alcance).
+- Siguiente punto exacto: merge de esta PR, rebuild en vivo de
+  gateway/panel con undici 8 y revisión (WhatsApp en Node 26 ya verificado
+  en el paso B; aquí se re-verifica con el dispatcher nuevo). Después:
+  paridad F7.6/panel legacy o JSON→SQLite, a decisión del operador.

@@ -9,7 +9,7 @@ for cmd in python node npm git runsvdir sv flock; do
         exit 1
     fi
 done
-node -e 'if (+process.versions.node.split(".")[0] < 22 || (+process.versions.node.split(".")[0] === 22 && +process.versions.node.split(".")[1] < 13)) process.exit(1)' || { echo 'Se requiere Node >= 22.13' >&2; exit 1; }
+node -e 'if (+process.versions.node.split(".")[0] < 26) process.exit(1)' || { echo 'Se requiere Node >= 26' >&2; exit 1; }
 [ -f "$REPO/apps/brain/requirements-termux.txt" ] || { echo "Repositorio no encontrado: $REPO" >&2; exit 1; }
 
 # Detener procesos supervisados antes de sustituir dependencias compartidas.
