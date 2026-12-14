@@ -4414,3 +4414,38 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   abiertas (24 `note`, 3 `warning`, 8 `error`; sobre todo calidad en Python
   —`py/empty-except` ×8— y `py/path-injection` ×5): informativas, pendientes
   de triaje en la pestaña Security, sin bloquear CI.
+
+## Rojo de Release Please y triaje Code Scanning (2026-12-14)
+
+- **El rojo**: tres runs seguidos de Release Please en push a `main`
+  fallaron con «GitHub Actions is not permitted to create or approve pull
+  requests». Causa: mi cambio de hardening desactivó
+  `can_approve_pull_request_reviews` (la casilla «create and approve»),
+  necesaria para que Release Please cree la PR de release. Restaurada
+  (manteniendo el default `read`), el workflow volvió a verde: PR #101
+  creada, aprobada su CI por API (primer run del bot), mergeada y **v0.14.0**
+  publicada con gateway/brain/stt verificados en GHCR. `docs/CI.md` corregido
+  para que conste la causa.
+- **Code Scanning real**: 98 abiertas (19 error/55 warning/24 note), no 35:
+  aquella cifra era solo el análisis de Python recién terminado. Triaje tras
+  inspeccionar cada grupo de seguridad (tabla completa en `docs/CI.md`):
+  38 fixes de código, 39 falsos positivos, 15 `wont_fix` documentados
+  (race TOCTOU local, exposición de mensajes a clientes internos
+  autenticados y trivial-condicional del legacy) y 9 `used_in_tests`;
+  `py/unused-global-variable` ×3 pasó a falso positivo (las variables se
+  leen en `memory.py:149,346`).
+- **Fixes en código (esta unidad)**: `esc()` legacy escapa ahora comillas
+  (11 alertas de atributo); `empty-except` ×8 a `contextlib.suppress` con la
+  misma excepción (limpiezas de lock/temp y `safe_log`, sin cambio de
+  semántica); `unused-import` de tests retirado y los re-exports de
+  `main.py` declarados en `__all__` (los `noqa: F401` sobran, RUF100); JS:
+  asignaciones muertas antes de `break` en `sessionApiEvents` (la del bucle
+  interno se conserva: se lee tras él), binding redundante en
+  `conversation-load` conservando el `await`, condicional redundante en
+  `internalBusPairing` y argumento superfluo en `whatsapp.js`.
+- **Verificación local**: brain `ruff check` limpio y 155 tests en verde;
+  gateway lint (0 errores), typecheck y panel check en verde (check
+  completo en curso al registrar esto).
+- **Pendiente tras el merge**: re-análisis de CodeQL en `main` (cierra lo
+  corregido), dismissals por API de los 60 restantes con motivo por grupo y
+  conteo final a cero, registrado en una PR de evidencia.
