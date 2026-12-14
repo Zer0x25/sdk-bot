@@ -20,7 +20,7 @@ import {
   SystemApiError
 } from './api';
 import {
-  asRecord, textValue, numberValue, formatBytes, formatUptime, formatLog, levelAccepted,
+  asRecord, textValue, numberValue, formatBytes, formatUptime, formatAge, formatLog, levelAccepted,
   MAX_COMMAND_LENGTH, MAX_LOG_LINES, MAX_DOCUMENT_BASE64_LENGTH, MAX_TERMINAL_ENTRIES,
   MAX_COMMAND_HISTORY, QUICK_COMMAND_KEYS,
   type SystemLogLine, type FactoryStep
@@ -265,10 +265,13 @@ export function SystemPage() {
     || whatsapp.lastDisconnectReason === 'wa_version_rejected';
   const telegram = asRecord(channelStates.telegram);
   const database = asRecord(status?.database);
+  const contactStates = asRecord(database.byState);
   const queue = asRecord(status?.queue);
   const broadcast = asRecord(status?.broadcast);
   const runtimeStats = asRecord(status?.runtimeStats);
   const counters = asRecord(status?.counters);
+  const brainMemory = asRecord(healthDetails.memory);
+  const brainMemoryAvailable = brainHealth.reachable === true && Object.keys(brainMemory).length > 0;
   const botPaused = bot.paused === true;
   const cleanConfirmationMatches = factoryWord.trim().toUpperCase() === 'BORRAR-TODO';
   const visibleLogs = logs.filter(line => levelAccepted(line.level, logLevel));
@@ -514,10 +517,12 @@ export function SystemPage() {
                 ['WhatsApp', whatsappVersionRejected ? 'Conexión rechazada por WhatsApp (405)' : textValue(whatsapp.connection)],
                 ['Reintentos WA', String(numberValue(whatsapp.reconnectAttempt))],
                 ['Telegram', textValue(telegram.connection)],
-                ['Reintentos TG', String(numberValue(telegram.reconnectAttempt))]
+                ['Reintentos TG', String(numberValue(telegram.reconnectAttempt))],
+                ['Admin WA', bot.adminLinked === true ? 'Vinculado' : '—']
               ]} />
               <SystemMetricCard title="Brain" rows={[
                 ['Estado', textValue(brainHealth.state)],
+                ['Tiempo activo', typeof healthDetails.uptime_seconds === 'number' ? formatUptime(healthDetails.uptime_seconds) : '—'],
                 ['Proveedor principal', primaryProviderName],
                 ['Modelo', primaryModel],
                 ['Llamadas IA', String(numberValue(brain.aiCalls))],
@@ -529,13 +534,15 @@ export function SystemPage() {
                   </button>
                 )}
               </SystemMetricCard>
-              <SystemMetricCard title="Automatización y almacenamiento" rows={[
+              <SystemMetricCard title="Memoria del Brain" rows={[
+                ['Mensajes', brainMemoryAvailable ? String(numberValue(brainMemory.messages)) : '—'],
+                ['Chats', brainMemoryAvailable ? String(numberValue(brainMemory.chats)) : '—'],
+                ['Base de datos', brainMemoryAvailable ? formatBytes(brainMemory.size_bytes) : '—']
+              ]} />
+              <SystemMetricCard title="Bot y automatización" rows={[
                 ['Bot', botPaused ? 'Pausado' : 'Activo'],
                 ['Perfil global', textValue(bot.profile)],
                 ['Modo global', textValue(bot.globalMode || database.globalMode)],
-                ['Contactos', String(numberValue(database.contacts))],
-                ['Cola', `${numberValue(queue.pending)} / ${numberValue(queue.max)}`],
-                ['Broadcasts pendientes', String(numberValue(broadcast.pending))],
                 ['Mensajes recibidos', String(numberValue(runtimeStats.receivedMessages))],
                 ['Mensajes enviados', String(numberValue(counters.sentMessages))]
               ]}>
@@ -544,6 +551,25 @@ export function SystemPage() {
                   {botToggleMutation.isPending ? 'Aplicando…' : botPaused ? 'Reanudar bot' : 'Pausar bot'}
                 </button>
               </SystemMetricCard>
+              <SystemMetricCard title="Contactos" rows={[
+                ['Agenda', String(numberValue(database.contacts))],
+                ['Permitidos', String(numberValue(contactStates.permitido))],
+                ['Ignorados', String(numberValue(contactStates.ignorado))],
+                ['Handoff', String(numberValue(contactStates.handoff))],
+                ['Neutros', String(numberValue(contactStates.neutro))]
+              ]} />
+              <SystemMetricCard title="Broadcast" rows={[
+                ['Estado', broadcast.enabled === true ? 'Activado' : 'Desactivado'],
+                ['Pendientes', String(numberValue(broadcast.pending))],
+                ['Enviando', String(numberValue(broadcast.sending))],
+                ['Entrega incierta', String(numberValue(broadcast.deliveryUnknown))],
+                ['Total', String(numberValue(broadcast.total))],
+                ['Límite diario', String(numberValue(broadcast.dailyLimit))]
+              ]} />
+              <SystemMetricCard title="Cola" rows={[
+                ['Mensajes', `${numberValue(queue.pending)} / ${numberValue(queue.max)}`],
+                ['Más antiguo', formatAge(queue.oldestAt)]
+              ]} />
             </div>}
           </section>
 
