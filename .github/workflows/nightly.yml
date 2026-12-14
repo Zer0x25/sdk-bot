@@ -51,7 +51,7 @@ jobs:
           { echo '## Gateway coverage baseline'; echo '```'; cat /tmp/gateway-coverage.txt 2>/dev/null || echo '(sin salida: la suite con cobertura no llegó a ejecutarse)'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Artefacto de cobertura
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gateway-coverage
           path: /tmp/gateway-coverage.txt
@@ -90,7 +90,7 @@ jobs:
           { echo '## Brain coverage baseline (Python 3.13)'; echo '```'; cat /tmp/brain-coverage.txt 2>/dev/null || echo '(sin salida: la suite con cobertura no llegó a ejecutarse)'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Artefacto de cobertura
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: brain-coverage
           path: /tmp/brain-coverage.txt
