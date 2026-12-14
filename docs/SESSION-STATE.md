@@ -4335,3 +4335,42 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   manual queda pendiente a elección del operador. El legacy sigue
   devolviendo 404 para contactos sin conversación hasta retirar `/`; el
   botón Telegram de prueba sigue siendo el único bloqueo de retiro.
+
+## Auditoría de GitHub Actions (lote P1, 2026-12-14)
+
+- **Unidad**: auditoría del pipeline (3 workflows) con datos de 100 runs y
+  lote de mejoras rápidas. Página nueva `docs/CI.md` con flujo, métricas,
+  estudio de merge queue y cómo remediar.
+- **Línea base**: últimos 100 runs CI 71/24/4/1 (success/failure/cancelled/
+  `action_required`), mediana ~3,7 min y p90 ~9,4 min sobre todo por dos
+  outliers de instalación de Playwright (444 s y 784 s; dentro, `apt` a 1-98
+  s por paquete) y dos runs de Release Please muertos sin jobs (primer run
+  sin aprobar del bot; el `ci.yml` de esos SHA era idéntico al actual).
+  Protección de `main`: 10 contextos requeridos, `strict: true`,
+  `enforce_admins: false`, sin rulesets.
+- **Cambios (P1)**: `permissions: contents: read` en `ci.yml` (el default del
+  repo era `write`); `timeout-minutes` en contracts (10) y brain (15);
+  cobertura fuera de las PRs (el paso del gateway costaba 143 s duplicando la
+  suite real de 100 s, sin gate ni artefacto; el `--cov` del brain hacía la
+  pata 3.12 ~3x la 3.13 en el mismo run) a un nuevo `nightly.yml` sobre
+  `main` (suites planas como gate + coberturas `continue-on-error` con
+  resumen y artefacto de 30 días; primer CI post-merge); E2E en el contenedor
+  oficial `mcr.microsoft.com/playwright:v1.66.0-noble` sin `apt`, con reporte
+  y trazas como artefacto en fallo (7 días); Dependabot ignora `python >=
+  3.14` en Docker (sin wheels de `onnxruntime` cp314/cp315) y la PR #89 se
+  cerró con la causa documentada.
+- **Merge queue: no disponible.** Dos sondas `POST /rulesets` (disabled) con
+  regla `merge_queue` devolvieron 422 `Invalid rule 'merge_queue': `; una
+  ruleset solo con `deletion` sí se creó y se borró (limpio: `[]`). Es la
+  restricción conocida: repos públicos de cuenta personal fuera del alcance
+  (organizaciones Enterprise/públicas sí). El plan de migración si el repo
+  pasara a organización quedó en `docs/CI.md`; no se añadió el trigger
+  `merge_group` por ser configuración muerta sin elegibilidad.
+- **Verificación**: los 4 YAML parsean (pyyaml). El dispatch del nightly
+  exige el workflow en `main`, así que su verificación en vivo es el primer
+  dispatch tras el merge (pendiente al cerrar esta unidad); el CI de la PR
+  valida el job E2E en contenedor y el resto de cambios de `ci.yml`.
+- **Pendiente**: remediar p50/p90 una semana tras el merge (objetivo p50
+  ~2,5 min, suelo en el job Docker); agregador por paths para PRs solo-docs,
+  cache buildx/digest en release, `RELEASE_PLEASE_TOKEN` y endurecer la
+  protección quedan como opciones documentadas sin implementar.
