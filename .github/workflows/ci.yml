@@ -3,11 +3,10 @@ name: CI
 on:
   pull_request:
     branches: [main]
-    # Release Please only changes generated release notes/version metadata.
-    # Those PRs are checked through workflow_dispatch from release-please.yml.
-    paths-ignore:
-      - CHANGELOG.md
-      - .release-please-manifest.json
+    # Sin paths-ignore a proposito: la proteccion de main exige los 8 checks
+    # asociados a la PR, y los runs por workflow_dispatch no cuentan en el
+    # rollup de la PR. Las PRs de Release Please (solo changelog/manifest)
+    # corren CI completa como pull_request; es el coste de poder mergearlas.
   workflow_dispatch:
 
 concurrency:
