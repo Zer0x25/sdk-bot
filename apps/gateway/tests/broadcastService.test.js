@@ -21,7 +21,8 @@ function setupEnv() {
             }
             delete process.env.SDK_BROADCAST_DAILY_LIMIT;
             delete process.env.SDK_BROADCAST_ENABLED;
-            fs.rmSync(tmpDir, { recursive: true, force: true });
+            // Guardado diferido en vuelo al cerrar (BUG-104): reintentar.
+            fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
         }
     };
 }

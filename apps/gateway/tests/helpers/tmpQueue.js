@@ -14,7 +14,9 @@ function withTempQueuePath() {
         queuePath,
         restore() {
             delete process.env.SDK_MESSAGE_QUEUE_PATH;
-            fs.rmSync(tmpDir, { recursive: true, force: true });
+            // La cola puede tener un flush asincrono en vuelo al cerrar el test
+            // (BUG-104): reintentar el borrado en vez de fallar el teardown.
+            fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
         }
     };
 }
