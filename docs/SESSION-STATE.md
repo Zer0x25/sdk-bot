@@ -4227,3 +4227,44 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Límite**: los contactos de la agenda legacy sin conversación siguen fuera de
   React; no se añadió endpoint de agenda ni edición de contactos no archivados.
   Es el único bloqueo funcional de Contactos para retirar `/`.
+
+## Directorio de agenda en React (F7.6.3, 2026-12-14)
+
+- **Unidad**: lectura de los contactos legacy sin conversación en el panel
+  nuevo. Decisión del operador: lectura con `conversations:read` (solo dígitos
+  visibles) y edición posterior con provisión de conversación+control en
+  SQLite al primer cambio (F7.6.4), sin usar el JSON como autoridad.
+- **Hallazgo**: con la autoridad SQLite activa (corte del 2026-12-04), los
+  botones legacy Permitir/Ignorar/Neutro y el perfil para contactos sin
+  conversación ya devuelven 404 (`CONTROL_TARGET_NOT_FOUND`): la resolución
+  legacy solo encuentra conversaciones archivadas. Su estado pre-asignado en
+  JSON tampoco se aplica cuando llega el primer mensaje (la captura crea el
+  control con valores por defecto).
+- **Contratos**: nuevos `ContactDirectoryItem`, `ContactDirectoryQuery` y
+  `ContactDirectoryResponse` + ruta `/contacts` en OpenAPI; tipos regenerados
+  y copia instalada en gateway/panel (`npm ci` en ambos). El proxy del panel
+  valida la respuesta contra el contrato.
+- **Backend**: `GET /v1/contacts` (capacidad `conversations:read`) proyecta la
+  agenda WhatsApp: vincula cada fila a su conversación archivada solo por
+  identidad exacta única; con conflicto o identidad duplicada en la agenda,
+  `conversationId=null` y `requiresReview=true`. Sin conversación, `id` es un
+  UUIDv5 determinista de la fila (nunca la clave interna). Búsqueda por
+  nombre/teléfono/LID con la normalización de F7.6.2, filtros `accessPolicy` y
+  `soloSinConversacion`, cursor opaco ligado a snapshot y revisión de agenda.
+  Los registros `telegram:` quedan fuera.
+- **UI**: sección «Agenda sin conversación» de solo lectura bajo la tabla de
+  conversaciones en `/inbox/contacts`; el buscador principal filtra ambas
+  listas. Sin controles de edición para esta sección.
+- **Pruebas**: `conversationArchive.test.js` 23/23 con un caso firmado nuevo
+  (vinculación, sin-conversación, duplicados en revisión, búsqueda por LID y
+  teléfono formateado, paginación/cursor 410, 403 sin capacidad, sin JIDs ni
+  claves en la respuesta). `ContactsPage.test.tsx` 5/5 (sección de agenda de
+  solo lectura y búsqueda en el directorio). Contratos 24/24.
+- **Check completo**: `npm run check` del Gateway en verde: Panel 152/152
+  (17 ficheros), lint, typecheck React/servidor, build Vite y Gateway 691/691.
+  Baselines de raíz en verde: `check:dup`, `check:deadcode` y
+  `check:complexity` (el router nuevo se partió en helpers para no ampliar el
+  presupuesto de complejidad).
+- **Límite**: la edición sigue pendiente (F7.6.4, provisión al editar). En el
+  legacy, editar un contacto sin conversación continúa devolviendo 404 hasta
+  retirar `/`.

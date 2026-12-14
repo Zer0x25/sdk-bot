@@ -447,7 +447,15 @@ revisión, identidades archivadas exactas, sin publicarlas en el DTO. Los
 contactos legacy sin conversación siguen fuera de React. `GET /profiles` entrega
 solo claves/nombres, y la actualización valida el inventario de perfiles en
 ControlService. No se añadieron operadores con grants limitados ni se usaron rutas
-legacy para estas acciones; BUG-024 conserva su alcance explícito.
+legacy para estas acciones; BUG-024 conserva su alcance explícito. F7.6.3 añade el
+directorio de agenda en solo lectura (`GET /v1/contacts`, contrato
+`ContactDirectory*`): proyecta la agenda legacy con su conversación archivada
+vinculada por identidad exacta única o marcada sin conversación; nunca expone
+JIDs ni claves internas. La edición de contactos sin conversación se hará con
+provisión de conversación+control en SQLite al primer cambio (F7.6.4, decisión
+del operador 2026-12-14): con la autoridad SQLite activa, los botones legacy
+para esos contactos devuelven 404 y su estado pre-asignado no se aplica al
+primer mensaje.
 
 **Unidad F7.4 — Asistente:** `/inbox/assistant` preserva la paridad de perfiles
 Markdown con protección de permisos. Las sesiones de solo lectura consultan solo
