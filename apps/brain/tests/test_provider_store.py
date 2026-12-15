@@ -52,6 +52,29 @@ def test_one_time_environment_import_keeps_every_primary_cascade(monkeypatch, tm
         assert all(name not in os.environ for name in store.LEGACY_PROVIDER_ENV_NAMES)
 
 
+def test_one_time_import_without_any_legacy_key_seeds_nothing(monkeypatch, tmp_path):
+    for name in ("GROQ_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    active = ProviderStore(tmp_path / "ai_providers.json")
+    public = active.config()
+    assert public["providers"] == []
+    assert public["cascade"] == []
+    raw = json.loads(active.path.read_text(encoding="utf-8"))
+    assert raw["providers"] == []
+    assert raw["cascade"] == []
+
+
+def test_one_time_import_seeds_only_providers_with_a_legacy_key(monkeypatch, tmp_path):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "openrouter-only-secret")
+    monkeypatch.setenv("BRAIN_PRIMARY_MODEL", "gemini")
+    active = ProviderStore(tmp_path / "ai_providers.json")
+    public = active.config()
+    assert [provider["id"] for provider in public["providers"]] == ["openrouter"]
+    assert [entry["providerId"] for entry in public["cascade"]] == ["openrouter"]
+
+
 def test_runtime_file_stays_authoritative_after_legacy_import(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENROUTER_API_KEY", "first-secret")
     monkeypatch.setenv("OPENROUTER_MODEL", "first-model")
