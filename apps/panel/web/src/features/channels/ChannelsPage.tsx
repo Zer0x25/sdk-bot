@@ -1,15 +1,18 @@
 import { usePanelSession } from '../../app/usePanelSession';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RadioTower, RefreshCw, ShieldCheck, Smartphone, Wifi, WifiOff } from 'lucide-react';
+import { Check, RadioTower, RefreshCw, ShieldCheck, Smartphone, Wifi, WifiOff } from 'lucide-react';
 import { getAccounts } from '../inbox/api';
 import {
   accountStatusLabel,
   getPairingStatus,
+  getTelegramLiveStatus,
   getTelegramSettingsMeta,
   refreshQr,
   requestPairingCode,
   saveTelegramSettings,
+  telegramLiveLabel,
+  telegramLiveTone,
   testTelegramSettings,
   type QrState
 } from './api';
@@ -90,11 +93,24 @@ function statusTone(status: string) {
   return status === 'connected' ? 'is-connected' : status === 'connecting' ? 'is-connecting' : 'is-offline';
 }
 
+type TelegramPhase = 'idle' | 'saving' | 'testing' | 'saving-chat-id';
+
+const PHASE_LABEL: Record<TelegramPhase, string> = {
+  idle: '',
+  saving: 'Guardando token…',
+  testing: 'Verificando con Telegram…',
+  'saving-chat-id': 'Guardando destino…'
+};
+
 export function ChannelsPage() {
   const queryClient = useQueryClient();
   const [phone, setPhone] = useState('');
   const [token, setToken] = useState('');
   const [chatId, setChatId] = useState('');
+  const [telegramPhase, setTelegramPhase] = useState<TelegramPhase>('idle');
+  const [telegramVerified, setTelegramVerified] = useState(false);
+  /** Token recién guardado en esta visita: permite reintentar sin reingresarlo. Nunca se persiste en storage. */
+  const previousSavedTokenRef = useRef<string | null>(null);
   const [qrState, setQrState] = useState<QrState | null>(null);
   const [now, setNow] = useState(Date.now());
   const [notice, setNotice] = useState<string | null>(null);
@@ -122,6 +138,13 @@ export function ChannelsPage() {
     enabled: canManage,
     staleTime: 15_000
   });
+  const telegramLiveQuery = useQuery({
+    queryKey: ['channels', 'telegram-live'],
+    queryFn: ({ signal }) => getTelegramLiveStatus(signal),
+    enabled: sessionQuery.isSuccess,
+    refetchInterval: 10_000,
+    staleTime: 5_000
+  });
 
   const pairingMutation = useMutation({
     mutationFn: async (request: { kind: 'qr' } | { kind: 'code'; phone: string }) =>
@@ -146,55 +169,34 @@ export function ChannelsPage() {
     onSuccess: async (success, variables) => {
       setError(null);
       if (!success) { setNotice(null); setError('No se pudo guardar la configuración de Telegram.'); return; }
-      const savedWithChatId = chatId.trim() !== '';
-      setToken('');
-      if (savedWithChatId) setChatId('');
-      setNotice(variables.disconnect
-        ? 'Telegram quedó desconectado.'
-        : savedWithChatId
-          ? 'Configuración guardada. El token se borró del formulario.'
-          : 'Token guardado. Envía /start al bot, pulsa «Probar conexión» para descubrir el Chat ID y vuelve a guardar.');
+      if (variables.disconnect) {
+        setToken('');
+        setChatId('');
+        setTelegramVerified(false);
+        setNotice('Telegram quedó desconectado.');
+      } else {
+        setNotice('Token guardado. Ahora envía /start al bot y pulsa «Guardar y verificar».');
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['channels', 'telegram-meta'] }),
+        queryClient.invalidateQueries({ queryKey: ['channels', 'telegram-live'] }),
         queryClient.invalidateQueries({ queryKey: ['channels', 'accounts'] })
       ]);
     },
     onError: value => { setNotice(null); setError(asError(value).message); }
   });
 
-  const telegramTestMutation = useMutation({
-    mutationFn: ({ testToken, testChatId, idempotencyKey }: { testToken: string; testChatId: string; idempotencyKey: string }) =>
-      testTelegramSettings(testToken, testChatId, idempotencyKey),
-    onSuccess: (result, variables) => {
-      const resolvedChatId = result.chatId ?? variables.testChatId;
-      if (result.success && result.delivery === 'accepted') {
-        clearPendingTelegramTest(variables.testChatId, variables.idempotencyKey, resolvedChatId);
-        if (result.chatId) setChatId(result.chatId);
-        setError(null);
-        setNotice('Mensaje de prueba enviado. Guarda para aplicar el Chat ID.');
-        return;
-      }
-      if (result.delivery === 'unknown') {
-        if (result.chatId) setChatId(result.chatId);
-        setNotice(null);
-        setError('Telegram pudo haber recibido la prueba. Revisa el chat; para enviar otra, el panel te pedirá confirmación.');
-        return;
-      }
-      clearPendingTelegramTest(variables.testChatId, variables.idempotencyKey, resolvedChatId);
-      setNotice(null);
-      setError('Error de prueba: ' + (result.message || 'No se pudo verificar la conexión.'));
-    },
-    onError: value => {
-      setNotice(null);
-      setError('No se confirmó el resultado de la prueba. Revisa el chat antes de volver a probar; el panel pedirá confirmación.');
-      void value;
-    }
-  });
-
   const pairing = pairingQuery.data;
   const whatsappAccount = accountsQuery.data?.items.find(account => account.channel === 'whatsapp');
-  const telegramAccount = accountsQuery.data?.items.find(account => account.channel === 'telegram');
   const whatsappConnected = whatsappAccount?.status === 'connected';
+  const telegramLive = telegramLiveQuery.data;
+  const telegramMeta = telegramMetaQuery.data;
+  const telegramConfigured = telegramMeta?.configured === true;
+  const telegramDestReady = telegramMeta?.chatIdConfigured === true;
+  const telegramConnectedLive = telegramLive?.connection === 'open';
+  const step1Done = telegramConfigured || token.trim() !== '';
+  const step2Done = telegramPhase === 'testing' || telegramPhase === 'saving-chat-id' || telegramVerified || (telegramDestReady && telegramConnectedLive);
+  const step3Done = telegramVerified || (telegramDestReady && telegramConnectedLive);
   const activeQr = pairing?.active === true && pairing.method === 'qr';
   const activeCode = pairing?.active === true && pairing.method === 'code';
   const qrSeconds = qrState?.expiresAt ? Math.max(0, Math.ceil((qrState.expiresAt - now) / 1000)) : null;
@@ -241,38 +243,115 @@ export function ChannelsPage() {
     pairingMutation.mutate({ kind: 'code', phone });
   }
 
-  function submitTelegram(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmedChatId = chatId.trim();
-    if (!token.trim() || telegramMutation.isPending) return;
-    if (trimmedChatId && !/^-?[1-9]\d*$/.test(trimmedChatId)) return;
-    setNotice(null);
-    setError(null);
-    telegramMutation.mutate({ disconnect: false });
+  const telegramBusy = telegramPhase !== 'idle' || telegramMutation.isPending;
+
+  async function refreshTelegramMetaAndLive() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['channels', 'telegram-meta'] }),
+      queryClient.invalidateQueries({ queryKey: ['channels', 'telegram-live'] })
+    ]);
   }
 
-  function testTelegram() {
-    const testToken = token.trim();
-    if (!testToken || telegramTestMutation.isPending) return;
-    const testChatId = chatId.trim();
-    const previousKey = readPendingTelegramTest(testChatId);
-    if (previousKey && !window.confirm('La prueba anterior pudo haberse enviado. Revisa el chat. ¿Confirmas enviar otra prueba?')) {
+  /**
+   * Flujo a prueba de tontos en un solo botón: guarda el token una vez, verifica
+   * contra Telegram (descubre el Chat ID si falta) y persiste el destino. El token
+   * queda en memoria del formulario hasta terminar, así nunca hay que reingresarlo.
+   */
+  async function saveAndVerifyTelegram() {
+    const typedToken = token.trim();
+    const typedChatId = chatId.trim();
+    const hasSavedToken = telegramMetaQuery.data?.configured === true;
+    const effectiveToken = typedToken || (previousSavedTokenRef.current ?? '');
+    if (!typedToken && !hasSavedToken) {
       setNotice(null);
-      setError('No se envió otra prueba. Revisa el chat antes de reintentar.');
+      setError('Ingresa el token del bot para empezar.');
       return;
     }
-    if (previousKey) clearPendingTelegramTest(testChatId, previousKey);
+    if (typedChatId && !/^-?[1-9]\d*$/.test(typedChatId)) return;
+    if (telegramBusy) return;
+
+    const verifyToken = typedToken || effectiveToken;
+    if (!verifyToken && !hasSavedToken) {
+      setNotice(null);
+      setError('Ingresa el token del bot para empezar.');
+      return;
+    }
+
+    const previousKey = readPendingTelegramTest(typedChatId);
+    if (previousKey && !window.confirm('La verificación anterior pudo haberse enviado. Revisa el chat. ¿Confirmas enviar otra?')) {
+      setNotice(null);
+      setError('No se envió otra verificación. Revisa el chat antes de reintentar.');
+      return;
+    }
+    if (previousKey) clearPendingTelegramTest(typedChatId, previousKey);
     const idempotencyKey = newTelegramTestKey();
-    writePendingTelegramTest(testChatId, idempotencyKey);
+    writePendingTelegramTest(typedChatId, idempotencyKey);
+
     setNotice(null);
     setError(null);
-    telegramTestMutation.mutate({ testToken, testChatId, idempotencyKey });
+    setTelegramPhase('saving');
+    try {
+      if (typedToken) {
+        const saved = await saveTelegramSettings(verifyToken, typedChatId);
+        if (!saved) {
+          clearPendingTelegramTest(typedChatId, idempotencyKey);
+          setError('No se pudo guardar el token. Intenta de nuevo.');
+          return;
+        }
+        previousSavedTokenRef.current = verifyToken;
+        await refreshTelegramMetaAndLive();
+      }
+
+      setTelegramPhase('testing');
+      const test = await testTelegramSettings(typedToken ? verifyToken : '', typedChatId, idempotencyKey);
+      if (test.success && test.delivery === 'accepted') {
+        const resolvedChatId = test.chatId || typedChatId;
+        clearPendingTelegramTest(typedChatId, idempotencyKey, resolvedChatId);
+        setTelegramPhase('saving-chat-id');
+        const persistToken = typedToken || verifyToken;
+        const persisted = resolvedChatId && persistToken
+          ? await saveTelegramSettings(persistToken, resolvedChatId)
+          : true;
+        if (!persisted) {
+          setError('La prueba llegó, pero no se pudo guardar el destino. Pulsa «Guardar y verificar» de nuevo.');
+          return;
+        }
+        setChatId(resolvedChatId);
+        setTelegramVerified(true);
+        setToken('');
+        previousSavedTokenRef.current = null;
+        setNotice(resolvedChatId
+          ? 'Telegram verificado y conectado. Recibirás el mensaje de prueba en tu chat.'
+          : 'Telegram verificado. Falta registrar el Chat ID administrativo.');
+        await refreshTelegramMetaAndLive();
+        return;
+      }
+      if (test.delivery === 'unknown') {
+        if (test.chatId) setChatId(test.chatId);
+        setError('Telegram pudo haber recibido la verificación. Revisa el chat; para enviar otra, el panel te pedirá confirmación.');
+        return;
+      }
+      clearPendingTelegramTest(typedChatId, idempotencyKey, test.chatId || typedChatId);
+      setError('Error de verificación: ' + (test.message || 'No se pudo verificar la conexión.'));
+    } catch {
+      setError('No se confirmó el resultado. Revisa el chat antes de volver a verificar; el panel pedirá confirmación.');
+    } finally {
+      setTelegramPhase('idle');
+      await refreshTelegramMetaAndLive();
+    }
+  }
+
+  function submitTelegram(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void saveAndVerifyTelegram();
   }
 
   function disconnectTelegram() {
     if (!window.confirm('¿Desconectar Telegram y borrar su configuración guardada?')) return;
     setNotice(null);
     setError(null);
+    setTelegramVerified(false);
+    previousSavedTokenRef.current = null;
     telegramMutation.mutate({ disconnect: true });
   }
 
@@ -373,12 +452,12 @@ export function ChannelsPage() {
           <header className="channel-card-header">
             <div className="channel-card-icon telegram-channel-icon"><RadioTower aria-hidden="true" size={19} /></div>
             <div><p className="eyebrow">Notificaciones administrativas</p><h2 id="telegram-title">Telegram</h2></div>
-            <span className={`channel-status ${statusTone(telegramAccount?.status ?? (telegramMetaQuery.data?.configured ? 'connected' : 'disconnected'))}`}>
-              {telegramAccount?.status === 'connected' ? <Wifi aria-hidden="true" size={13} /> : <WifiOff aria-hidden="true" size={13} />}
-              {telegramAccount ? accountStatusLabel(telegramAccount.status) : telegramMetaQuery.data?.configured ? 'Configurado' : 'Sin configurar'}
+            <span className={`channel-status ${telegramLiveTone(telegramLive)}`} aria-label={telegramLiveLabel(telegramLive)}>
+              {telegramLive?.connection === 'open' ? <Wifi aria-hidden="true" size={13} /> : <WifiOff aria-hidden="true" size={13} />}
+              {telegramLiveQuery.isPending ? 'Consultando…' : telegramLiveLabel(telegramLive)}
             </span>
           </header>
-          <p className="channel-description">Este bot se reserva para administración. Guarda el token, envía /start al bot para descubrir el Chat ID y pruébalo desde aquí antes de guardar el destino.</p>
+          <p className="channel-description">Recibe avisos administrativos por Telegram. Sigue los 3 pasos: el panel guarda, verifica y completa el destino por ti.</p>
 
           {canManage && (
             <div className="telegram-admin-panel">
@@ -386,34 +465,55 @@ export function ChannelsPage() {
                 : telegramMetaQuery.isError ? <p className="channels-inline-error" role="alert">No se pudo consultar la configuración.</p>
                   : <p className="telegram-config-state" role="status">
                     <ShieldCheck aria-hidden="true" size={15} />
-                    {telegramMetaQuery.data?.configured
-                      ? telegramMetaQuery.data.chatIdConfigured ? 'Token y destino guardados.' : 'Token guardado; falta definir el destino administrativo. Envía /start al bot y prueba la conexión.'
-                      : 'No hay credenciales guardadas.'}
+                    {telegramConfigured
+                      ? telegramDestReady ? 'Token y destino guardados en el servidor.' : 'Token guardado; falta el destino administrativo.'
+                      : 'Sin credenciales guardadas todavía.'}
+                    {telegramLive?.connection === 'open' && <span className="telegram-live-hint">Adaptador en vivo: escuchando.</span>}
                   </p>}
+
+              <ol className="telegram-steps" aria-label="Pasos para conectar Telegram">
+                <li className={step1Done ? 'is-done' : ''}>
+                  <span className="telegram-step-badge" aria-hidden="true">{step1Done ? <Check size={13} /> : '1'}</span>
+                  <span><strong>Token del bot</strong><small>Pégalo una sola vez. No vuelve a pedirse.</small></span>
+                </li>
+                <li className={step2Done ? 'is-done' : ''}>
+                  <span className="telegram-step-badge" aria-hidden="true">{step2Done ? <Check size={13} /> : '2'}</span>
+                  <span><strong>Envía /start al bot</strong><small>Desde tu Telegram, para que el bot te descubra.</small></span>
+                </li>
+                <li className={step3Done ? 'is-done' : ''}>
+                  <span className="telegram-step-badge" aria-hidden="true">{step3Done ? <Check size={13} /> : '3'}</span>
+                  <span><strong>Guardar y verificar</strong><small>Un botón: guarda, prueba y completa el Chat ID.</small></span>
+                </li>
+              </ol>
+
               <form className="telegram-settings-form" onSubmit={submitTelegram}>
-                <label htmlFor="telegram-token">Token del bot</label>
-                <input id="telegram-token" type="password" autoComplete="new-password" value={token}
-                  onChange={event => setToken(event.currentTarget.value)} placeholder="Vuelve a ingresarlo para guardar" />
-                <label htmlFor="telegram-chat-id">Chat ID administrativo</label>
-                <input id="telegram-chat-id" type="text" inputMode="numeric" autoComplete="off" value={chatId}
-                  onChange={event => setChatId(event.currentTarget.value)} placeholder="Identificador decimal exacto (opcional al guardar)" />
-                <p>Primero guarda el token. Luego envía /start al bot, pulsa «Probar conexión» para descubrir el Chat ID y vuelve a guardar. Los valores guardados nunca se vuelven a leer ni aparecen en el navegador.</p>
+                <label htmlFor="telegram-token">Token del bot {telegramConfigured && !token.trim() ? '(ya guardado)' : ''}</label>
+                <input id="telegram-token" type="password" autoComplete="new-password" value={token} disabled={telegramBusy}
+                  onChange={event => setToken(event.currentTarget.value)}
+                  placeholder={telegramConfigured ? 'Ya guardado — déjalo vacío para verificar' : 'Pega el token de @BotFather'} />
+                <label htmlFor="telegram-chat-id">Chat ID administrativo <span className="telegram-optional">(se completa solo)</span></label>
+                <input id="telegram-chat-id" type="text" inputMode="numeric" autoComplete="off" value={chatId} disabled={telegramBusy}
+                  onChange={event => setChatId(event.currentTarget.value)} placeholder="Se detecta al verificar" />
+                <p aria-live="polite">
+                  {telegramPhase !== 'idle' ? PHASE_LABEL[telegramPhase]
+                    : telegramDestReady && telegramVerified ? 'Listo. Te llegó un mensaje de prueba a tu chat.'
+                      : 'El token guardado nunca se vuelve a mostrar. Para rotarlo, pega uno nuevo y pulsa «Guardar y verificar».'}
+                </p>
                 <div className="telegram-actions">
-                  <button className="channel-secondary-button" type="button"
-                    disabled={telegramTestMutation.isPending || !token.trim()} onClick={testTelegram}>
-                    {telegramTestMutation.isPending ? 'Probando…' : 'Probar conexión'}
-                  </button>
                   <button className="channel-primary-button" type="submit"
-                    disabled={telegramMutation.isPending || !token.trim() || (chatId.trim() !== '' && !/^-?[1-9]\d*$/.test(chatId.trim()))}>
-                    {telegramMutation.isPending && !telegramMutation.variables?.disconnect ? 'Guardando…' : 'Guardar configuración'}
+                    disabled={telegramBusy || (!token.trim() && !telegramConfigured) || (chatId.trim() !== '' && !/^-?[1-9]\d*$/.test(chatId.trim()))}>
+                    {telegramPhase !== 'idle' ? PHASE_LABEL[telegramPhase] : 'Guardar y verificar'}
                   </button>
-                  {telegramMetaQuery.data?.configured && <button className="channel-secondary-button" type="button"
-                    disabled={telegramMutation.isPending} onClick={disconnectTelegram}>
+                  {telegramConfigured && <button className="channel-secondary-button" type="button"
+                    disabled={telegramBusy} onClick={disconnectTelegram}>
                     {telegramMutation.isPending && telegramMutation.variables?.disconnect ? 'Desconectando…' : 'Desconectar'}
                   </button>}
                 </div>
               </form>
             </div>
+          )}
+          {!canManage && telegramDestReady && (
+            <p className="channels-readonly-note">Telegram está configurado. Solo una cuenta administradora puede cambiarlo.</p>
           )}
         </article>
       </div>

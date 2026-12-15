@@ -138,8 +138,11 @@ function createLegacyRouter(deps) {
             let directSendStarted = false;
             let directSendSettled = false;
             return readBody(requestBody).then(async b => {
-                if (typeof b.token !== 'string' || !b.token.trim()) throw telegramFailure('TG_TOKEN_REQUIRED', 'Se requiere el token del bot');
-                const token = b.token.trim();
+                // Sin token en el cuerpo se usa el ya guardado: verificar no debe exigir reingresarlo.
+                const savedToken = String(getSettingsDB().telegramToken || '').trim();
+                const requestedToken = typeof b.token === 'string' ? b.token.trim() : '';
+                const token = requestedToken || savedToken;
+                if (!token) throw telegramFailure('TG_TOKEN_REQUIRED', 'Se requiere el token del bot');
                 if (!/^[a-zA-Z0-9:_-]{1,256}$/.test(token)) throw telegramFailure('TG_TOKEN_INVALID', 'El token tiene un formato inválido.');
                 idempotencyKey = typeof b.idempotencyKey === 'string' && b.idempotencyKey.trim()
                     ? b.idempotencyKey.trim() : randomUUID();

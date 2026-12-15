@@ -64,7 +64,22 @@ test('POST /telegram/settings - guarda config correctamente', async () => {
     assert.strictEqual(s.telegramChatId, '98765');
 });
 
-test('POST /telegram/test - falla si no hay token', async () => {
+test('POST /telegram/test - sin token en el cuerpo usa el guardado o falla si no hay ninguno', async () => {
+    // Con un token guardado por el test anterior, sin token en el cuerpo intenta descubrir.
+    const withSaved = await fetch(`${API_BASE}/telegram/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+    });
+    const jSaved = await withSaved.json();
+    assert.strictEqual(jSaved.success, false);
+    assert.notStrictEqual(jSaved.message, 'Se requiere el token del bot');
+
+    // Sin token guardado, sigue exigiendo uno.
+    const s = getSettingsDB();
+    s.telegramToken = '';
+    s.telegramChatId = '';
+    saveSettingsDB(s);
     const r = await fetch(`${API_BASE}/telegram/test`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

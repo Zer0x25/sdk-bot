@@ -113,6 +113,54 @@ export async function getTelegramSettingsMeta(signal?: AbortSignal): Promise<Tel
   return { configured: value.configured === true, chatIdConfigured: value.chatIdConfigured === true };
 }
 
+export type TelegramConnection = 'open' | 'connecting' | 'closed' | 'unknown';
+
+export interface TelegramLiveStatus {
+  connection: TelegramConnection;
+  lastDisconnectReason: string | null;
+  lastConnectAt: string | null;
+}
+
+/**
+ * Estado vivo del adaptador según /status del gateway. Es la fuente real del
+ * badge: la cuenta v1 de Telegram puede estar duplicada/reordenada y mentir.
+ */
+export async function getTelegramLiveStatus(signal?: AbortSignal): Promise<TelegramLiveStatus> {
+  const value = await requestJson('/status', {}, signal);
+  const channels = value.channels && typeof value.channels === 'object' ? value.channels as Record<string, unknown> : {};
+  const telegram = channels.telegram && typeof channels.telegram === 'object'
+    ? channels.telegram as Record<string, unknown> : {};
+  const raw = telegram.connection;
+  const connection: TelegramConnection = raw === 'open' || raw === 'connecting' || raw === 'closed' ? raw : 'unknown';
+  return {
+    connection,
+    lastDisconnectReason: typeof telegram.lastDisconnectReason === 'string' ? telegram.lastDisconnectReason : null,
+    lastConnectAt: typeof telegram.lastConnectAt === 'string' ? telegram.lastConnectAt : null
+  };
+}
+
+export function telegramLiveLabel(status: TelegramLiveStatus | undefined): string {
+  if (!status) return 'Sin estado';
+  if (status.connection === 'open') return 'Conectado';
+  if (status.connection === 'connecting') return 'Conectando…';
+  if (status.connection === 'closed') {
+    switch (status.lastDisconnectReason) {
+      case 'token_invalido': return 'Token inválido';
+      case 'error_polling': return 'Error de conexión';
+      case 'identidad_no_verificada': return 'Token no verificado';
+      case 'sin_token': return 'Sin configurar';
+      default: return 'Desconectado';
+    }
+  }
+  return 'Sin estado';
+}
+
+export function telegramLiveTone(status: TelegramLiveStatus | undefined): 'is-connected' | 'is-connecting' | 'is-offline' {
+  if (status?.connection === 'open') return 'is-connected';
+  if (status?.connection === 'connecting') return 'is-connecting';
+  return 'is-offline';
+}
+
 export async function saveTelegramSettings(token: string, chatId: string): Promise<boolean> {
   const value = await requestJson('/telegram/settings', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, chatId })
