@@ -4494,3 +4494,23 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Pendiente manual del operador**: `RELEASE_PLEASE_TOKEN` (PAT
   fine-grained con Contents/Issues/Pull requests/Actions RW vía
   `gh secret set`); el workflow ya lo soporta. Pasos en `docs/CI.md`.
+
+## Node 26 único en contracts (2026-12-14)
+
+- **Decisión**: alineada con lo ya decidido para el runtime (Node 26 desde
+  undici 8; gateway con `engines >=26`, imágenes `node:26`). La matriz de
+  contracts (22.13.0/24/26) era el suelo del spike F0.2
+  (`node:sqlite >=22.13` sin flags), pero `@sdk-bot/contracts` es paquete
+  privado sin `engines` y solo lo consumen gateway+panel (ambos 26): las
+  patas 22.13/24 no probaban nada que se ejecute, y triplicaban los checks
+  `dup`/`deadcode`/`complexity`. Pasan a una sola pata 26; de paso se
+  elimina la matriz de un elemento que quedaba en el job gateway.
+- **Python se mantiene en 3.12+3.13**: sin un evento forzante como undici,
+  y la pata 3.12 es la única evidencia del suelo declarado
+  `requires-python = ">=3.12"` del brain. Coste bajo (en paralelo, casi
+  nunca camino crítico). Se revisita cuando Docker suba a 3.14 (hoy
+  bloqueado por wheels de `onnxruntime`): entonces la matriz debe seguir a
+  producción.
+- **Verificación**: YAML válido y sin referencias a `matrix.node`; el CI de
+  la PR valida el job contracts en 26 (toca `ci.yml`, corre todo). Sin
+  cambio de contextos requeridos: sigue exigiendo solo `CI gate`.
