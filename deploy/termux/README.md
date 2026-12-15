@@ -112,10 +112,14 @@ Android puede suspender o cerrar procesos; valida el arranque tras reiniciar.
 No ejecutes otra instancia de WhatsApp con la misma sesión.
 
 Los servicios Termux guardan el ID de arranque de Android y el PID con el que
-crearon su lock. Si al arrancar encuentran el mismo lock de un arranque anterior,
-solo lo retiran si los puertos del componente están libres. Un lock antiguo sin
-marcador o con identidad distinta requiere revisión manual: no se elimina
-automáticamente. Los marcadores no contienen credenciales ni se versionan.
+crearon su lock. Si el lock y el marcador coinciden pero el PID anterior ya no
+existe en el mismo arranque, el launcher lo retira solo cuando los puertos del
+componente están libres; así actualiza el marcador con el PID del proceso nuevo.
+Tras un cambio de arranque, también comprueba que los puertos estén libres antes
+de retirar un lock cuyo marcador coincida, porque el PID puede haberse reutilizado.
+En el mismo arranque, si el PID sigue vivo no retira el lock; en cualquier arranque,
+un puerto ocupado o una identidad no comprobable obliga a revisión manual. Los
+marcadores no contienen credenciales ni se versionan.
 
 ## Actualización
 
