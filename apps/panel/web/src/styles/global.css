@@ -385,7 +385,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .contacts-channel-filter { display: grid; min-width: 150px; gap: 4px; color: var(--muted); font-size: 10px; font-weight: 650; }
 .contacts-channel-filter select, .contacts-table select { min-height: 35px; border: 1px solid var(--line); border-radius: 8px; padding: 0 28px 0 9px; color: var(--ink-secondary); background: var(--surface); font-size: 11px; }
 .contacts-permission-state { margin-left: auto; padding-bottom: 9px; color: var(--muted); font-size: 10px; }
+.contacts-tabs { display: flex; flex: 0 0 auto; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.contacts-tabs [role="tab"] { min-height: 38px; border: 1px solid transparent; border-bottom: 0; border-radius: 9px 9px 0 0; padding: 8px 13px; color: var(--muted); background: transparent; font-size: 11px; font-weight: 650; cursor: pointer; }
+.contacts-tabs [role="tab"]:hover { color: var(--ink-secondary); background: var(--surface-soft); }
+.contacts-tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-color: var(--line); background: var(--surface); box-shadow: inset 0 -2px 0 var(--accent); }
 .contacts-results { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; }
+.contacts-results[hidden], .agenda-section[hidden] { display: none; }
 .contacts-table-wrap { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .contacts-table { width: 100%; min-width: 700px; border-collapse: collapse; text-align: left; }
 .contacts-table th, .contacts-table td { border-bottom: 1px solid var(--line); padding: 11px 14px; font-size: 11px; vertical-align: middle; }
@@ -409,7 +414,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .contacts-load-more-sentinel { display: flex; justify-content: center; min-height: 42px; color: var(--muted); font-size: 10px; }
 .contacts-pagination-error { display: grid; justify-items: center; gap: 4px; color: var(--danger); }
 .contacts-error { border: 1px solid var(--danger-border); border-radius: 8px; margin: 10px 0; padding: 9px 11px; color: var(--danger); background: var(--danger-soft); font-size: 11px; }
-.agenda-section { display: flex; min-height: 0; flex: 0 1 42%; flex-direction: column; margin-top: 18px; overflow: hidden; }
+.agenda-section { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: hidden; }
 .agenda-section h2 { margin: 0 0 4px; color: var(--ink); font-size: 16px; font-weight: 700; }
 .agenda-section .contacts-subtitle { flex: 0 0 auto; margin-bottom: 10px; }
 .agenda-section .contacts-table-wrap { flex: 1 1 auto; }
@@ -771,7 +776,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   /* Controles táctiles ≥44px (WCAG 2.5.5 / Apple HIG). */
   .icon-button, .mobile-back-button, .theme-toggle { width: 44px; height: 44px; min-height: 44px; }
   .rail-link { width: 100%; height: 44px; min-height: 44px; }
-  .thread-control-button, .filter-pill, .text-button, .contacts-load-more,
+  .thread-control-button, .filter-pill, .text-button, .contacts-load-more, .contacts-tabs [role="tab"],
   .contacts-state button, .channel-primary-button, .channel-secondary-button,
   .pairing-code-fields button, .pairing-summary button,
   .assistant-secondary-button, .assistant-primary-button, .assistant-danger-button,

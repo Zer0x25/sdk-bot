@@ -175,7 +175,7 @@ describe('contact management', () => {
     expect(await screen.findByRole('heading', { name: 'Contactos' })).toBeInTheDocument();
     expect(await screen.findByText('Ana Pérez')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /Ana Pérez/ })).getByText('WhatsApp')).toBeInTheDocument();
-    expect(screen.getAllByRole('columnheader', { name: 'Contacto' })).toHaveLength(2);
+    expect(screen.getAllByRole('columnheader', { name: 'Contacto' })).toHaveLength(1);
     const contactRow = screen.getByRole('row', { name: /Ana Pérez/ });
     expect(within(contactRow).getByText('WhatsApp').closest('td')).toHaveAttribute('data-label', 'Canal');
     expect(within(contactRow).getByRole('combobox', { name: 'Permiso de Ana Pérez' }).closest('td'))
@@ -185,6 +185,9 @@ describe('contact management', () => {
     expect(within(contactRow).getByRole('link', { name: 'Abrir chat' }).closest('td'))
       .toHaveAttribute('data-label', 'Conversación');
     expect(screen.queryByText('111@s.whatsapp.net')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Conversaciones' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: 'Conversaciones' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: /Agenda sin conversación/ })).toHaveAttribute('aria-selected', 'false');
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Permiso de Ana Pérez' }), 'ignored');
     await waitFor(() => expect(fetchMock.mock.calls.some(([input, init]) =>
@@ -236,12 +239,12 @@ describe('contact management', () => {
     })).toBe(true);
   });
 
-  it('hides the agenda section when every agenda contact already has a conversation', async () => {
+  it('hides the agenda tab when every agenda contact already has a conversation', async () => {
     installContactsApi(false, false, false);
     renderContacts();
 
     expect(await screen.findByText('Ana Pérez')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Agenda sin conversación' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('tab', { name: 'Agenda sin conversación' })).not.toBeInTheDocument());
     expect(screen.queryByText('No hay contactos de agenda sin conversación.')).not.toBeInTheDocument();
   });
 
@@ -250,8 +253,14 @@ describe('contact management', () => {
     const fetchMock = installContactsApi(false);
     renderContacts();
 
-    expect(await screen.findByRole('heading', { name: 'Agenda sin conversación' })).toBeInTheDocument();
-    expect(await screen.findByText('Carla Agenda')).toBeInTheDocument();
+    const agendaTab = await screen.findByRole('tab', { name: /Agenda sin conversación/ });
+    expect(screen.getByRole('tab', { name: 'Conversaciones' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(agendaTab);
+    expect(agendaTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel', { name: /Agenda sin conversación/ }))
+      .toHaveAttribute('aria-labelledby', 'contacts-agenda-tab');
+    expect(document.getElementById('contacts-conversations-panel')).toHaveAttribute('hidden');
+    expect(await screen.findByText('Carla Agenda')).toBeVisible();
     const agendaRegion = screen.getByRole('region', { name: 'Lista de contactos de agenda' });
     expect(within(agendaRegion).getByText('56922222222')).toBeInTheDocument();
     expect(within(agendaRegion).getByText('Ignorado')).toBeInTheDocument();
@@ -275,7 +284,8 @@ describe('contact management', () => {
     const fetchMock = installContactsApi(true);
     renderContacts();
 
-    expect(await screen.findByText('Carla Agenda')).toBeInTheDocument();
+    await user.click(await screen.findByRole('tab', { name: /Agenda sin conversación/ }));
+    expect(await screen.findByText('Carla Agenda')).toBeVisible();
     const agendaRegion = screen.getByRole('region', { name: 'Lista de contactos de agenda' });
     await user.selectOptions(
       within(agendaRegion).getByRole('combobox', { name: 'Permiso de Carla Agenda' }), 'allowed');
@@ -293,6 +303,22 @@ describe('contact management', () => {
         && init?.method === 'PATCH'
         && JSON.stringify(JSON.parse(String(init.body))) === JSON.stringify({ profileKey: 'ventas', accountId });
     })).toBe(true));
+  });
+
+  it('moves between contact tabs with arrow keys', async () => {
+    const user = userEvent.setup();
+    installContactsApi(false);
+    renderContacts();
+
+    const conversationsTab = await screen.findByRole('tab', { name: 'Conversaciones' });
+    conversationsTab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: /Agenda sin conversación/ })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: /Agenda sin conversación/ })).toHaveAttribute('aria-selected', 'true');
+
+    await user.keyboard('{ArrowLeft}');
+    expect(conversationsTab).toHaveFocus();
+    expect(conversationsTab).toHaveAttribute('aria-selected', 'true');
   });
 
   it('loads more contacts inside the contact list when scrolling to its end', async () => {

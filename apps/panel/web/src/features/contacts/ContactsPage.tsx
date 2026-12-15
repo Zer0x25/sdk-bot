@@ -1,5 +1,5 @@
 import { usePanelSession } from '../../app/usePanelSession';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { MessageCircleMore, RefreshCw, Search, UsersRound } from 'lucide-react';
@@ -78,8 +78,11 @@ export function ContactsPage() {
   const [searchText, setSearchText] = useState('');
   const [search, setSearch] = useState('');
   const [channel, setChannel] = useState<Channel | ''>('');
+  const [activeTab, setActiveTab] = useState<'conversations' | 'agenda'>('conversations');
   const [updateError, setUpdateError] = useState<string | null>(null);
   const tableWrapRef = useRef<HTMLDivElement | null>(null);
+  const conversationsTabRef = useRef<HTMLButtonElement | null>(null);
+  const agendaTabRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchText.trim()), 250);
@@ -135,8 +138,28 @@ export function ContactsPage() {
     staleTime: 5_000
   });
   const agendaItems = agendaQuery.data?.pages.flatMap(page => page.items) ?? [];
-  const showAgendaSection = channel !== 'telegram'
+  const showAgendaTab = channel !== 'telegram'
     && (agendaQuery.isPending || agendaQuery.isError || agendaItems.length > 0 || Boolean(search));
+
+  useEffect(() => {
+    if (!showAgendaTab && activeTab === 'agenda') setActiveTab('conversations');
+  }, [activeTab, showAgendaTab]);
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!showAgendaTab) return;
+    const order: Array<'conversations' | 'agenda'> = ['conversations', 'agenda'];
+    const currentIndex = order.indexOf(activeTab);
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % order.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + order.length) % order.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = order.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = order[nextIndex];
+    setActiveTab(nextTab);
+    (nextTab === 'conversations' ? conversationsTabRef : agendaTabRef).current?.focus();
+  }
 
   function retryAgendaNextPage() {
     const error = asError(agendaQuery.error);
@@ -238,6 +261,23 @@ export function ContactsPage() {
         Contactos con conversación archivada y agenda sin conversación. La búsqueda admite nombre, teléfono o LID visibles; las identidades técnicas del canal no se muestran.
       </p>
 
+      <div className="contacts-tabs" role="tablist" aria-label="Tipo de contactos">
+        <button ref={conversationsTabRef} id="contacts-conversations-tab" type="button" role="tab"
+          aria-selected={activeTab === 'conversations'} aria-controls="contacts-conversations-panel"
+          tabIndex={activeTab === 'conversations' ? 0 : -1} onClick={() => setActiveTab('conversations')}
+          onKeyDown={onTabKeyDown}>
+          Conversaciones
+        </button>
+        {showAgendaTab && (
+          <button ref={agendaTabRef} id="contacts-agenda-tab" type="button" role="tab"
+            aria-selected={activeTab === 'agenda'} aria-controls="contacts-agenda-panel"
+            tabIndex={activeTab === 'agenda' ? 0 : -1} onClick={() => setActiveTab('agenda')}
+            onKeyDown={onTabKeyDown}>
+            Agenda sin conversación{agendaItems.length > 0 ? ` (${agendaItems.length})` : ''}
+          </button>
+        )}
+      </div>
+
       <div className="contacts-toolbar">
         <label className="contacts-search">
           <Search aria-hidden="true" size={16} />
@@ -269,7 +309,8 @@ export function ContactsPage() {
           <button className="text-button" type="button" onClick={() => void conversationsQuery.refetch()}>Reintentar</button>
         </div>
       )}
-      <div className="contacts-results">
+      <div className="contacts-results" role="tabpanel" id="contacts-conversations-panel"
+        aria-labelledby="contacts-conversations-tab" hidden={activeTab !== 'conversations'}>
         {conversationsQuery.isPending && <div className="contacts-state" role="status">Cargando contactos…</div>}
         {conversationsQuery.isError && !conversationsQuery.data && (
           <div className="contacts-state contacts-state-error" role="alert">
@@ -341,8 +382,9 @@ export function ContactsPage() {
         )}
       </div>
 
-      {showAgendaSection && (
-        <section className="agenda-section" aria-labelledby="agenda-title">
+      {showAgendaTab && (
+        <section className="agenda-section" role="tabpanel" id="contacts-agenda-panel"
+          aria-labelledby="contacts-agenda-tab" hidden={activeTab !== 'agenda'}>
           <h2 id="agenda-title">Agenda sin conversación</h2>
           <p className="contacts-subtitle">Contactos de la agenda que todavía no tienen una conversación archivada. Al cambiar su permiso o perfil se crea su conversación archivada con ese estado.</p>
 
