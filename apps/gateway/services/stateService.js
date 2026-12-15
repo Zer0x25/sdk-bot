@@ -1,4 +1,5 @@
 // @ts-check
+const { randomUUID } = require('node:crypto');
 const { state } = require('../config');
 const { getSettingsDB, saveSettingsDB, getContactsDB, saveContactsDB } = require('./db');
 const { resolveContactKeyByDigits } = require('./contactsRepository');
@@ -265,6 +266,65 @@ async function setContactProfile(targetId, profileKey, context = {}) {
     return { success: true, target: cleanTarget, profile: cleanProfile };
 }
 
+/** @param {any} contact @returns {Array<{kind:string,exactValue:string}>} */
+function agendaContactIdentities(contact) {
+    const identities = [];
+    const phone = typeof contact?.phone === 'string' ? contact.phone.replace(/\D/g, '') : '';
+    const lid = typeof contact?.lid === 'string' ? contact.lid.replace(/\D/g, '') : '';
+    if (/^[1-9][0-9]{1,14}$/.test(phone)) identities.push({ kind: 'whatsapp_jid', exactValue: `${phone}@s.whatsapp.net` });
+    if (/^[1-9][0-9]{0,31}$/.test(lid)) identities.push({ kind: 'whatsapp_lid', exactValue: `${lid}@lid` });
+    return identities;
+}
+
+/** @param {any[]} contacts @param {{channel?:string,accountId?:string|null}} context
+ * @returns {Promise<{addedCount:number,totalIgnored:number,ambiguous:number}>} */
+async function ignoreAgendaContactsWithControlService(contacts, context = {}) {
+    let addedCount = 0;
+    let totalIgnored = 0;
+    let ambiguous = 0;
+    const countedConversations = new Set();
+    for (const contact of contacts) {
+        const target = contact.lid || contact.phone;
+        if (!target) continue;
+        const result = await setNumberState(target, 'ignored', { channel: context.channel || 'whatsapp',
+            accountId: context.accountId || null });
+        /** @type {{success:boolean,code?:string,accessPolicy?:string,changed?:boolean,conversationId?:string}} */
+        let outcome = result;
+        if (!result.success && result.code === 'CONTROL_TARGET_NOT_FOUND') {
+            // Contacto de agenda sin conversación en SQLite: la proyección no lo
+            // encuentra. Provisionar su conversación ya ignorada en vez de
+            // saltarlo en silencio (misma vía que la página de Contactos).
+            const identities = agendaContactIdentities(contact);
+            if (identities.length && context.accountId) {
+                try {
+                    const provisioned = await controlService.provisionAgendaContact({
+                        actorId: '00000000-0000-4000-8000-000000000001',
+                        accountId: context.accountId, identities, accessPolicy: 'ignored',
+                        profileKey: null, checkProfile: false,
+                        idempotencyKey: `ignore-agenda-${String(target).replace(/[^0-9A-Za-z_-]/g, '')}-${randomUUID()}`
+                    });
+                    outcome = { success: true, changed: provisioned.status === 'created',
+                        accessPolicy: provisioned.control?.accessPolicy || 'ignored',
+                        conversationId: provisioned.conversationId };
+                } catch (error) {
+                    outcome = { success: false, code: /** @type {any} */ (error)?.code };
+                }
+            }
+        }
+        if (outcome.code === 'IDENTITY_AMBIGUOUS' && !countedConversations.has(`ambiguous:${String(target)}`)) {
+            ambiguous += 1;
+            countedConversations.add(`ambiguous:${String(target)}`);
+        }
+        if (!outcome.success || outcome.accessPolicy !== 'ignored') continue;
+        const conversationKey = outcome.conversationId || `target:${String(target)}`;
+        if (countedConversations.has(conversationKey)) continue;
+        countedConversations.add(conversationKey);
+        totalIgnored += 1;
+        if (outcome.changed) addedCount += 1;
+    }
+    return { addedCount, totalIgnored, ambiguous };
+}
+
 /**
  * 📇 IGNORAR MASIVAMENTE A TODOS LOS CONTACTOS CON NOMBRE EN AGENDA
  */
@@ -272,27 +332,7 @@ async function ignoreAllAgendaContacts(context = {}) {
     if (controlService && await controlService.isActive()) {
         const db = getContactsDB();
         const contacts = Object.values(db).filter(contact => contact && (contact.isContact || (contact.savedName && contact.savedName.trim())));
-        let addedCount = 0;
-        let totalIgnored = 0;
-        let ambiguous = 0;
-        const countedConversations = new Set();
-        for (const contact of contacts) {
-            const target = contact.lid || contact.phone;
-            if (!target) continue;
-            const result = await setNumberState(target, 'ignored', { channel: context.channel || 'whatsapp',
-                accountId: context.accountId || null });
-            if (result.code === 'IDENTITY_AMBIGUOUS' && !countedConversations.has(`ambiguous:${String(target)}`)) {
-                ambiguous += 1;
-                countedConversations.add(`ambiguous:${String(target)}`);
-            }
-            if (!result.success || result.accessPolicy !== 'ignored') continue;
-            const conversationKey = result.conversationId || `target:${String(target)}`;
-            if (countedConversations.has(conversationKey)) continue;
-            countedConversations.add(conversationKey);
-            totalIgnored += 1;
-            if (result.changed) addedCount += 1;
-        }
-        return { addedCount, totalIgnored, ambiguous };
+        return ignoreAgendaContactsWithControlService(contacts, context);
     }
     const db = getContactsDB();
     let addedCount = 0;

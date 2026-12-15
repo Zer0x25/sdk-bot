@@ -85,3 +85,27 @@ test('BUG-071: agenda summary counts unique SQLite conversations and effective t
     assert.equal(ignored.control.accessPolicy, 'ignored');
     assert.equal(allowed.control.accessPolicy, 'ignored');
 });
+
+test('BUG-092: agenda contacts without a SQLite conversation are provisioned as ignored', async t => {
+    const { accountId, service } = await fixture(t);
+    setControlService(service);
+
+    const contacts = getContactsDB();
+    for (const key of Object.keys(contacts)) delete contacts[key];
+    Object.assign(contacts, {
+        withConversation: { phone: '56911111', lid: null, isContact: true, estado: 'neutro' },
+        agendaOnly: { phone: '56944444', lid: '555444333222111', isContact: true, estado: 'neutro' }
+    });
+    saveContactsDB(contacts);
+
+    const first = await ignoreAllAgendaContacts({ channel: 'whatsapp', accountId });
+    assert.deepEqual(first, { addedCount: 2, totalIgnored: 2, ambiguous: 0 });
+    const second = await ignoreAllAgendaContacts({ channel: 'whatsapp', accountId });
+    assert.deepEqual(second, { addedCount: 0, totalIgnored: 2, ambiguous: 0 });
+
+    const provisioned = await service.resolveLegacyTarget({ targetId: '56944444', channel: 'whatsapp', accountId });
+    assert.equal(provisioned.control.accessPolicy, 'ignored');
+    assert.equal(provisioned.control.automationMode, 'off');
+    const byLid = await service.resolveLegacyTarget({ targetId: '555444333222111@lid', channel: 'whatsapp', accountId });
+    assert.equal(byLid.conversationId, provisioned.conversationId);
+});
