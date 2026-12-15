@@ -234,11 +234,14 @@ propiedad solo por esto.
   agregador requerido con `if: always()` tolerando `needs` saltados, y
   pasar la protección de 10 contextos a 1. Complejidad/fragilidad medias;
   solo si la cadencia de PRs de evidencia lo pide.
-- **Cache buildx en el job Docker** y **build único por imagen en
-  `release-images.yml`** (patrón push-by-digest: hoy construye para escanear
-  y vuelve a construir para publicar; el segundo build aprovecha la cache
-  local del mismo runner, 20-28 s). Ganancia pequeña y releases poco
-  frecuentes.
+- **Cache buildx y publicación por digest: hecho** (2026-12-14). El job
+  Docker de CI usa `docker buildx build` con cache `type=gha` (`mode=max`),
+  y `release-images.yml` hace un solo build por imagen: sube por digest con
+  SBOM/provenance y cache GHA, Trivy escanea el digest y solo entonces se
+  crean los tags con `imagetools create`. Entre la subida y el escaneo el
+  digest es extraíble por quien lo conozca; los tags de release nunca
+  apuntan a una imagen sin escanear. Pendiente de medición: el efecto de la
+  cache se ve a partir del segundo run con ella sembrada.
 - **`RELEASE_PLEASE_TOKEN`** para eliminar las aprobaciones de primer run de
   la PR de release (ver arriba).
 - **Endurecer la protección** (`enforce_admins: true` o migrar a ruleset con
