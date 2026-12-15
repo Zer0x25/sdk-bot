@@ -3,8 +3,12 @@ name: Release images (GHCR)
 # Publica las tres imágenes en GHCR ligadas a una release de Release Please.
 # Se dispara desde release-please.yml vía workflow_dispatch (los eventos
 # creados con GITHUB_TOKEN no disparan workflows) y puede lanzarse a mano
-# con un tag existente. Antes de publicar, cada imagen pasa el gate Trivy
-# (CRITICAL+HIGH con fix disponible; ver .trivyignore para los aceptados).
+# con un tag existente. Flujo por digest (un solo build por imagen): se sube
+# la imagen sin tag, Trivy escanea ese digest y solo si pasa el gate
+# (CRITICAL+HIGH con fix disponible; ver .trivyignore para los aceptados) se
+# crean los tags vX.Y.Z / X.Y.Z / latest. Entre la subida y el escaneo el
+# digest es extraíble por quien lo conozca (logs públicos); los tags de
+# release nunca apuntan a una imagen que no pasó el gate.
 on:
   workflow_dispatch:
     inputs:
@@ -48,41 +52,36 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build local para escanear
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: ${{ matrix.file }}
-          load: true
-          tags: sdkbot-local:${{ matrix.name }}
-      - name: Gate Trivy (CRITICAL+HIGH con fix; .trivyignore aceptados)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: sdkbot-local:${{ matrix.name }}
-          format: table
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: '1'
-      - name: Preparar tags de publicación
-        id: imagetags
-        env:
-          TAG: ${{ inputs.tag }}
-          IMAGE: ${{ matrix.image }}
-        run: |
-          version="${TAG#v}"
-          {
-            echo "value<<EOF"
-            echo "${IMAGE}:${TAG}"
-            echo "${IMAGE}:${version}"
-            echo "${IMAGE}:latest"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-      - name: Publicar con SBOM y provenance
+      - name: Build y subida por digest (con SBOM y provenance)
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ${{ matrix.file }}
           push: true
-          tags: ${{ steps.imagetags.outputs.value }}
+          push-by-digest: true
+          tags: ${{ matrix.image }}
           sbom: true
           provenance: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Gate Trivy sobre el digest (CRITICAL+HIGH con fix; .trivyignore aceptados)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}@${{ steps.build.outputs.digest }}
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Crear los tags de la release desde el digest escaneado
+        env:
+          TAG: ${{ inputs.tag }}
+          IMAGE: ${{ matrix.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          version="${TAG#v}"
+          docker buildx imagetools create \
+            -t "${IMAGE}:${TAG}" \
+            -t "${IMAGE}:${version}" \
+            -t "${IMAGE}:latest" \
+            "${IMAGE}@${DIGEST}"
