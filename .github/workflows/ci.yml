@@ -82,14 +82,15 @@ jobs:
     timeout-minutes: 10
     needs: changes
     if: needs.changes.outputs.contracts == 'true'
-    strategy:
-      matrix:
-        node: ['22.13.0', '24', '26']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node }}
+          # Node 26 unico: el suelo 22.13 era del spike F0.2; tras undici 8 el
+          # gateway exige >=26 y @sdk-bot/contracts es paquete privado sin
+          # consumidores fuera de gateway/panel (ambos 26). Sin matriz, los
+          # checks dup/deadcode/complexity corren una sola vez.
+          node-version: '26'
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
@@ -106,9 +107,6 @@ jobs:
     timeout-minutes: 30
     needs: changes
     if: needs.changes.outputs.gateway == 'true'
-    strategy:
-      matrix:
-        node: ['26']
     defaults:
       run:
         working-directory: apps/gateway
@@ -116,7 +114,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node }}
+          node-version: '26'
           cache: npm
           cache-dependency-path: |
             apps/gateway/package-lock.json

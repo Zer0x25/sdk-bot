@@ -8,7 +8,7 @@ medidas sobre los runs de ese día; no son eternas: ver «Cómo remediar».
 
 | Workflow | Disparo | Qué hace |
 |---|---|---|
-| `CI` (`ci.yml`) | PR a `main` (+ `workflow_dispatch` manual) | 10 jobs: Contracts ×3 nodos (22.13.0/24/26), Gateway (26), Brain ×2 (3.12/3.13), STT ×2 (3.12/3.13), Panel E2E, Docker (build+Trivy+smoke) |
+| `CI` (`ci.yml`) | PR a `main` (+ `workflow_dispatch` manual) | `changes` (filtro por paths) + Contracts (Node 26, sin matriz), Gateway (26), Brain ×2 y STT ×2 (Python 3.12/3.13), Panel E2E, Docker (build+Trivy+smoke) y agregador `CI gate` |
 | `Nightly (main)` (`nightly.yml`) | `schedule` 03:23 UTC + dispatch | Suites planas de `main` como señal de salud + baselines de cobertura con artefacto (sin gate) |
 | `CodeQL` (`codeql.yml`) | push a `main`, PRs, `schedule` semanal, dispatch | Escaneo security-and-quality (JS/TS y Python); checks informativos, no requeridos |
 | `Release Please` | push a `main` + dispatch | PR de release desde commits convencionales; al crear release, despacha imágenes |

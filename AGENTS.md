@@ -80,7 +80,7 @@ npm ci
   externo en el fetch interno de 22/24); el spike sigue siendo la prueba del suelo
   `node:sqlite` >=22.13.0 sin flags. Linux probado, Windows y Termux pendientes.
   No es la DB operativa. Ver `docs/SQLITE-SPIKE.md`.
-- `cd apps/brain && ../../brain/venv/bin/ruff check . && ../../brain/venv/bin/python -m pytest tests/ -q` es el check completo del brain. CI: contratos en Node 22.13/24/26, gateway solo Node 26, brain/STT en Python 3.12 y 3.13.
+- `cd apps/brain && ../../brain/venv/bin/ruff check . && ../../brain/venv/bin/python -m pytest tests/ -q` es el check completo del brain. CI: contratos y gateway en Node 26 (sin matriz: el suelo 22.13 del spike quedó obsoleto tras undici 8), brain/STT en Python 3.12 y 3.13.
 - CI tambien ejecuta `cd apps/gateway && bash ../../deploy/linux/tests/dev-smoke.sh` despues de las pruebas.
 - Tests enfocados: `cd apps/gateway && node --test tests/pipeline.test.js`; `cd apps/gateway && node --test tests/telegram.test.js`; `cd apps/gateway && node --test tests/adminPairing.test.js`; `cd apps/gateway && node --test tests/stt.test.js`; brain: `cd apps/brain && ../../brain/venv/bin/python -m pytest tests/test_memory.py -q`.
 - `npm test` define `SDK_BOT_TEST=1` y escribe los logs tecnicos en `/tmp/sdk-bot-test-<pid>.log`, no en `gateway/logs/` ni en stdout operativo.
