@@ -4488,8 +4488,9 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   se sustituyeron por el único `CI gate` (mismo `strict: true`) vía PUT de
   protección clásica construido desde el GET vigente (la API actual espera
   booleanos planos para los campos `allow_*`/`lock_branch` etc.; con objetos
-  `{enabled}` devuelve 422 sin aplicar). Verificación con una PR solo-docs
-  (solo deben correr `changes` + `CI gate`): en curso al registrar esto.
+  `{enabled}` devuelve 422 sin aplicar). Verificación con la PR solo-docs
+  #108: solo corrieron `changes` (10 s) y `CI gate` (4 s), el resto
+  `skipped`, estado `CLEAN` bajo la nueva protección.
 - **Pendiente manual del operador**: `RELEASE_PLEASE_TOKEN` (PAT
   fine-grained con Contents/Issues/Pull requests/Actions RW vía
   `gh secret set`); el workflow ya lo soporta. Pasos en `docs/CI.md`.
