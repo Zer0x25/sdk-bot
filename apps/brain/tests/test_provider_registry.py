@@ -331,6 +331,8 @@ def test_proxy_environment_is_ignored(monkeypatch, fake_provider_server):
 
 def test_health_reflects_effective_cascade(monkeypatch, tmp_path):
     monkeypatch.setenv("GROQ_API_KEY", "g")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "o")
+    monkeypatch.setenv("GEMINI_API_KEY", "e")
     monkeypatch.setenv("BRAIN_PRIMARY_MODEL", "groq")
     active = ProviderStore(tmp_path / "ai_providers.json")
     data = active.data()

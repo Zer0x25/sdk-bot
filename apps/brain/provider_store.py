@@ -85,7 +85,12 @@ def _legacy_timeout_ms(value: str) -> int:
 
 
 def build_legacy_migration_data() -> dict:
-    """Build the one-time import snapshot; never use this as a runtime fallback."""
+    """Build the one-time import snapshot; never use this as a runtime fallback.
+
+    Only providers with a legacy credential configured are seeded. A fresh
+    zero-data deployment (no provider keys in the environment) starts with
+    no providers and no cascade instead of keyless placeholder entries.
+    """
     settings = legacy_provider_settings()
     primary = str(settings.get("primary") or "gemini").lower()
     if primary not in ("groq", "openrouter", "gemini"):
@@ -103,6 +108,8 @@ def build_legacy_migration_data() -> dict:
         api_key = api_keys.get(kind)
         if isinstance(api_key, str) and api_key.startswith("env:"):
             raise ProviderConfigError("INVALID_SECRET")
+        if not isinstance(api_key, str) or not api_key.strip():
+            continue
         raw = {
             "id": kind,
             "kind": kind,
@@ -111,10 +118,14 @@ def build_legacy_migration_data() -> dict:
             "timeoutMs": _legacy_timeout_ms(timeouts.get(kind, default_timeout)),
             "enabled": True,
             "allowPrivateNetwork": False,
-            "apiKeyRef": api_key or None,
+            "apiKeyRef": api_key,
         }
         providers.append(_normalize_provider(raw, require_models=True, resolve_url=False))
-    order = [primary] + [kind for kind in ("gemini", "groq", "openrouter") if kind != primary]
+    included = [provider["id"] for provider in providers]
+    order = ([primary] if primary in included else []) + [
+        kind for kind in ("gemini", "groq", "openrouter")
+        if kind in included and kind != primary
+    ]
     timestamp = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     return {
         "schemaVersion": SCHEMA_VERSION,
