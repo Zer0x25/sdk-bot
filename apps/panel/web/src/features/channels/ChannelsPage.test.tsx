@@ -161,7 +161,7 @@ describe('channel management', () => {
     expect(calls.find(call => call.path === '/api/pairing' && call.method === 'POST')?.body).toEqual({ phone: '56912345678' });
   });
 
-  it('muestra el estado real de Telegram desde /status, no desde la cuenta v1', async () => {
+  it('con Telegram conectado oculta el formulario y el botón de verificar', async () => {
     installChannelApi({
       canManage: true,
       telegramMeta: { configured: true, chatIdConfigured: true },
@@ -169,16 +169,27 @@ describe('channel management', () => {
       telegramReason: null
     });
     vi.stubGlobal('EventSource', TestEventSource);
+    const user = userEvent.setup();
     renderChannels();
 
     // Hay dos "Conectado" posibles (WhatsApp + Telegram); el de Telegram debe leerse de /status.
     expect(await screen.findAllByText('Conectado')).not.toHaveLength(0);
-    expect(await screen.findByText('Token y destino guardados en el servidor.')).toBeInTheDocument();
+    expect(await screen.findByText('Telegram conectado y verificado.')).toBeInTheDocument();
     expect(await screen.findByText('Adaptador en vivo: escuchando.')).toBeInTheDocument();
-    // El token ya guardado no se vuelve a pedir: el campo arranca vacío con ayuda clara.
-    const tokenInput = screen.getByLabelText(/Token del bot/);
-    expect(tokenInput).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'Guardar y verificar' })).not.toBeDisabled();
+    expect(screen.queryByLabelText(/Token del bot/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Chat ID administrativo/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Guardar y verificar' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Pasos para conectar Telegram')).not.toBeInTheDocument();
+
+    // Rotar el token vuelve a mostrar el campo: es la única vía de edición.
+    await user.click(screen.getByRole('button', { name: 'Rotar token' }));
+    expect(await screen.findByLabelText('Token del bot')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Guardar y verificar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByLabelText(/Token del bot/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rotar token' })).toBeInTheDocument();
   });
 
   it('conecta Telegram con un solo botón sin reingresar el token', async () => {
@@ -209,8 +220,11 @@ describe('channel management', () => {
       .toEqual({ token: 'secret-fixture-token', chatId: '987654321' });
 
     expect(await screen.findByText(/Telegram verificado y conectado/)).toBeInTheDocument();
-    expect(chatIdInput).toHaveValue('987654321');
-    expect(tokenInput).toHaveValue('');
+    // Al quedar conectado, el formulario se oculta: ya no hay campos editables visibles.
+    expect(screen.queryByLabelText(/Token del bot/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Chat ID administrativo/)).not.toBeInTheDocument();
+    expect(chatIdInput).not.toBeInTheDocument();
+    expect(tokenInput).not.toBeInTheDocument();
     expect(calls.some(call => call.path === '/api/telegram/settings' && call.method === 'GET')).toBe(false);
   });
 

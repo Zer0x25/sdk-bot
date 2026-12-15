@@ -474,6 +474,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .telegram-settings-form input { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .telegram-settings-form input:disabled { opacity: .6; }
 .telegram-optional { color: var(--muted); font-weight: 400; }
+.telegram-connected-summary { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 4px; color: var(--ink-secondary); font-size: 10.5px; line-height: 1.5; }
+.telegram-connected-check { flex: 0 0 auto; margin-top: 1px; color: var(--success); }
 .telegram-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .telegram-actions .channel-primary-button { min-height: 40px; padding: 0 16px; font-size: 11px; }
 .channels-feedback { border: 1px solid var(--line); border-radius: 9px; margin: 14px 0 0; padding: 9px 11px; font-size: 10px; }

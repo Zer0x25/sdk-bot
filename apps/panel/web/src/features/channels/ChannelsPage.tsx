@@ -109,6 +109,7 @@ export function ChannelsPage() {
   const [chatId, setChatId] = useState('');
   const [telegramPhase, setTelegramPhase] = useState<TelegramPhase>('idle');
   const [telegramVerified, setTelegramVerified] = useState(false);
+  const [rotatingToken, setRotatingToken] = useState(false);
   /** Token recién guardado en esta visita: permite reintentar sin reingresarlo. Nunca se persiste en storage. */
   const previousSavedTokenRef = useRef<string | null>(null);
   const [qrState, setQrState] = useState<QrState | null>(null);
@@ -194,6 +195,9 @@ export function ChannelsPage() {
   const telegramConfigured = telegramMeta?.configured === true;
   const telegramDestReady = telegramMeta?.chatIdConfigured === true;
   const telegramConnectedLive = telegramLive?.connection === 'open';
+  /** Conectado y verificado: la tarjeta se compacta y oculta todo lo editable. */
+  const telegramDone = (telegramConfigured && telegramDestReady && telegramConnectedLive) || telegramVerified;
+  const showTelegramForm = !telegramDone || rotatingToken;
   const step1Done = telegramConfigured || token.trim() !== '';
   const step2Done = telegramPhase === 'testing' || telegramPhase === 'saving-chat-id' || telegramVerified || (telegramDestReady && telegramConnectedLive);
   const step3Done = telegramVerified || (telegramDestReady && telegramConnectedLive);
@@ -318,6 +322,7 @@ export function ChannelsPage() {
         }
         setChatId(resolvedChatId);
         setTelegramVerified(true);
+        setRotatingToken(false);
         setToken('');
         previousSavedTokenRef.current = null;
         setNotice(resolvedChatId
@@ -351,8 +356,24 @@ export function ChannelsPage() {
     setNotice(null);
     setError(null);
     setTelegramVerified(false);
+    setRotatingToken(false);
     previousSavedTokenRef.current = null;
     telegramMutation.mutate({ disconnect: true });
+  }
+
+  function startRotatingToken() {
+    setNotice(null);
+    setError(null);
+    setRotatingToken(true);
+    setChatId('');
+  }
+
+  function cancelRotatingToken() {
+    setNotice(null);
+    setError(null);
+    setRotatingToken(false);
+    setToken('');
+    setChatId('');
   }
 
   return (
@@ -457,7 +478,11 @@ export function ChannelsPage() {
               {telegramLiveQuery.isPending ? 'Consultando…' : telegramLiveLabel(telegramLive)}
             </span>
           </header>
-          <p className="channel-description">Recibe avisos administrativos por Telegram. Sigue los 3 pasos: el panel guarda, verifica y completa el destino por ti.</p>
+          <p className="channel-description">
+            {telegramDone && !showTelegramForm
+              ? 'Bot conectado y verificado. Las notificaciones administrativas llegan a tu chat.'
+              : 'Recibe avisos administrativos por Telegram. Sigue los 3 pasos: el panel guarda, verifica y completa el destino por ti.'}
+          </p>
 
           {canManage && (
             <div className="telegram-admin-panel">
@@ -465,51 +490,83 @@ export function ChannelsPage() {
                 : telegramMetaQuery.isError ? <p className="channels-inline-error" role="alert">No se pudo consultar la configuración.</p>
                   : <p className="telegram-config-state" role="status">
                     <ShieldCheck aria-hidden="true" size={15} />
-                    {telegramConfigured
-                      ? telegramDestReady ? 'Token y destino guardados en el servidor.' : 'Token guardado; falta el destino administrativo.'
-                      : 'Sin credenciales guardadas todavía.'}
+                    {telegramDone ? 'Telegram conectado y verificado.'
+                      : telegramConfigured
+                        ? telegramDestReady ? 'Token y destino guardados en el servidor.' : 'Token guardado; falta el destino administrativo.'
+                        : 'Sin credenciales guardadas todavía.'}
                     {telegramLive?.connection === 'open' && <span className="telegram-live-hint">Adaptador en vivo: escuchando.</span>}
                   </p>}
 
-              <ol className="telegram-steps" aria-label="Pasos para conectar Telegram">
-                <li className={step1Done ? 'is-done' : ''}>
-                  <span className="telegram-step-badge" aria-hidden="true">{step1Done ? <Check size={13} /> : '1'}</span>
-                  <span><strong>Token del bot</strong><small>Pégalo una sola vez. No vuelve a pedirse.</small></span>
-                </li>
-                <li className={step2Done ? 'is-done' : ''}>
-                  <span className="telegram-step-badge" aria-hidden="true">{step2Done ? <Check size={13} /> : '2'}</span>
-                  <span><strong>Envía /start al bot</strong><small>Desde tu Telegram, para que el bot te descubra.</small></span>
-                </li>
-                <li className={step3Done ? 'is-done' : ''}>
-                  <span className="telegram-step-badge" aria-hidden="true">{step3Done ? <Check size={13} /> : '3'}</span>
-                  <span><strong>Guardar y verificar</strong><small>Un botón: guarda, prueba y completa el Chat ID.</small></span>
-                </li>
-              </ol>
-
-              <form className="telegram-settings-form" onSubmit={submitTelegram}>
-                <label htmlFor="telegram-token">Token del bot {telegramConfigured && !token.trim() ? '(ya guardado)' : ''}</label>
-                <input id="telegram-token" type="password" autoComplete="new-password" value={token} disabled={telegramBusy}
-                  onChange={event => setToken(event.currentTarget.value)}
-                  placeholder={telegramConfigured ? 'Ya guardado — déjalo vacío para verificar' : 'Pega el token de @BotFather'} />
-                <label htmlFor="telegram-chat-id">Chat ID administrativo <span className="telegram-optional">(se completa solo)</span></label>
-                <input id="telegram-chat-id" type="text" inputMode="numeric" autoComplete="off" value={chatId} disabled={telegramBusy}
-                  onChange={event => setChatId(event.currentTarget.value)} placeholder="Se detecta al verificar" />
-                <p aria-live="polite">
-                  {telegramPhase !== 'idle' ? PHASE_LABEL[telegramPhase]
-                    : telegramDestReady && telegramVerified ? 'Listo. Te llegó un mensaje de prueba a tu chat.'
-                      : 'El token guardado nunca se vuelve a mostrar. Para rotarlo, pega uno nuevo y pulsa «Guardar y verificar».'}
-                </p>
-                <div className="telegram-actions">
-                  <button className="channel-primary-button" type="submit"
-                    disabled={telegramBusy || (!token.trim() && !telegramConfigured) || (chatId.trim() !== '' && !/^-?[1-9]\d*$/.test(chatId.trim()))}>
-                    {telegramPhase !== 'idle' ? PHASE_LABEL[telegramPhase] : 'Guardar y verificar'}
-                  </button>
-                  {telegramConfigured && <button className="channel-secondary-button" type="button"
-                    disabled={telegramBusy} onClick={disconnectTelegram}>
-                    {telegramMutation.isPending && telegramMutation.variables?.disconnect ? 'Desconectando…' : 'Desconectar'}
-                  </button>}
+              {!showTelegramForm ? (
+                <div className="telegram-connected">
+                  <p className="telegram-connected-summary">
+                    <Check aria-hidden="true" size={15} className="telegram-connected-check" />
+                    Token y destino ya están guardados. No hace falta volver a ingresarlos.
+                  </p>
+                  <div className="telegram-actions">
+                    <button className="channel-secondary-button" type="button" disabled={telegramBusy} onClick={startRotatingToken}>
+                      Rotar token
+                    </button>
+                    <button className="channel-secondary-button" type="button"
+                      disabled={telegramBusy} onClick={disconnectTelegram}>
+                      {telegramMutation.isPending && telegramMutation.variables?.disconnect ? 'Desconectando…' : 'Desconectar'}
+                    </button>
+                  </div>
                 </div>
-              </form>
+              ) : (
+                <>
+                  <ol className="telegram-steps" aria-label="Pasos para conectar Telegram">
+                    <li className={step1Done ? 'is-done' : ''}>
+                      <span className="telegram-step-badge" aria-hidden="true">{step1Done ? <Check size={13} /> : '1'}</span>
+                      <span><strong>Token del bot</strong><small>Pégalo una sola vez. No vuelve a pedirse.</small></span>
+                    </li>
+                    <li className={step2Done ? 'is-done' : ''}>
+                      <span className="telegram-step-badge" aria-hidden="true">{step2Done ? <Check size={13} /> : '2'}</span>
+                      <span><strong>Envía /start al bot</strong><small>Desde tu Telegram, para que el bot te descubra.</small></span>
+                    </li>
+                    <li className={step3Done ? 'is-done' : ''}>
+                      <span className="telegram-step-badge" aria-hidden="true">{step3Done ? <Check size={13} /> : '3'}</span>
+                      <span><strong>Guardar y verificar</strong><small>Un botón: guarda, prueba y completa el Chat ID.</small></span>
+                    </li>
+                  </ol>
+
+                  <form className="telegram-settings-form" onSubmit={submitTelegram}>
+                    {(!telegramConfigured || rotatingToken) && (
+                      <>
+                        <label htmlFor="telegram-token">Token del bot</label>
+                        <input id="telegram-token" type="password" autoComplete="new-password" value={token} disabled={telegramBusy}
+                          onChange={event => setToken(event.currentTarget.value)}
+                          placeholder="Pega el token de @BotFather" />
+                      </>
+                    )}
+                    <label htmlFor="telegram-chat-id">Chat ID administrativo <span className="telegram-optional">(se completa solo)</span></label>
+                    <input id="telegram-chat-id" type="text" inputMode="numeric" autoComplete="off" value={chatId} disabled={telegramBusy}
+                      onChange={event => setChatId(event.currentTarget.value)} placeholder="Se detecta al verificar" />
+                    <p aria-live="polite">
+                      {telegramPhase !== 'idle' ? PHASE_LABEL[telegramPhase]
+                        : telegramDestReady && telegramVerified ? 'Listo. Te llegó un mensaje de prueba a tu chat.'
+                          : telegramConfigured
+                            ? 'El token guardado nunca se vuelve a mostrar. Verifica o pega uno nuevo para rotarlo.'
+                            : 'El token guardado nunca se vuelve a mostrar en el navegador.'}
+                    </p>
+                    <div className="telegram-actions">
+                      <button className="channel-primary-button" type="submit"
+                        disabled={telegramBusy || (!token.trim() && !telegramConfigured && !rotatingToken) || (rotatingToken && !token.trim()) || (chatId.trim() !== '' && !/^-?[1-9]\d*$/.test(chatId.trim()))}>
+                        {telegramPhase !== 'idle' ? PHASE_LABEL[telegramPhase] : 'Guardar y verificar'}
+                      </button>
+                      {rotatingToken && (
+                        <button className="channel-secondary-button" type="button" disabled={telegramBusy} onClick={cancelRotatingToken}>
+                          Cancelar
+                        </button>
+                      )}
+                      {!rotatingToken && telegramConfigured && <button className="channel-secondary-button" type="button"
+                        disabled={telegramBusy} onClick={disconnectTelegram}>
+                        {telegramMutation.isPending && telegramMutation.variables?.disconnect ? 'Desconectando…' : 'Desconectar'}
+                      </button>}
+                    </div>
+                  </form>
+                </>
+              )}
             </div>
           )}
           {!canManage && telegramDestReady && (
