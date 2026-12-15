@@ -3,11 +3,12 @@ name: CI
 on:
   pull_request:
     branches: [main]
-    # Sin paths-ignore a proposito: la proteccion de main exige los 10 checks
-    # asociados a la PR, y los runs por workflow_dispatch no cuentan en el
-    # rollup de la PR. Las PRs de Release Please (solo changelog/manifest)
-    # corren CI completa como pull_request; es el coste de poder mergearlas.
-    # (Reevaluado en la auditoria CI 2026-12-14, docs/CI.md.)
+    # Con filtro por paths + job agregador (CI gate): la proteccion de main
+    # exige solo el contexto "CI gate", que pasa si los jobs corridos pasan;
+    # los saltados por paths (p. ej. PRs solo-docs) tambien cuentan como OK.
+    # Conservador a proposito: cualquier cambio bajo .github/workflows/**
+    # fuerza la suite completa en todos los filtros.
+    # (Auditoria CI 2026-12-14, docs/CI.md.)
   workflow_dispatch:
 
 # Token de solo lectura: ningun paso de CI escribe en el repo. Sin este bloque
@@ -23,10 +24,64 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changes (path filter)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      contracts: ${{ github.event_name != 'pull_request' || steps.filter.outputs.contracts }}
+      gateway: ${{ github.event_name != 'pull_request' || steps.filter.outputs.gateway }}
+      brain: ${{ github.event_name != 'pull_request' || steps.filter.outputs.brain }}
+      stt: ${{ github.event_name != 'pull_request' || steps.filter.outputs.stt }}
+      panel_e2e: ${{ github.event_name != 'pull_request' || steps.filter.outputs.panel_e2e }}
+      docker: ${{ github.event_name != 'pull_request' || steps.filter.outputs.docker }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: filter
+        with:
+          filters: |
+            contracts:
+              - 'packages/**'
+              - 'apps/gateway/**'
+              - 'apps/panel/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'complexity-baseline.json'
+              - '.github/workflows/**'
+            gateway:
+              - 'apps/gateway/**'
+              - 'apps/panel/**'
+              - 'packages/**'
+              - 'deploy/linux/**'
+              - '.github/workflows/**'
+            brain:
+              - 'apps/brain/**'
+              - '.github/workflows/**'
+            stt:
+              - 'apps/stt/**'
+              - '.github/workflows/**'
+            panel_e2e:
+              - 'apps/panel/**'
+              - 'packages/**'
+              - '.github/workflows/**'
+            docker:
+              - 'deploy/docker/**'
+              - 'apps/**'
+              - 'packages/**'
+              - 'brain/**'
+              - '.github/workflows/**'
+
   contracts:
     name: Contracts (schema + generated types + tests)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    needs: changes
+    if: needs.changes.outputs.contracts == 'true'
     strategy:
       matrix:
         node: ['22.13.0', '24', '26']
@@ -49,6 +104,8 @@ jobs:
     name: Gateway (lint + tests)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: changes
+    if: needs.changes.outputs.gateway == 'true'
     strategy:
       matrix:
         node: ['26']
@@ -81,6 +138,8 @@ jobs:
     name: Brain (ruff + pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: changes
+    if: needs.changes.outputs.brain == 'true'
     strategy:
       matrix:
         python: ['3.12', '3.13']
@@ -117,6 +176,8 @@ jobs:
     name: STT (contrato HTTP, sin modelo)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    needs: changes
+    if: needs.changes.outputs.stt == 'true'
     strategy:
       matrix:
         python: ['3.12', '3.13']
@@ -134,6 +195,8 @@ jobs:
     name: Panel E2E (Playwright + axe)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    needs: changes
+    if: needs.changes.outputs.panel_e2e == 'true'
     # Contenedor oficial de Playwright (auditoria CI 2026-12-14, docs/CI.md):
     # las deps del SO y el Chromium vienen en la imagen y se elimina
     # `playwright install --with-deps`, cuyo apt tardaba 28 s en runs normales
@@ -174,6 +237,8 @@ jobs:
     name: Docker (build + smoke)
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -234,3 +299,25 @@ jobs:
           done
           echo "stt no respondió /health en 60 s" >&2
           exit 1
+
+  # Contexto unico requerido por la proteccion de main. Pasa si ningun job
+  # necesario fallo o fue cancelado; los saltados por paths cuentan como OK.
+  ci-gate:
+    name: CI gate
+    if: always()
+    needs: [changes, contracts, gateway, brain, stt, panel-e2e, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verificar resultados (success o skipped por paths)
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Resultados de jobs: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*)
+              echo "::error::CI gate: hay jobs en failure/cancelled."
+              exit 1
+              ;;
+          esac
+          echo "CI gate OK: ningun job en failure/cancelled."

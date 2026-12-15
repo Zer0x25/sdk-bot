@@ -4469,3 +4469,26 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   CI (primer run siembra). El flujo nuevo de release-images se prueba tras
   el merge despachándolo con el tag vigente y comprobando los manifiestos.
   La ganancia de la cache se mide en los runs siguientes.
+- **Verificación**: PR mergeada con los 13 checks en verde (Docker 2m50s en
+  el run que siembra la cache). El nuevo flujo de release se probó en vivo
+  despachando `Release images` con el tag `v0.14.1` vigente: los 3 jobs en
+  verde y los 9 tags (v-prefijado, sin prefijo y `latest`) resolviendo en
+  GHCR.
+
+## Agregador por paths (CI gate) (2026-12-14)
+
+- **Unidad**: mejoras de CI restantes (lote B). `ci.yml` gana un job
+  `changes` (dorny/paths-filter v4.0.3 pineado) que decide por paths qué
+  jobs corren en cada PR, y un agregador `ci-gate` (`if: always()`) que pasa
+  si ningún job falló/canceló, contando los saltados como OK. En
+  `workflow_dispatch` corren todos; cualquier cambio en
+  `.github/workflows/**` fuerza la suite completa en cada filtro
+  (conservador). Las PRs solo-docs pasan a solo `changes` + `ci-gate`.
+- **Migración de protección**: tras mergear esta PR, los 10 contextos
+  requeridos individuales se sustituyen por el único `CI gate` (mismo
+  `strict: true`), PUT de protección clásica construido desde el GET
+  vigente. Verificación posterior con una PR solo-docs (debe correr solo
+  filtro+gate y ser mergeable) — se registra al cerrar.
+- **Pendiente manual del operador**: `RELEASE_PLEASE_TOKEN` (PAT
+  fine-grained con Contents/Issues/Pull requests/Actions RW vía
+  `gh secret set`); el workflow ya lo soporta. Pasos en `docs/CI.md`.
