@@ -5,6 +5,25 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.15.0](https://github.com/Zer0x25/sdk-bot/compare/v0.14.1...v0.15.0) (2026-12-15)
+
+
+### Features
+
+* **panel:** asistente Telegram a prueba de tontos en Canales ([1f14733](https://github.com/Zer0x25/sdk-bot/commit/1f14733e7ce423ffca8451eccab6894c6177b227))
+* **panel:** botón Ignorar agenda en la tarjeta del bot ([1752407](https://github.com/Zer0x25/sdk-bot/commit/1752407792eee3401e14c7b0f5c8d62a347fe17d))
+* **panel:** flujo probar/guardar Telegram en Canales ([c7fa105](https://github.com/Zer0x25/sdk-bot/commit/c7fa1053864387044e9a98bff3ed0bcad33ba025))
+* **panel:** ocultar Agenda sin conversación cuando está vacía ([8adc347](https://github.com/Zer0x25/sdk-bot/commit/8adc347e7e432294238ecd84fda3f0381ed10f27))
+* **panel:** selector Agenda por comandos y conteo efectivo de contactos (BUG-093) ([9b4a37d](https://github.com/Zer0x25/sdk-bot/commit/9b4a37df99d4fad2b7b2b09cf65a9684c589488c))
+* **panel:** selectores de perfil y modo global en la tarjeta del bot ([a6e4738](https://github.com/Zer0x25/sdk-bot/commit/a6e4738556a18681f8458fe37b4ff1124ff236dc))
+* **panel:** separar Contactos en pestañas Conversaciones y Agenda ([3665400](https://github.com/Zer0x25/sdk-bot/commit/3665400518877ab6cfb6eb372510b1b44e29d3e1))
+* **panel:** tarjeta Telegram compacta cuando está conectado ([6d4a4c1](https://github.com/Zer0x25/sdk-bot/commit/6d4a4c17c16cd5bc03f41ec33067c4f8965e3673))
+
+
+### Bug Fixes
+
+* **gateway:** ignorar agenda también provisiona contactos sin conversación SQLite (BUG-092) ([9ba6a87](https://github.com/Zer0x25/sdk-bot/commit/9ba6a87ceae4c0269d3132296aefe78f5b3a0347))
+
 ## [0.14.1](https://github.com/Zer0x25/sdk-bot/compare/v0.14.0...v0.14.1) (2026-12-14)
 
 
