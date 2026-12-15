@@ -230,6 +230,16 @@ describe('system operations', () => {
       { command: '/perfil lucia' },
       { command: '/permitir *' }
     ]);
+
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await user.click(within(botCard).getByRole('button', { name: 'Ignorar agenda' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('modo global no cambia'));
+    expect(calls.filter(call => call.path === '/api/command')).toHaveLength(2);
+
+    confirm.mockReturnValue(true);
+    await user.click(within(botCard).getByRole('button', { name: 'Ignorar agenda' }));
+    await waitFor(() => expect(calls.filter(call => call.path === '/api/command')).toHaveLength(3));
+    expect(calls.filter(call => call.path === '/api/command').map(call => call.body).at(-1)).toEqual({ command: '/ignorar agenda' });
   });
 
   it('executes a command once through the admin command handler and renders its result as text', async () => {

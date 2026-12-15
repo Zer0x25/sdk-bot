@@ -2,7 +2,7 @@ import { usePanelSession } from '../../app/usePanelSession';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity, Download, HardDrive, Pause, Play, Power, RefreshCw,
+  Activity, Ban, Download, HardDrive, Pause, Play, Power, RefreshCw,
   RotateCcw, ScrollText, Server, ShieldAlert, Terminal, Trash2
 } from 'lucide-react';
 import {
@@ -417,6 +417,11 @@ export function SystemPage() {
     botToggleMutation.mutate(mode === 'allowed_all' ? '/permitir *' : '/ignorar *');
   }
 
+  function ignoreAgenda() {
+    if (!window.confirm('¿Ignorar a todos los contactos de la agenda? Se marcarán como ignorados uno por uno; el modo global no cambia.')) return;
+    botToggleMutation.mutate('/ignorar agenda');
+  }
+
   function downloadReply(reply: AdminCommandReply) {
     const base64 = reply.base64 ?? '';
     if (!base64 || base64.length > MAX_DOCUMENT_BASE64_LENGTH
@@ -588,6 +593,9 @@ export function SystemPage() {
                     {!['ignored_all', 'allowed_all'].includes(currentGlobalMode) && <option value={currentGlobalMode}>{currentGlobalMode}</option>}
                   </select>
                 </label>
+                <button className="system-secondary-button" type="button" onClick={ignoreAgenda} disabled={botToggleMutation.isPending || commandMutation.isPending}>
+                  <Ban aria-hidden="true" size={14} /> Ignorar agenda
+                </button>
               </SystemMetricCard>
               <SystemMetricCard title="Contactos" rows={[
                 ['Agenda', String(numberValue(database.contacts))],
