@@ -15,11 +15,23 @@ medidas sobre los runs de ese día; no son eternas: ver «Cómo remediar».
 | `Release images (GHCR)` | dispatch con tag | Construye brain/gateway/stt, gate Trivy, publica con SBOM/provenance |
 
 Protección de `main` (snapshot 2026-12-14, protección clásica; sin rulesets):
-los 10 contextos de CI como checks requeridos, `strict: true` (la PR debe estar
-al día con `main` antes de mergear), sin revisión obligatoria (mantenedor
-único: el autor no puede aprobar su PR) y `enforce_admins: false`. El flujo
-«sin bypass» (PR → CI 10/10 → merge) es convención de trabajo sobre esa
-protección: técnicamente un admin podría saltarla; es decisión consciente.
+el contexto **`CI gate`** como único check requerido (agregador del workflow:
+pasa si ningún job falló/canceló; los saltados por el filtro de paths cuentan
+como OK), `strict: true` (la PR debe estar al día con `main` antes de
+mergear), sin revisión obligatoria (mantenedor único: el autor no puede
+aprobar su PR) y `enforce_admins: false`. El flujo «sin bypass» (PR → gate en
+verde → merge) es convención de trabajo sobre esa protección: técnicamente un
+admin podría saltarla; es decisión consciente. Antes de este agregador se
+exigían los 10 contextos de job individualmente, lo que impedía saltar jobs
+en PRs solo-docs.
+
+El filtro (`changes`, dorny/paths-filter) decide por paths qué jobs corren:
+`contracts` con paquetes/apps raíz, `gateway` con gateway+panel+contratos+
+`deploy/linux`, `brain`/`stt` solo con su app, `panel-e2e` con panel+
+contratos, `docker` con `apps/**`+contratos+`deploy/docker`+`brain/**`.
+Conservador a propósito: cualquier cambio en `.github/workflows/**` fuerza
+todos los jobs, y `workflow_dispatch` también. Una PR solo-docs corre solo
+`changes` + `CI gate`.
 
 Todas las actions van pineadas por SHA con comentario de versión y Dependabot
 (`github-actions`, semanal) las mantiene al día. Sin `pull_request_target`.
@@ -228,12 +240,10 @@ propiedad solo por esto.
 
 ## No implementado (revisitar si cambia el contexto)
 
-- **Saltar jobs en PRs solo-docs.** Hoy una PR de docs corre los 10 jobs
-  (decisión documentada en `ci.yml`: los contextos requeridos individuales
-  impiden `paths-ignore`). Patrón posible: filtros por path + un único job
-  agregador requerido con `if: always()` tolerando `needs` saltados, y
-  pasar la protección de 10 contextos a 1. Complejidad/fragilidad medias;
-  solo si la cadencia de PRs de evidencia lo pide.
+- **Saltar jobs en PRs solo-docs: hecho** (2026-12-14). Filtro por paths +
+  agregador `CI gate` como único contexto requerido (ver «Flujo actual»).
+  La migración de la protección se aplicó tras mergear el workflow y se
+  verificó con una PR solo-docs de prueba.
 - **Cache buildx y publicación por digest: hecho** (2026-12-14). El job
   Docker de CI usa `docker buildx build` con cache `type=gha` (`mode=max`),
   y `release-images.yml` hace un solo build por imagen: sube por digest con
@@ -243,7 +253,12 @@ propiedad solo por esto.
   apuntan a una imagen sin escanear. Pendiente de medición: el efecto de la
   cache se ve a partir del segundo run con ella sembrada.
 - **`RELEASE_PLEASE_TOKEN`** para eliminar las aprobaciones de primer run de
-  la PR de release (ver arriba).
+  la PR de release (ver arriba). El workflow ya lo soporta
+  (`secrets.RELEASE_PLEASE_TOKEN || github.token`); falta el paso manual del
+  operador: crear un fine-grained PAT sobre este repo con permisos
+  Contents/Issues/Pull requests/Actions en *read-write*, guardarlo con
+  `gh secret set RELEASE_PLEASE_TOKEN` y rotarlo cuando caduque. A cambio,
+  las PRs de release pasan a autoría del usuario y no necesitan aprobación.
 - **Endurecer la protección** (`enforce_admins: true` o migrar a ruleset con
   los mismos checks): hoy el «sin bypass» es convención; cambiarlo es una
   decisión de proceso, no técnica.
