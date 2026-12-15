@@ -135,6 +135,8 @@ export function ContactsPage() {
     staleTime: 5_000
   });
   const agendaItems = agendaQuery.data?.pages.flatMap(page => page.items) ?? [];
+  const showAgendaSection = channel !== 'telegram'
+    && (agendaQuery.isPending || agendaQuery.isError || agendaItems.length > 0 || Boolean(search));
 
   function retryAgendaNextPage() {
     const error = asError(agendaQuery.error);
@@ -339,7 +341,7 @@ export function ContactsPage() {
         )}
       </div>
 
-      {channel !== 'telegram' && (
+      {showAgendaSection && (
         <section className="agenda-section" aria-labelledby="agenda-title">
           <h2 id="agenda-title">Agenda sin conversación</h2>
           <p className="contacts-subtitle">Contactos de la agenda que todavía no tienen una conversación archivada. Al cambiar su permiso o perfil se crea su conversación archivada con ese estado.</p>

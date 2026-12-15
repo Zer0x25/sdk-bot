@@ -83,7 +83,7 @@ function jsonResponse(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 }
 
-function installContactsApi(canWrite: boolean, paginate = false) {
+function installContactsApi(canWrite: boolean, paginate = false, agendaWithoutConversation = true) {
   let currentConversation = conversation;
   let currentAgenda = agendaItem;
   const provisionedConversationId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -133,6 +133,7 @@ function installContactsApi(canWrite: boolean, paginate = false) {
       return jsonResponse({ item: currentAgenda });
     }
     if (url.pathname === '/api/v1/contacts') {
+      if (!agendaWithoutConversation) return jsonResponse({ items: [], nextCursor: null, snapshot });
       if (url.searchParams.get('search') === '272048244940802') {
         return jsonResponse({ items: [lidAgendaItem], nextCursor: null, snapshot });
       }
@@ -233,6 +234,15 @@ describe('contact management', () => {
       const url = new URL(String(input), 'http://panel.local');
       return url.pathname === '/api/v1/conversations' && url.searchParams.get('search') === '272048244940855';
     })).toBe(true);
+  });
+
+  it('hides the agenda section when every agenda contact already has a conversation', async () => {
+    installContactsApi(false, false, false);
+    renderContacts();
+
+    expect(await screen.findByText('Ana Pérez')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Agenda sin conversación' })).not.toBeInTheDocument());
+    expect(screen.queryByText('No hay contactos de agenda sin conversación.')).not.toBeInTheDocument();
   });
 
   it('lists agenda contacts without conversation read-only and searches the directory', async () => {
