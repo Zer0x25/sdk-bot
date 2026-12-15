@@ -1,0 +1,14 @@
+# Override de despliegue para zer0x-a1 / wabot.zer0x.org.
+# Panel con acceso libre SOLO porque Cloudflare Access (OTP) protege el hostname en el borde;
+# sin esa app de Access, este override no debe exponerse a internet.
+# Misma semantica dev-actor que compose.local.yml, pero sin publicar puertos:
+# el panel sigue solo en proxy_net via Caddy -> sdk-bot-panel:3005.
+services:
+  panel:
+    environment:
+      NODE_ENV: development
+      PANEL_REQUIRE_AUTH: "false"
+      PANEL_DEV_ACTOR: "true"
+      PANEL_PUBLIC_URL: https://wabot.zer0x.org
+      PANEL_CONVERSATIONS_UI_ENABLED: "true"
+      PANEL_ACTOR_GRANTS: '{"dev:local":["conversations:read","messages:send","control:write","conversations:write","admin:write"]}'
