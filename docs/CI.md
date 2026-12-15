@@ -31,7 +31,10 @@ El filtro (`changes`, dorny/paths-filter) decide por paths qué jobs corren:
 contratos, `docker` con `apps/**`+contratos+`deploy/docker`+`brain/**`.
 Conservador a propósito: cualquier cambio en `.github/workflows/**` fuerza
 todos los jobs, y `workflow_dispatch` también. Una PR solo-docs corre solo
-`changes` + `CI gate`.
+`changes` + `CI gate`. La migración de la protección (10 contextos → solo
+`CI gate`, mismo `strict`) se aplicó por API tras mergear el workflow y se
+verificó con esta misma PR solo-docs, en la que únicamente deben correr
+`changes` y `CI gate` (CodeQL corre por su propio workflow, sin paths).
 
 Todas las actions van pineadas por SHA con comentario de versión y Dependabot
 (`github-actions`, semanal) las mantiene al día. Sin `pull_request_target`.
