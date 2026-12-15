@@ -25,6 +25,7 @@ import {
   MAX_COMMAND_HISTORY, QUICK_COMMAND_KEYS,
   type SystemLogLine, type FactoryStep
 } from './systemFormat';
+import { getEditableProfiles } from '../assistant/api';
 import { FactoryResetModal } from './FactoryResetModal';
 
 interface TerminalEntry {
@@ -96,6 +97,14 @@ export function SystemPage() {
   });
   const catalog = commandsQuery.data ?? [];
 
+  const profilesQuery = useQuery({
+    queryKey: ['assistant', 'editable-profiles'],
+    queryFn: ({ signal }) => getEditableProfiles(signal),
+    enabled: canManage,
+    staleTime: 5_000
+  });
+  const availableProfiles = profilesQuery.data ?? [];
+
   const commandMutation = useMutation({
     mutationFn: sendAdminCommand,
     onSuccess: async (result, command) => {
@@ -129,7 +138,7 @@ export function SystemPage() {
       setFeedbackError(!result.ok);
       await queryClient.invalidateQueries({ queryKey: ['system', 'status'] });
     },
-    onError: value => { setFeedback(value instanceof Error ? value.message : 'No se pudo cambiar el estado del bot.'); setFeedbackError(true); }
+    onError: value => { setFeedback(value instanceof Error ? value.message : 'No se pudo aplicar el cambio del bot.'); setFeedbackError(true); }
   });
 
   const logClearMutation = useMutation({
@@ -273,6 +282,8 @@ export function SystemPage() {
   const brainMemory = asRecord(healthDetails.memory);
   const brainMemoryAvailable = brainHealth.reachable === true && Object.keys(brainMemory).length > 0;
   const botPaused = bot.paused === true;
+  const currentProfileKey = textValue(bot.profile);
+  const currentGlobalMode = textValue(bot.globalMode || database.globalMode);
   const cleanConfirmationMatches = factoryWord.trim().toUpperCase() === 'BORRAR-TODO';
   const visibleLogs = logs.filter(line => levelAccepted(line.level, logLevel));
   let previousLogDate: string | null = null;
@@ -394,6 +405,16 @@ export function SystemPage() {
   function toggleBot() {
     const command = botPaused ? '/reanudar' : '/pausar';
     botToggleMutation.mutate(command);
+  }
+
+  function changeGlobalProfile(profileKey: string) {
+    if (!profileKey || profileKey === currentProfileKey) return;
+    botToggleMutation.mutate(`/perfil ${profileKey}`);
+  }
+
+  function changeGlobalMode(mode: string) {
+    if (mode === currentGlobalMode) return;
+    botToggleMutation.mutate(mode === 'allowed_all' ? '/permitir *' : '/ignorar *');
   }
 
   function downloadReply(reply: AdminCommandReply) {
@@ -550,6 +571,23 @@ export function SystemPage() {
                   {botPaused ? <Play aria-hidden="true" size={14} /> : <Pause aria-hidden="true" size={14} />}
                   {botToggleMutation.isPending ? 'Aplicando…' : botPaused ? 'Reanudar bot' : 'Pausar bot'}
                 </button>
+                <label className="system-global-select">
+                  <span>Perfil global</span>
+                  <select aria-label="Perfil global" value={currentProfileKey} disabled={botToggleMutation.isPending || profilesQuery.isPending} onChange={event => changeGlobalProfile(event.currentTarget.value)}>
+                    {!availableProfiles.some(profile => profile.key === currentProfileKey) && <option value={currentProfileKey}>{currentProfileKey}</option>}
+                    {availableProfiles.map(profile => (
+                      <option key={profile.key} value={profile.key}>{profile.nombre} ({profile.key})</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="system-global-select">
+                  <span>Modo global</span>
+                  <select aria-label="Modo global" value={currentGlobalMode} disabled={botToggleMutation.isPending} onChange={event => changeGlobalMode(event.currentTarget.value)}>
+                    <option value="ignored_all">Ignorar a todos</option>
+                    <option value="allowed_all">Permitir a todos</option>
+                    {!['ignored_all', 'allowed_all'].includes(currentGlobalMode) && <option value={currentGlobalMode}>{currentGlobalMode}</option>}
+                  </select>
+                </label>
               </SystemMetricCard>
               <SystemMetricCard title="Contactos" rows={[
                 ['Agenda', String(numberValue(database.contacts))],

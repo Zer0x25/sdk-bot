@@ -590,6 +590,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .system-danger-button { border-color: var(--danger-border); color: var(--danger); background: var(--danger-soft); }
 .system-danger-button:hover:not(:disabled) { background: var(--danger-soft); filter: brightness(.97); }
 .system-secondary-button:disabled, .system-primary-button:disabled, .system-danger-button:disabled { opacity: .55; cursor: not-allowed; }
+.system-global-select { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 10px; font-weight: 650; }
+.system-global-select select { min-height: 35px; border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; color: var(--ink-secondary); background: var(--surface); font-size: 10px; font-weight: 650; cursor: pointer; }
+.system-global-select select:disabled { opacity: .55; cursor: not-allowed; }
 .system-help { margin: 0 0 10px; color: var(--muted); font-size: 10px; line-height: 1.6; }
 .system-terminal-form { display: flex; gap: 8px; }
 .system-terminal-form input { min-width: 0; min-height: 38px; flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; color: var(--ink); background: var(--surface); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
@@ -778,7 +781,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   }
   .thread-search-field, .search-field, .contacts-search,
   .contacts-channel-filter select, .contacts-table select,
-  .summary-period-select select, .assistant-profile-nav select,
+  .summary-period-select select, .assistant-profile-nav select, .system-global-select select,
   .assistant-key-row input, .system-terminal-form input,
   .pairing-code-fields input, .telegram-settings-form input {
     min-height: 44px;

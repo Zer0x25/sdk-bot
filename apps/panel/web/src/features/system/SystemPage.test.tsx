@@ -46,6 +46,12 @@ function installSystemApi(options: { canManage?: boolean; commandOk?: boolean; r
         phase: 'purging', resetId: 'recovery-fixture', purged: null } } : {})
     });
     if (url.pathname === '/api/status') return jsonResponse(options.status ?? status);
+    if (url.pathname === '/api/profiles') return jsonResponse({
+      profiles: [
+        { key: 'default', nombre: 'Asistente', descripcion: '' },
+        { key: 'lucia', nombre: 'Lucía', descripcion: '' }
+      ]
+    });
     if (url.pathname === '/api/commands') return jsonResponse({ commands: [
       { key: 'estado', category: 'system', categoryLabel: 'Sistema', description: 'Resumen del bot, listas y menú', usage: '/estado', aliases: ['/estado', '/e'], examples: [], destructive: false, surfaces: ['whatsapp', 'telegram', 'panel'] },
       { key: 'pausar', category: 'system', categoryLabel: 'Sistema', description: 'Pausar la IA para todos los chats', usage: '/pausar', aliases: ['/pausar', '/pg'], examples: [], destructive: false, surfaces: ['whatsapp', 'telegram', 'panel'] },
@@ -201,6 +207,29 @@ describe('system operations', () => {
     const queue = screen.getByRole('heading', { name: 'Cola' }).closest('article')!;
     expect(within(queue).getByText('Mensajes').parentElement).toHaveTextContent('1 / 200');
     expect(within(queue).getByText('Más antiguo').parentElement).toHaveTextContent('5 min');
+  });
+
+  it('changes the global profile and mode from the bot card selectors', async () => {
+    const user = userEvent.setup();
+    const { calls } = installSystemApi({ canManage: true });
+    renderSystem();
+
+    const botCard = (await screen.findByRole('heading', { name: 'Bot y automatización' })).closest('article')!;
+    const profileSelect = within(botCard).getByRole('combobox', { name: 'Perfil global' });
+    const modeSelect = within(botCard).getByRole('combobox', { name: 'Modo global' });
+    expect(profileSelect).toHaveValue('default');
+    expect(modeSelect).toHaveValue('ignored_all');
+
+    await user.selectOptions(profileSelect, 'lucia');
+    expect(await screen.findByText('Comando recibido')).toBeInTheDocument();
+    expect(calls.filter(call => call.path === '/api/command').map(call => call.body)).toEqual([{ command: '/perfil lucia' }]);
+
+    await user.selectOptions(modeSelect, 'allowed_all');
+    await waitFor(() => expect(calls.filter(call => call.path === '/api/command')).toHaveLength(2));
+    expect(calls.filter(call => call.path === '/api/command').map(call => call.body)).toEqual([
+      { command: '/perfil lucia' },
+      { command: '/permitir *' }
+    ]);
   });
 
   it('executes a command once through the admin command handler and renders its result as text', async () => {
