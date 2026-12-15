@@ -2,16 +2,27 @@
  * 🛡️ CATEGORÍA 2: SEGURIDAD Y LISTAS — PERMITIDOS Y BLOQUEADOS (/ignorar /permitir /quitar /listas)
  */
 const { getContactsDB } = require('../../services/db');
-const { setNumberState, ignoreAllAgendaContacts } = require('../../services/stateService');
+const { setNumberState, updateAllAgendaContacts } = require('../../services/stateService');
 const { resolveTarget, syntaxError, getGlobalMode, summarizeListCounts, whatsappTargetContext } = require('../commandHelpers');
 const { def } = require('../commandCatalog');
+
+async function agendaCommandResult(accessPolicy, targetAdapter) {
+    const res = await updateAllAgendaContacts(accessPolicy, whatsappTargetContext(targetAdapter));
+    const labels = {
+        ignored: ['Ignorado Masivo de Agenda Ejecutado', 'Ignorados', '🚫'],
+        allowed: ['Permitidos Masivos de Agenda Ejecutado', 'Permitidos', '✅'],
+        neutral: ['Neutros Masivos de Agenda Ejecutado (según modo global)', 'Neutros', '🔄']
+    };
+    const [title, label, icon] = labels[accessPolicy];
+    const total = res.targetCount ?? 0;
+    return `${icon} *${title}:*\nSe actualizaron *${res.addedCount || 0}* contactos de tu libreta a la Lista de ${label}.\nTotal ${label.toLowerCase()} en lista: *${total}*.${res.ambiguous ? `\n⚠️ *${res.ambiguous}* identidad(es) quedaron sin cambios por ambigüedad.` : ''}`;
+}
 
 async function runIgnorar({ queryParam, targetAdapter }) {
     if (!queryParam) return resolveTarget(null, 'ignorar').error;
 
     if (queryParam.toLowerCase() === 'agenda') {
-        const res = await ignoreAllAgendaContacts(whatsappTargetContext(targetAdapter));
-        return `🚫 *Ignorado Masivo de Agenda Ejecutado:*\nSe agregaron *${res.addedCount}* contactos de tu libreta a la Lista de Ignorados.\nTotal ignorados en lista: *${res.totalIgnored}*.`;
+        return agendaCommandResult('ignored', targetAdapter);
     }
 
     if (queryParam === '*' || queryParam.toLowerCase() === 'all') {
@@ -31,6 +42,10 @@ async function runIgnorar({ queryParam, targetAdapter }) {
 async function runPermitir({ queryParam, targetAdapter }) {
     if (!queryParam) return resolveTarget(null, 'permitir').error;
 
+    if (queryParam.toLowerCase() === 'agenda') {
+        return agendaCommandResult('allowed', targetAdapter);
+    }
+
     if (queryParam === '*' || queryParam.toLowerCase() === 'all') {
         const res = await setNumberState('*', 'allowed');
         return `🌐 *Modo Global Cambiado:* ${res.message}.\nLa IA responderá a todos los clientes por defecto (excepto los que estén en la Lista de Ignorados).`;
@@ -47,6 +62,10 @@ async function runPermitir({ queryParam, targetAdapter }) {
 
 async function runQuitar({ queryParam, targetAdapter }) {
     if (!queryParam) return resolveTarget(null, 'quitar').error;
+
+    if (queryParam.toLowerCase() === 'agenda') {
+        return agendaCommandResult('neutral', targetAdapter);
+    }
 
     if (queryParam === '*') {
         await setNumberState('*', 'neutral');
@@ -85,7 +104,7 @@ function runListas() {
         `⚙️ *Modo Global:* ${modeStr}\n\n` +
         `🚫 *Lista de Ignorados (${ignored}):*\n${ignoredText}\n\n` +
         `✅ *Lista de Permitidos Explícitos (${allowed}):*\n${allowedText}\n━━━━━━━━━━━━━━━━━━━━━━\n` +
-        `💡 *Usa \`/i <num|agenda|*>\`, \`/p <num|*>\` o \`/q <num|*>\`.*`;
+        `💡 *Usa \`/i <num|agenda|*>\`, \`/p <num|agenda|*>\` o \`/q <num|agenda|*>\`.*`;
 }
 
 module.exports = [

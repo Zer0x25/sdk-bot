@@ -127,6 +127,7 @@ function createControlService(archive, { drainConversation = null, onResumePendi
 
     return {
         legacyAdminActor: LEGACY_ADMIN_ACTOR,
+        archive,
         async authority() { return archive.controlAuthority(); },
         async isActive() { return (await archive.controlAuthority()).mode === 'sqlite'; },
         async setServiceReady(ready) { return archive.setControlServiceReady({ ready }); },

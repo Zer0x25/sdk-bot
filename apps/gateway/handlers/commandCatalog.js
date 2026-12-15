@@ -75,16 +75,16 @@ const COMMAND_CATALOG = [
     {
         key: 'permitir', category: 'access',
         description: 'Permitir que un contacto hable con la IA',
-        usage: '/permitir <numero_o_lid|*> —\n\n*Ejemplos copiables:*\n```/p +56 9 4252 3669```\n```/p *```',
+        usage: '/permitir <numero_o_lid|agenda|*> —\n\n*Ejemplos copiables:*\n```/p +56 9 4252 3669```\n```/p agenda```\n```/p *```',
         aliases: ['/permitir', '/p', '/allow'],
-        examples: ['/p +56 9 4252 3669', '/p *'],
+        examples: ['/p +56 9 4252 3669', '/p agenda', '/p *'],
     },
     {
         key: 'quitar', category: 'access',
         description: 'Quitar un contacto de ambas listas',
-        usage: '/quitar <numero_o_lid|*> —\n\n*Ejemplo copiable:*\n```/q +56 9 4252 3669```',
+        usage: '/quitar <numero_o_lid|agenda|*> —\n\n*Ejemplo copiable:*\n```/q +56 9 4252 3669```\n```/q agenda```',
         aliases: ['/quitar', '/q', '/remove', '/rem'],
-        examples: ['/q +56 9 4252 3669'],
+        examples: ['/q +56 9 4252 3669', '/q agenda'],
     },
     {
         key: 'listas', category: 'access',

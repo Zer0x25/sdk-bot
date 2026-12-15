@@ -1,6 +1,6 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
-const { startStatusServer, buildStatus, channels } = require('../services/statusServer');
+const { startStatusServer, buildStatus, buildStatusEffective, channels } = require('../services/statusServer');
 const { state } = require('../config');
 const { safeErrorLabel } = require('../services/logger');
 
@@ -58,6 +58,41 @@ test('GET /status devuelve métricas completas del gateway', async () => {
     assert.strictEqual(typeof data.broadcast.dailyLimit, 'number');
     assert.ok(data.memory, 'memoria');
     assert.ok(data.memory.heapUsed > 0);
+});
+
+test('buildStatusEffective usa la autoridad SQLite cuando está activa', async () => {
+    const { setControlService } = require('../services/stateService');
+    const archive = {
+        async controlAuthority() { return { mode: 'sqlite', serviceReady: true }; },
+        async accounts() { return [{ id: '00000000-0000-4000-8000-000000000001', channel: 'whatsapp' }]; },
+        async controlTargets({ candidates }) {
+            return candidates.filter(candidate => candidate.exactValue === '56911111@s.whatsapp.net').map(candidate => ({
+                conversationId: '22222222-2222-4222-8222-222222222222', accountId: candidate.accountId, channel: 'whatsapp',
+                identities: [{ kind: candidate.kind, exactValue: candidate.exactValue }],
+                control: { accessPolicy: 'ignored', automationMode: 'off', lifecycle: 'open', status: 'confirmed' }
+            }));
+        }
+    };
+    setControlService({ archive, async isActive() { return true; } });
+    const { getContactsDB, saveContactsDB } = require('../services/db');
+    const prior = JSON.parse(JSON.stringify(getContactsDB()));
+    try {
+        const contacts = getContactsDB();
+        for (const key of Object.keys(contacts)) delete contacts[key];
+        Object.assign(contacts, {
+            linked: { phone: '56911111', lid: null, isContact: true, estado: 'neutro' },
+            unlinked: { phone: '56922222', lid: null, isContact: true, estado: 'ignorado' }
+        });
+        saveContactsDB(contacts);
+        const data = await buildStatusEffective();
+        assert.deepEqual(data.database.byState, { neutro: 0, permitido: 0, ignorado: 2, handoff: 0 });
+    } finally {
+        setControlService(null);
+        const contacts = getContactsDB();
+        for (const key of Object.keys(contacts)) delete contacts[key];
+        Object.assign(contacts, prior);
+        saveContactsDB(contacts);
+    }
 });
 
 test('GET /health es un healthcheck simple', async () => {

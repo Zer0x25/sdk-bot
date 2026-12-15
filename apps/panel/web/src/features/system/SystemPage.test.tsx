@@ -231,15 +231,24 @@ describe('system operations', () => {
       { command: '/permitir *' }
     ]);
 
+    const agendaSelect = within(botCard).getByRole('combobox', { name: 'Agenda' });
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    await user.click(within(botCard).getByRole('button', { name: 'Ignorar agenda' }));
+    await user.selectOptions(agendaSelect, 'ignored');
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('modo global no cambia'));
     expect(calls.filter(call => call.path === '/api/command')).toHaveLength(2);
 
     confirm.mockReturnValue(true);
-    await user.click(within(botCard).getByRole('button', { name: 'Ignorar agenda' }));
+    await user.selectOptions(agendaSelect, 'ignored');
     await waitFor(() => expect(calls.filter(call => call.path === '/api/command')).toHaveLength(3));
     expect(calls.filter(call => call.path === '/api/command').map(call => call.body).at(-1)).toEqual({ command: '/ignorar agenda' });
+
+    await user.selectOptions(agendaSelect, 'allowed');
+    await waitFor(() => expect(calls.filter(call => call.path === '/api/command')).toHaveLength(4));
+    expect(calls.filter(call => call.path === '/api/command').map(call => call.body).at(-1)).toEqual({ command: '/permitir agenda' });
+
+    await user.selectOptions(agendaSelect, 'neutral');
+    await waitFor(() => expect(calls.filter(call => call.path === '/api/command')).toHaveLength(5));
+    expect(calls.filter(call => call.path === '/api/command').map(call => call.body).at(-1)).toEqual({ command: '/quitar agenda' });
   });
 
   it('executes a command once through the admin command handler and renders its result as text', async () => {

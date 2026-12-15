@@ -276,35 +276,43 @@ function agendaContactIdentities(contact) {
     return identities;
 }
 
-/** @param {any[]} contacts @param {{channel?:string,accountId?:string|null}} context
- * @returns {Promise<{addedCount:number,totalIgnored:number,ambiguous:number}>} */
-async function ignoreAgendaContactsWithControlService(contacts, context = {}) {
+/** @param {any} contact @returns {string|null} */
+function agendaContactProfileKey(contact) {
+    const profile = typeof contact?.perfil === 'string' ? contact.perfil : null;
+    return profile && profile !== 'default' && /^[A-Za-z0-9_.-]{1,80}$/.test(profile) ? profile : null;
+}
+
+/** @param {any[]} contacts @param {'allowed'|'ignored'|'neutral'} accessPolicy
+ * @param {{channel?:string,accountId?:string|null}} context
+ * @returns {Promise<{addedCount:number,targetCount:number,ambiguous:number,processedCount:number}>} */
+async function updateAgendaContactsWithControlService(contacts, accessPolicy, context = {}) {
     let addedCount = 0;
-    let totalIgnored = 0;
+    let targetCount = 0;
     let ambiguous = 0;
+    let processedCount = 0;
     const countedConversations = new Set();
     for (const contact of contacts) {
         const target = contact.lid || contact.phone;
         if (!target) continue;
-        const result = await setNumberState(target, 'ignored', { channel: context.channel || 'whatsapp',
+        const result = await setNumberState(target, accessPolicy, { channel: context.channel || 'whatsapp',
             accountId: context.accountId || null });
         /** @type {{success:boolean,code?:string,accessPolicy?:string,changed?:boolean,conversationId?:string}} */
         let outcome = result;
         if (!result.success && result.code === 'CONTROL_TARGET_NOT_FOUND') {
             // Contacto de agenda sin conversación en SQLite: la proyección no lo
-            // encuentra. Provisionar su conversación ya ignorada en vez de
-            // saltarlo en silencio (misma vía que la página de Contactos).
+            // encuentra. Provisionar su conversación con la política destino en
+            // vez de saltarlo en silencio (misma vía que la página de Contactos).
             const identities = agendaContactIdentities(contact);
             if (identities.length && context.accountId) {
                 try {
                     const provisioned = await controlService.provisionAgendaContact({
                         actorId: '00000000-0000-4000-8000-000000000001',
-                        accountId: context.accountId, identities, accessPolicy: 'ignored',
-                        profileKey: null, checkProfile: false,
-                        idempotencyKey: `ignore-agenda-${String(target).replace(/[^0-9A-Za-z_-]/g, '')}-${randomUUID()}`
+                        accountId: context.accountId, identities, accessPolicy,
+                        profileKey: agendaContactProfileKey(contact), checkProfile: false,
+                        idempotencyKey: `agenda-policy-${accessPolicy}-${String(target).replace(/[^0-9A-Za-z_-]/g, '')}-${randomUUID()}`
                     });
                     outcome = { success: true, changed: provisioned.status === 'created',
-                        accessPolicy: provisioned.control?.accessPolicy || 'ignored',
+                        accessPolicy: provisioned.control?.accessPolicy || accessPolicy,
                         conversationId: provisioned.conversationId };
                 } catch (error) {
                     outcome = { success: false, code: /** @type {any} */ (error)?.code };
@@ -315,33 +323,49 @@ async function ignoreAgendaContactsWithControlService(contacts, context = {}) {
             ambiguous += 1;
             countedConversations.add(`ambiguous:${String(target)}`);
         }
-        if (!outcome.success || outcome.accessPolicy !== 'ignored') continue;
+        if (!outcome.success || outcome.accessPolicy !== accessPolicy) continue;
         const conversationKey = outcome.conversationId || `target:${String(target)}`;
         if (countedConversations.has(conversationKey)) continue;
         countedConversations.add(conversationKey);
-        totalIgnored += 1;
+        targetCount += 1;
+        processedCount += 1;
         if (outcome.changed) addedCount += 1;
     }
-    return { addedCount, totalIgnored, ambiguous };
+    return { addedCount, targetCount, ambiguous, processedCount };
 }
 
 /**
- * 📇 IGNORAR MASIVAMENTE A TODOS LOS CONTACTOS CON NOMBRE EN AGENDA
+ * 📇 APLICAR UNA POLÍTICA MASIVA A TODOS LOS CONTACTOS DE LA AGENDA WHATSAPP
+ * @param {'allowed'|'ignored'|'neutral'} accessPolicy
+ * @param {{channel?:string,accountId?:string|null}} context
  */
-async function ignoreAllAgendaContacts(context = {}) {
+/** @type {Record<'allowed'|'ignored'|'neutral', 'permitido'|'ignorado'|'neutro'>} */
+const AGENDA_LEGACY_STATES = { allowed: 'permitido', ignored: 'ignorado', neutral: 'neutro' };
+
+async function updateAllAgendaContacts(accessPolicy, context = {}) {
+    const legacyState = /** @type {'permitido'|'ignorado'|'neutro'|undefined} */ (AGENDA_LEGACY_STATES[/** @type {any} */ (accessPolicy)]);
+    if (!legacyState) return { success: false, code: 'INVALID_AGENDA_ACCESS_POLICY' };
     if (controlService && await controlService.isActive()) {
         const db = getContactsDB();
         const contacts = Object.values(db).filter(contact => contact && (contact.isContact || (contact.savedName && contact.savedName.trim())));
-        return ignoreAgendaContactsWithControlService(contacts, context);
+        const result = await updateAgendaContactsWithControlService(contacts, accessPolicy, context);
+        return { success: true, accessPolicy, ...result,
+            totalIgnored: accessPolicy === 'ignored' ? result.targetCount : undefined,
+            totalAllowed: accessPolicy === 'allowed' ? result.targetCount : undefined,
+            totalNeutral: accessPolicy === 'neutral' ? result.targetCount : undefined };
     }
     const db = getContactsDB();
     let addedCount = 0;
+    let processedCount = 0;
 
     Object.keys(db).forEach(k => {
         const contact = db[k];
         if (contact.isContact || (contact.savedName && contact.savedName.trim())) {
-            if (contact.estado !== 'ignorado') {
-                contact.estado = 'ignorado';
+            processedCount += 1;
+            if (contact.estado !== legacyState) {
+                contact.estado = legacyState;
+                if (legacyState === 'neutro') delete contact.handoffPreviousState;
+                contact.handoffAt = null;
                 addedCount++;
             }
         }
@@ -351,8 +375,21 @@ async function ignoreAllAgendaContacts(context = {}) {
         saveContactsDB(db);
     }
 
-    const totalIgnored = summarizeListCounts(db).ignored;
-    return { addedCount, totalIgnored };
+    const counts = summarizeListCounts(db);
+    return { success: true, accessPolicy, addedCount, processedCount,
+        targetCount: accessPolicy === 'ignored' ? counts.ignored
+            : accessPolicy === 'allowed' ? counts.allowed : counts.total - counts.ignored - counts.allowed - counts.handoff,
+        totalIgnored: counts.ignored, totalAllowed: counts.allowed,
+        totalNeutral: counts.total - counts.ignored - counts.allowed - counts.handoff, ambiguous: 0 };
+}
+
+/**
+ * 📇 IGNORAR MASIVAMENTE A TODOS LOS CONTACTOS CON NOMBRE EN AGENDA
+ */
+async function ignoreAllAgendaContacts(context = {}) {
+    const result = /** @type {any} */ (await updateAllAgendaContacts('ignored', context));
+    return { addedCount: result.addedCount || 0, totalIgnored: result.targetCount || 0,
+        ambiguous: result.ambiguous || 0, processedCount: result.processedCount || 0 };
 }
 
 module.exports = {
@@ -362,5 +399,6 @@ module.exports = {
     releaseControl,
     setCurrentProfile,
     setContactProfile,
+    updateAllAgendaContacts,
     ignoreAllAgendaContacts
 };

@@ -13,7 +13,7 @@ const { createArchive } = require('../services/conversations');
 const { buildControlImportReport } = require('../services/conversations/controlImport');
 const { createControlService } = require('../services/conversations/controlService');
 const { getContactsDB, saveContactsDB } = require('../services/db');
-const { setControlService, ignoreAllAgendaContacts } = require('../services/stateService');
+const { setControlService, ignoreAllAgendaContacts, updateAllAgendaContacts } = require('../services/stateService');
 
 async function fixture(t) {
     const databasePath = path.join(temp.tmpDir, `archive-${randomUUID()}.db`);
@@ -72,9 +72,9 @@ test('BUG-071: agenda summary counts unique SQLite conversations and effective t
     saveContactsDB(contacts);
 
     const first = await ignoreAllAgendaContacts({ channel: 'whatsapp', accountId });
-    assert.deepEqual(first, { addedCount: 2, totalIgnored: 3, ambiguous: 0 });
+    assert.deepEqual(first, { addedCount: 2, totalIgnored: 3, ambiguous: 0, processedCount: 3 });
     const second = await ignoreAllAgendaContacts({ channel: 'whatsapp', accountId });
-    assert.deepEqual(second, { addedCount: 0, totalIgnored: 3, ambiguous: 0 });
+    assert.deepEqual(second, { addedCount: 0, totalIgnored: 3, ambiguous: 0, processedCount: 3 });
 
     const [primary, ignored, allowed] = await Promise.all([
         service.resolveLegacyTarget({ targetId: '56911111', channel: 'whatsapp', accountId }),
@@ -99,13 +99,43 @@ test('BUG-092: agenda contacts without a SQLite conversation are provisioned as 
     saveContactsDB(contacts);
 
     const first = await ignoreAllAgendaContacts({ channel: 'whatsapp', accountId });
-    assert.deepEqual(first, { addedCount: 2, totalIgnored: 2, ambiguous: 0 });
+    assert.deepEqual(first, { addedCount: 2, totalIgnored: 2, ambiguous: 0, processedCount: 2 });
     const second = await ignoreAllAgendaContacts({ channel: 'whatsapp', accountId });
-    assert.deepEqual(second, { addedCount: 0, totalIgnored: 2, ambiguous: 0 });
+    assert.deepEqual(second, { addedCount: 0, totalIgnored: 2, ambiguous: 0, processedCount: 2 });
 
     const provisioned = await service.resolveLegacyTarget({ targetId: '56944444', channel: 'whatsapp', accountId });
     assert.equal(provisioned.control.accessPolicy, 'ignored');
     assert.equal(provisioned.control.automationMode, 'off');
     const byLid = await service.resolveLegacyTarget({ targetId: '555444333222111@lid', channel: 'whatsapp', accountId });
     assert.equal(byLid.conversationId, provisioned.conversationId);
+});
+
+test('agenda mass update can allow and neutralize every agenda contact without changing global mode', async t => {
+    const { accountId, service } = await fixture(t);
+    setControlService(service);
+    await service.setAccessForLegacyTarget({ targetId: '56911111', channel: 'whatsapp', accountId, policy: 'ignored' });
+
+    const contacts = getContactsDB();
+    for (const key of Object.keys(contacts)) delete contacts[key];
+    Object.assign(contacts, {
+        withConversation: { phone: '56911111', lid: null, isContact: true, estado: 'neutro' },
+        agendaOnly: { phone: '56944444', lid: null, isContact: true, estado: 'ignorado' }
+    });
+    saveContactsDB(contacts);
+
+    const allowed = await updateAllAgendaContacts('allowed', { channel: 'whatsapp', accountId });
+    assert.equal(allowed.success, true);
+    assert.equal(allowed.accessPolicy, 'allowed');
+    assert.equal(allowed.addedCount, 2);
+    assert.equal(allowed.targetCount, 2);
+    assert.equal((await service.getPolicy()).globalMode, 'allowed_all');
+
+    const neutral = await updateAllAgendaContacts('neutral', { channel: 'whatsapp', accountId });
+    assert.equal(neutral.success, true);
+    assert.equal(neutral.accessPolicy, 'neutral');
+    assert.equal(neutral.addedCount, 2);
+    assert.equal(neutral.targetCount, 2);
+    assert.equal((await service.resolveLegacyTarget({ targetId: '56911111', channel: 'whatsapp', accountId })).control.accessPolicy, 'neutral');
+    assert.equal((await service.resolveLegacyTarget({ targetId: '56944444', channel: 'whatsapp', accountId })).control.accessPolicy, 'neutral');
+    assert.equal((await service.getPolicy()).globalMode, 'allowed_all');
 });

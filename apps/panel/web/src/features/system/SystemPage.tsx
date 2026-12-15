@@ -2,7 +2,7 @@ import { usePanelSession } from '../../app/usePanelSession';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity, Ban, Download, HardDrive, Pause, Play, Power, RefreshCw,
+  Activity, Download, HardDrive, Pause, Play, Power, RefreshCw,
   RotateCcw, ScrollText, Server, ShieldAlert, Terminal, Trash2
 } from 'lucide-react';
 import {
@@ -417,9 +417,24 @@ export function SystemPage() {
     botToggleMutation.mutate(mode === 'allowed_all' ? '/permitir *' : '/ignorar *');
   }
 
-  function ignoreAgenda() {
-    if (!window.confirm('¿Ignorar a todos los contactos de la agenda? Se marcarán como ignorados uno por uno; el modo global no cambia.')) return;
-    botToggleMutation.mutate('/ignorar agenda');
+  function changeAgendaPolicy(policy: string) {
+    const actions: Record<string, { command: string; label: string; detail: string }> = {
+      neutral: {
+        command: '/quitar agenda', label: 'dejar neutro según el modo global',
+        detail: 'quedarán neutros y el resultado dependerá del modo global'
+      },
+      allowed: {
+        command: '/permitir agenda', label: 'permitir',
+        detail: 'quedarán permitidos explícitamente'
+      },
+      ignored: {
+        command: '/ignorar agenda', label: 'ignorar',
+        detail: 'quedarán ignorados explícitamente'
+      }
+    };
+    const action = actions[policy];
+    if (!action || !window.confirm(`¿${action.label[0].toUpperCase()}${action.label.slice(1)} a todos los contactos de la agenda? Quedarán ${action.detail}; el modo global no cambia.`)) return;
+    botToggleMutation.mutate(action.command);
   }
 
   function downloadReply(reply: AdminCommandReply) {
@@ -593,9 +608,15 @@ export function SystemPage() {
                     {!['ignored_all', 'allowed_all'].includes(currentGlobalMode) && <option value={currentGlobalMode}>{currentGlobalMode}</option>}
                   </select>
                 </label>
-                <button className="system-secondary-button" type="button" onClick={ignoreAgenda} disabled={botToggleMutation.isPending || commandMutation.isPending}>
-                  <Ban aria-hidden="true" size={14} /> Ignorar agenda
-                </button>
+                <label className="system-global-select">
+                  <span>Agenda</span>
+                  <select aria-label="Agenda" value="" disabled={botToggleMutation.isPending || commandMutation.isPending} onChange={event => changeAgendaPolicy(event.currentTarget.value)}>
+                    <option value="">Aplicar a la agenda…</option>
+                    <option value="neutral">Neutro (según global)</option>
+                    <option value="allowed">Permitido</option>
+                    <option value="ignored">Ignorado</option>
+                  </select>
+                </label>
               </SystemMetricCard>
               <SystemMetricCard title="Contactos" rows={[
                 ['Agenda', String(numberValue(database.contacts))],

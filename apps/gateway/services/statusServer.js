@@ -12,6 +12,8 @@ const { getContactsDB, getSettingsDB } = require('./db');
 const { getBrainStats, getBrainHealth } = require('./brainService');
 const { audioSnapshot } = require('./audioRouting');
 const { getRuntimeStats } = require('../handlers/messageHandler');
+const { getControlService } = require('./stateService');
+const { buildAgendaRecords, countIdentityOwners, linkAgendaTargets, countsFromAgendaRecords } = require('./sessionApiContacts');
 const { getCommandStats } = require('../handlers/commandHandler');
 const { getQueueStats } = require('./messageQueue');
 const { getBroadcastStats } = require('./broadcastService');
@@ -60,15 +62,54 @@ const channels = {
     }
 };
 
-function buildStatus() {
-    const contacts = getContactsDB();
-    const settings = getSettingsDB();
-    const mem = process.memoryUsage();
+function legacyByState(contacts) {
     const byState = { neutro: 0, permitido: 0, ignorado: 0, handoff: 0 };
     for (const contact of Object.values(contacts)) {
         const status = contact && byState[contact.estado] !== undefined ? contact.estado : 'neutro';
         byState[status] += 1;
     }
+    return byState;
+}
+
+function phoneDigits(value) {
+    if (typeof value !== 'string' || !/^\+?[0-9 ()-]+$/.test(value)) return null;
+    const digits = value.replace(/\D/g, '');
+    return digits || null;
+}
+
+function safeString(value) {
+    return typeof value === 'string' ? value.trim() || null : null;
+}
+
+async function effectiveByState(contacts) {
+    const controlService = getControlService();
+    if (!controlService || !(await controlService.isActive())) return null;
+    const archive = controlService.archive;
+    if (!archive || typeof archive.accounts !== 'function' || typeof archive.controlTargets !== 'function') return null;
+    const nowMs = Date.now();
+    const records = buildAgendaRecords(contacts, nowMs, safeString, phoneDigits);
+    const identityOwners = countIdentityOwners(records);
+    const linked = await linkAgendaTargets(archive, records);
+    return countsFromAgendaRecords(records, linked.targetsByIdentity, linked.accounts, identityOwners);
+}
+
+async function buildStatusEffective() {
+    const contacts = getContactsDB();
+    let byState = legacyByState(contacts);
+    try {
+        const effective = await effectiveByState(contacts);
+        if (effective) byState = effective;
+    } catch { /* diagnóstico conserva conteo legacy si el archivo no responde */ }
+    return buildStatusWithByState(contacts, getSettingsDB(), process.memoryUsage(), byState);
+}
+
+function buildStatus() {
+    const contacts = getContactsDB();
+    return buildStatusWithByState(contacts, getSettingsDB(), process.memoryUsage(), legacyByState(contacts));
+}
+
+/** @param {any} contacts @param {any} settings @param {any} mem @param {any} byState */
+function buildStatusWithByState(contacts, settings, mem, byState) {
     return {
         status: 'ok',
         uptime_seconds: Math.round(process.uptime()),
@@ -168,7 +209,7 @@ function formatPrometheus(s) {
  */
 function startStatusServer(opts = {}) {
     const port = opts.port ?? Number(process.env.STATUS_PORT || 5300);
-    const server = http.createServer((req, res) => {
+    const server = http.createServer(async (req, res) => {
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         if (req.method === 'GET' && req.url === '/ready') {
             const ready = opts.isReady?.() === true;
@@ -183,7 +224,7 @@ function startStatusServer(opts = {}) {
         if (req.url === '/metrics') {
             res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
             res.writeHead(200, { 'Cache-Control': 'no-store' });
-            res.end(formatPrometheus(buildStatus()));
+            res.end(formatPrometheus(await buildStatusEffective()));
             return;
         }
         if (req.url !== '/status' && req.url !== '/') {
@@ -191,7 +232,7 @@ function startStatusServer(opts = {}) {
             res.end(JSON.stringify({ error: 'not found' }));
             return;
         }
-        res.end(JSON.stringify(buildStatus(), null, 2));
+        res.end(JSON.stringify(await buildStatusEffective(), null, 2));
     });
 
     server.on('error', (e) => logError.error(`📊 [STATUS] Error en el servidor de métricas (${safeErrorLabel(e)}).`));
@@ -202,4 +243,4 @@ function startStatusServer(opts = {}) {
     return server;
 }
 
-module.exports = { startStatusServer, channels, buildStatus };
+module.exports = { startStatusServer, channels, buildStatus, buildStatusEffective };

@@ -13,7 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('node:crypto');
-const { buildStatus } = require('./statusServer');
+const { buildStatusEffective } = require('./statusServer');
 const { streamLogs, findActiveLogFile, LOG_DIRS } = require('./internalBusLogs');
 const { getSettingsDB, saveSettingsDB } = require('./db');
 const {
@@ -47,7 +47,7 @@ function createLegacyRouter(deps) {
     }
 
     async function routeApi(req, res, pathname, params, requestBody, effects) {
-        if (pathname === '/status' && req.method === 'GET') { sendJson(res, 200, buildStatus()); return; }
+        if (pathname === '/status' && req.method === 'GET') { sendJson(res, 200, await buildStatusEffective()); return; }
         if (pathname === '/logs' && req.method === 'GET') { streamLogs(res, params); return; }
         if (pathname === '/logs' && req.method === 'DELETE') {
             const component = params.get('component') === 'brain' ? 'brain' : 'gateway';

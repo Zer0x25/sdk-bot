@@ -365,4 +365,34 @@ function createContactsRouter(deps) {
     };
 }
 
-module.exports = { createContactsRouter };
+/** @param {any[]} records @param {Map<string, any>} targetsByIdentity @param {any[]} accounts @param {Map<string, number>} identityOwners */
+function countsFromAgendaRecords(records, targetsByIdentity, accounts, identityOwners) {
+    const byState = { neutro: 0, permitido: 0, ignorado: 0, handoff: 0 };
+    for (const record of records) {
+        const identityKeys = identityKeysOf(record);
+        const matched = new Map();
+        for (const account of accounts) {
+            for (const identityKey of identityKeys) {
+                const target = targetsByIdentity.get(`${account.id}|${identityKey}`);
+                if (target) matched.set(target.conversationId, target);
+            }
+        }
+        const linked = matched.size === 1 && matchedConflictFree(record, [...matched.values()][0], identityOwners)
+            ? [...matched.values()][0] : null;
+        if (linked) {
+            const control = linked.control || {};
+            if (control.automationMode === 'human' && control.status === 'confirmed' && control.lifecycle === 'open') byState.handoff += 1;
+            else if (control.accessPolicy === 'allowed') byState.permitido += 1;
+            else if (control.accessPolicy === 'ignored') byState.ignorado += 1;
+            else byState.neutro += 1;
+        } else if (record.accessPolicy === 'allowed') {
+            // agendaAccessPolicy ya mapea handoff activo de JSON a allowed; sin
+            // conversación vinculada no hay takeover SQLite que contar como handoff.
+            byState.permitido += 1;
+        } else if (record.accessPolicy === 'ignored') byState.ignorado += 1;
+        else byState.neutro += 1;
+    }
+    return byState;
+}
+
+module.exports = { createContactsRouter, buildAgendaRecords, countIdentityOwners, linkAgendaTargets, countsFromAgendaRecords };
