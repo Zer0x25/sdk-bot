@@ -63,6 +63,11 @@ function installChannelApi(options: { canManage?: boolean; pairing?: PairingStat
       meta = { configured: Boolean(settings.token), chatIdConfigured: Boolean(settings.chatId) };
       return jsonResponse({ success: true });
     }
+    if (url.pathname === '/api/telegram/test' && method === 'POST') {
+      const settings = body as { token: string; chatId: string; idempotencyKey?: string };
+      if (!settings.token) return jsonResponse({ success: false, delivery: 'rejected', message: 'Se requiere el token del bot' }, 400);
+      return jsonResponse({ success: true, delivery: 'accepted', chatId: settings.chatId || '987654321', idempotencyKey: settings.idempotencyKey });
+    }
     return jsonResponse({ error: { code: 'NOT_FOUND' } }, 404);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -140,7 +145,7 @@ describe('channel management', () => {
     expect(calls.find(call => call.path === '/api/pairing' && call.method === 'POST')?.body).toEqual({ phone: '56912345678' });
   });
 
-  it('saves Telegram settings without reading the token or sending a test message', async () => {
+  it('saves Telegram settings without reading the token back', async () => {
     const { calls } = installChannelApi({ canManage: true });
     vi.stubGlobal('EventSource', TestEventSource);
     const user = userEvent.setup();
@@ -148,7 +153,6 @@ describe('channel management', () => {
 
     const tokenInput = await screen.findByLabelText('Token del bot');
     expect(tokenInput).toHaveValue('');
-    expect(screen.queryByRole('button', { name: /prueba/i })).not.toBeInTheDocument();
     await user.type(tokenInput, 'secret-fixture-token');
     await user.type(screen.getByLabelText('Chat ID administrativo'), '12345');
     await user.click(screen.getByRole('button', { name: 'Guardar configuración' }));
@@ -158,6 +162,61 @@ describe('channel management', () => {
     expect(await screen.findByText('Configuración guardada. El token se borró del formulario.')).toBeInTheDocument();
     expect(tokenInput).toHaveValue('');
     expect(calls.some(call => call.path === '/api/telegram/settings' && call.method === 'GET')).toBe(false);
-    expect(calls.some(call => call.path === '/api/telegram/test')).toBe(false);
+  });
+
+  it('guarda solo el token y luego descubre el Chat ID con la prueba', async () => {
+    const { calls } = installChannelApi({ canManage: true });
+    vi.stubGlobal('EventSource', TestEventSource);
+    const user = userEvent.setup();
+    renderChannels();
+
+    const tokenInput = await screen.findByLabelText('Token del bot');
+    const chatIdInput = screen.getByLabelText('Chat ID administrativo');
+    const saveButton = screen.getByRole('button', { name: 'Guardar configuración' });
+    const testButton = screen.getByRole('button', { name: 'Probar conexión' });
+
+    // Sin token no se puede guardar ni probar.
+    expect(saveButton).toBeDisabled();
+    expect(testButton).toBeDisabled();
+
+    await user.type(tokenInput, 'secret-fixture-token');
+    expect(saveButton).not.toBeDisabled();
+    expect(testButton).not.toBeDisabled();
+
+    // Guardar solo el token (sin Chat ID) debe funcionar.
+    await user.click(saveButton);
+    await waitFor(() => expect(calls.some(call => call.path === '/api/telegram/settings' && call.method === 'POST'
+      && JSON.stringify(call.body) === JSON.stringify({ token: 'secret-fixture-token', chatId: '' }))).toBe(true));
+    expect(await screen.findByText(/Token guardado\. Envía \/start al bot/)).toBeInTheDocument();
+    expect(tokenInput).toHaveValue('');
+
+    // Con el token de nuevo, probar descubre el Chat ID y lo autocompleta.
+    await user.type(tokenInput, 'secret-fixture-token');
+    await user.click(testButton);
+    await waitFor(() => expect(calls.some(call => call.path === '/api/telegram/test' && call.method === 'POST')).toBe(true));
+    const testCall = calls.find(call => call.path === '/api/telegram/test');
+    expect(testCall?.body).toMatchObject({ token: 'secret-fixture-token', chatId: '' });
+    expect((testCall?.body as { idempotencyKey?: string }).idempotencyKey).toBeTruthy();
+    expect(await screen.findByText('Mensaje de prueba enviado. Guarda para aplicar el Chat ID.')).toBeInTheDocument();
+    expect(chatIdInput).toHaveValue('987654321');
+
+    // Y ahora sí guarda token + Chat ID.
+    await user.click(saveButton);
+    await waitFor(() => expect(calls.some(call => call.path === '/api/telegram/settings' && call.method === 'POST'
+      && JSON.stringify(call.body) === JSON.stringify({ token: 'secret-fixture-token', chatId: '987654321' }))).toBe(true));
+  });
+
+  it('pide confirmación antes de repetir una prueba incierta', async () => {
+    installChannelApi({ canManage: true });
+    vi.stubGlobal('EventSource', TestEventSource);
+    localStorage.setItem('sdkbot_telegram_test_uncertain:discover', 'fixture-pending-key');
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const user = userEvent.setup();
+    renderChannels();
+
+    await user.type(await screen.findByLabelText('Token del bot'), 'secret-fixture-token');
+    await user.click(screen.getByRole('button', { name: 'Probar conexión' }));
+    expect(confirmSpy).toHaveBeenCalled();
+    expect(await screen.findByText('No se envió otra prueba. Revisa el chat antes de reintentar.')).toBeInTheDocument();
   });
 });

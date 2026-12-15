@@ -10,8 +10,60 @@ import {
   refreshQr,
   requestPairingCode,
   saveTelegramSettings,
+  testTelegramSettings,
   type QrState
 } from './api';
+
+const TELEGRAM_TEST_PENDING_PREFIX = 'sdkbot_telegram_test_uncertain:';
+
+interface PendingTelegramTests {
+  get(key: string): string | undefined;
+  set(key: string, value: string): void;
+  delete(key: string): void;
+}
+
+/** Memoria en página si localStorage no está disponible (misma barrera que legacy). */
+const pendingTelegramTests: PendingTelegramTests = new Map();
+
+function telegramTestPendingKey(chatId: string) {
+  return TELEGRAM_TEST_PENDING_PREFIX + (chatId ? `chat:${chatId}` : 'discover');
+}
+
+function readPendingTelegramTest(chatId: string): string {
+  const keys = [telegramTestPendingKey(chatId), telegramTestPendingKey('')];
+  try {
+    for (const key of keys) {
+      const stored = globalThis.localStorage?.getItem(key) || pendingTelegramTests.get(key);
+      if (stored) return stored;
+    }
+    return '';
+  } catch {
+    return keys.map(key => pendingTelegramTests.get(key)).find(Boolean) ?? '';
+  }
+}
+
+function writePendingTelegramTest(chatId: string, idempotencyKey: string) {
+  const key = telegramTestPendingKey(chatId);
+  pendingTelegramTests.set(key, idempotencyKey);
+  try { globalThis.localStorage?.setItem(key, idempotencyKey); } catch { /* La barrera en página sigue activa. */ }
+}
+
+function clearPendingTelegramTest(chatId: string, expectedIdempotencyKey = '', relatedChatId = '') {
+  const keys = new Set([telegramTestPendingKey(chatId), telegramTestPendingKey('')]);
+  if (relatedChatId) keys.add(telegramTestPendingKey(relatedChatId));
+  for (const key of keys) {
+    let current = pendingTelegramTests.get(key) || '';
+    try { current = globalThis.localStorage?.getItem(key) || current; } catch { /* Usa el valor en página. */ }
+    if (expectedIdempotencyKey && current !== expectedIdempotencyKey) continue;
+    pendingTelegramTests.delete(key);
+    try { globalThis.localStorage?.removeItem(key); } catch { /* Storage no disponible: no bloquea. */ }
+  }
+}
+
+function newTelegramTestKey() {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  return uuid || `tg-test-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
 function asError(value: unknown) {
   return value instanceof Error ? value : new Error('No se pudo completar la operación.');
@@ -94,17 +146,49 @@ export function ChannelsPage() {
     onSuccess: async (success, variables) => {
       setError(null);
       if (!success) { setNotice(null); setError('No se pudo guardar la configuración de Telegram.'); return; }
+      const savedWithChatId = chatId.trim() !== '';
       setToken('');
-      setChatId('');
+      if (savedWithChatId) setChatId('');
       setNotice(variables.disconnect
         ? 'Telegram quedó desconectado.'
-        : 'Configuración guardada. El token se borró del formulario.');
+        : savedWithChatId
+          ? 'Configuración guardada. El token se borró del formulario.'
+          : 'Token guardado. Envía /start al bot, pulsa «Probar conexión» para descubrir el Chat ID y vuelve a guardar.');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['channels', 'telegram-meta'] }),
         queryClient.invalidateQueries({ queryKey: ['channels', 'accounts'] })
       ]);
     },
     onError: value => { setNotice(null); setError(asError(value).message); }
+  });
+
+  const telegramTestMutation = useMutation({
+    mutationFn: ({ testToken, testChatId, idempotencyKey }: { testToken: string; testChatId: string; idempotencyKey: string }) =>
+      testTelegramSettings(testToken, testChatId, idempotencyKey),
+    onSuccess: (result, variables) => {
+      const resolvedChatId = result.chatId ?? variables.testChatId;
+      if (result.success && result.delivery === 'accepted') {
+        clearPendingTelegramTest(variables.testChatId, variables.idempotencyKey, resolvedChatId);
+        if (result.chatId) setChatId(result.chatId);
+        setError(null);
+        setNotice('Mensaje de prueba enviado. Guarda para aplicar el Chat ID.');
+        return;
+      }
+      if (result.delivery === 'unknown') {
+        if (result.chatId) setChatId(result.chatId);
+        setNotice(null);
+        setError('Telegram pudo haber recibido la prueba. Revisa el chat; para enviar otra, el panel te pedirá confirmación.');
+        return;
+      }
+      clearPendingTelegramTest(variables.testChatId, variables.idempotencyKey, resolvedChatId);
+      setNotice(null);
+      setError('Error de prueba: ' + (result.message || 'No se pudo verificar la conexión.'));
+    },
+    onError: value => {
+      setNotice(null);
+      setError('No se confirmó el resultado de la prueba. Revisa el chat antes de volver a probar; el panel pedirá confirmación.');
+      void value;
+    }
   });
 
   const pairing = pairingQuery.data;
@@ -159,10 +243,30 @@ export function ChannelsPage() {
 
   function submitTelegram(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token.trim() || !/^-?[1-9]\d*$/.test(chatId.trim()) || telegramMutation.isPending) return;
+    const trimmedChatId = chatId.trim();
+    if (!token.trim() || telegramMutation.isPending) return;
+    if (trimmedChatId && !/^-?[1-9]\d*$/.test(trimmedChatId)) return;
     setNotice(null);
     setError(null);
     telegramMutation.mutate({ disconnect: false });
+  }
+
+  function testTelegram() {
+    const testToken = token.trim();
+    if (!testToken || telegramTestMutation.isPending) return;
+    const testChatId = chatId.trim();
+    const previousKey = readPendingTelegramTest(testChatId);
+    if (previousKey && !window.confirm('La prueba anterior pudo haberse enviado. Revisa el chat. ¿Confirmas enviar otra prueba?')) {
+      setNotice(null);
+      setError('No se envió otra prueba. Revisa el chat antes de reintentar.');
+      return;
+    }
+    if (previousKey) clearPendingTelegramTest(testChatId, previousKey);
+    const idempotencyKey = newTelegramTestKey();
+    writePendingTelegramTest(testChatId, idempotencyKey);
+    setNotice(null);
+    setError(null);
+    telegramTestMutation.mutate({ testToken, testChatId, idempotencyKey });
   }
 
   function disconnectTelegram() {
@@ -274,7 +378,7 @@ export function ChannelsPage() {
               {telegramAccount ? accountStatusLabel(telegramAccount.status) : telegramMetaQuery.data?.configured ? 'Configurado' : 'Sin configurar'}
             </span>
           </header>
-          <p className="channel-description">Este bot se reserva para administración; esta pantalla no ejecuta pruebas ni lo presenta como canal de atención a clientes.</p>
+          <p className="channel-description">Este bot se reserva para administración. Guarda el token, envía /start al bot para descubrir el Chat ID y pruébalo desde aquí antes de guardar el destino.</p>
 
           {canManage && (
             <div className="telegram-admin-panel">
@@ -283,7 +387,7 @@ export function ChannelsPage() {
                   : <p className="telegram-config-state" role="status">
                     <ShieldCheck aria-hidden="true" size={15} />
                     {telegramMetaQuery.data?.configured
-                      ? telegramMetaQuery.data.chatIdConfigured ? 'Token y destino guardados.' : 'Token guardado; falta definir el destino administrativo.'
+                      ? telegramMetaQuery.data.chatIdConfigured ? 'Token y destino guardados.' : 'Token guardado; falta definir el destino administrativo. Envía /start al bot y prueba la conexión.'
                       : 'No hay credenciales guardadas.'}
                   </p>}
               <form className="telegram-settings-form" onSubmit={submitTelegram}>
@@ -292,11 +396,15 @@ export function ChannelsPage() {
                   onChange={event => setToken(event.currentTarget.value)} placeholder="Vuelve a ingresarlo para guardar" />
                 <label htmlFor="telegram-chat-id">Chat ID administrativo</label>
                 <input id="telegram-chat-id" type="text" inputMode="numeric" autoComplete="off" value={chatId}
-                  onChange={event => setChatId(event.currentTarget.value)} placeholder="Identificador decimal exacto" />
-                <p>Los valores guardados nunca se vuelven a leer ni aparecen en el navegador. Para cambiarlos, vuelve a ingresar ambos.</p>
+                  onChange={event => setChatId(event.currentTarget.value)} placeholder="Identificador decimal exacto (opcional al guardar)" />
+                <p>Primero guarda el token. Luego envía /start al bot, pulsa «Probar conexión» para descubrir el Chat ID y vuelve a guardar. Los valores guardados nunca se vuelven a leer ni aparecen en el navegador.</p>
                 <div className="telegram-actions">
+                  <button className="channel-secondary-button" type="button"
+                    disabled={telegramTestMutation.isPending || !token.trim()} onClick={testTelegram}>
+                    {telegramTestMutation.isPending ? 'Probando…' : 'Probar conexión'}
+                  </button>
                   <button className="channel-primary-button" type="submit"
-                    disabled={telegramMutation.isPending || !token.trim() || !/^-?[1-9]\d*$/.test(chatId.trim())}>
+                    disabled={telegramMutation.isPending || !token.trim() || (chatId.trim() !== '' && !/^-?[1-9]\d*$/.test(chatId.trim()))}>
                     {telegramMutation.isPending && !telegramMutation.variables?.disconnect ? 'Guardando…' : 'Guardar configuración'}
                   </button>
                   {telegramMetaQuery.data?.configured && <button className="channel-secondary-button" type="button"

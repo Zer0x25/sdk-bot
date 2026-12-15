@@ -36,7 +36,7 @@ export interface PairingResult {
 }
 
 export class ChannelsApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly payload?: unknown) {
     super(message);
     this.name = 'ChannelsApiError';
   }
@@ -57,7 +57,7 @@ function makeError(failure: HttpFailure): Error {
     : failure.status === 403 ? 'Tu cuenta no tiene permiso para administrar canales.'
       : failure.status === 429 ? 'Se alcanzó el límite de solicitudes de QR. Espera antes de volver a intentarlo.'
         : 'No se pudo completar la acción de canal.';
-  return new ChannelsApiError(failure.status, message);
+  return new ChannelsApiError(failure.status, message, failure.payload);
 }
 
 function requestJson(pathname: string, init: RequestInit = {}, signal?: AbortSignal): Promise<Record<string, unknown>> {
@@ -118,6 +118,49 @@ export async function saveTelegramSettings(token: string, chatId: string): Promi
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, chatId })
   });
   return value.success === true;
+}
+
+export interface TelegramTestResult {
+  success: boolean;
+  /** 'accepted' cuando Telegram confirmó; 'unknown' si pudo haberlo recibido; 'rejected' si lo rechazó. */
+  delivery: 'accepted' | 'unknown' | 'rejected' | null;
+  chatId: string | null;
+  message: string | null;
+}
+
+function serverMessage(payload: unknown): string | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const message = (payload as Record<string, unknown>).message;
+  return typeof message === 'string' && message.trim() ? message : null;
+}
+
+/**
+ * Prueba el token contra Telegram. Sin chatId, el gateway descubre el Chat ID
+ * administrativo desde los updates del bot (requiere /start previo). El servidor
+ * responde 200 con delivery 'unknown' cuando el envío no se pudo confirmar, y
+ * 400 con delivery 'rejected' + mensaje cuando Telegram lo rechaza; ambos casos
+ * se normalizan aquí sin lanzar, para que la página decida el aviso.
+ */
+export async function testTelegramSettings(token: string, chatId: string, idempotencyKey: string): Promise<TelegramTestResult> {
+  try {
+    const value = await requestJson('/telegram/test', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token, chatId, idempotencyKey })
+    });
+    const delivery = value.delivery === 'accepted' || value.delivery === 'unknown' || value.delivery === 'rejected'
+      ? value.delivery : null;
+    return {
+      success: value.success === true,
+      delivery,
+      chatId: typeof value.chatId === 'string' || typeof value.chatId === 'number' ? String(value.chatId) : null,
+      message: serverMessage(value)
+    };
+  } catch (error) {
+    if (error instanceof ChannelsApiError && error.status === 400) {
+      return { success: false, delivery: 'rejected', chatId: null, message: serverMessage(error.payload) };
+    }
+    throw error;
+  }
 }
 
 export function accountStatusLabel(status: AccountStatus | undefined) {
