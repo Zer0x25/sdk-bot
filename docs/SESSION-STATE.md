@@ -4514,3 +4514,28 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Verificación**: YAML válido y sin referencias a `matrix.node`; el CI de
   la PR valida el job contracts en 26 (toca `ci.yml`, corre todo). Sin
   cambio de contextos requeridos: sigue exigiendo solo `CI gate`.
+
+## Higiene de ramas obsoletas (2026-12-15)
+
+- **Inventario previo**: 0 PRs abiertas; 12 ramas remotas sin PR viva y
+  2 locales. `git fetch --prune` ya había retirado 20 referencias
+  remo­tas obsoletas en local (ramas que GitHub borró al mergear y
+  seguían en el tracking local).
+- **Borradas en remoto (12)**: 9 con 0 commits fuera de `main` y PR
+  mergeada (#48, #54, #55, #59, #63, #74, #79, #82, #90) — restos de
+  antes de activar `delete_branch_on_merge`; y 3 de Dependabot con PR
+  cerrada sin mergear (#62 docker: sus bumps python 3.13/node 26 ya
+  están en `main` con los mismos digests; #51 undici 8.14.1: ya en
+  `main` vía la PR #73; #56 tenacity: ver nota).
+- **Borradas en local (2)**: `feat/cierre-f11-operacion` (fusionada a
+  `main`, sin rama remota) y la copia local obsoleta de
+  `dependabot/uv/...minor-patch-a1ca883555` (base anterior a su remoto).
+- **Estado final**: solo queda `main` (local y `origin/main`, en
+  `d78aebb`) y 0 PRs abiertas. `delete_branch_on_merge=true` sigue
+  activo (verificado por API), así que las ramas futuras se borran al
+  mergear sin intervención.
+- **Nota tenacity**: el bump a 9.2.1 de la PR #56 no llegó a `main`
+  (sigue 9.1.4 en `uv.lock`); la rama borrada era el único sitio con ese
+  commit, pero es un bump regenerable: Dependabot lo recreará en su
+  próximo run semanal si la actualización sigue disponible. Nada
+  aplicado se pierde.
