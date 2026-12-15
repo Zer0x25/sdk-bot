@@ -4484,11 +4484,12 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   `workflow_dispatch` corren todos; cualquier cambio en
   `.github/workflows/**` fuerza la suite completa en cada filtro
   (conservador). Las PRs solo-docs pasan a solo `changes` + `ci-gate`.
-- **Migración de protección**: tras mergear esta PR, los 10 contextos
-  requeridos individuales se sustituyen por el único `CI gate` (mismo
-  `strict: true`), PUT de protección clásica construido desde el GET
-  vigente. Verificación posterior con una PR solo-docs (debe correr solo
-  filtro+gate y ser mergeable) — se registra al cerrar.
+- **Migración de protección**: tras mergear el workflow, los 10 contextos
+  se sustituyeron por el único `CI gate` (mismo `strict: true`) vía PUT de
+  protección clásica construido desde el GET vigente (la API actual espera
+  booleanos planos para los campos `allow_*`/`lock_branch` etc.; con objetos
+  `{enabled}` devuelve 422 sin aplicar). Verificación con una PR solo-docs
+  (solo deben correr `changes` + `CI gate`): en curso al registrar esto.
 - **Pendiente manual del operador**: `RELEASE_PLEASE_TOKEN` (PAT
   fine-grained con Contents/Issues/Pull requests/Actions RW vía
   `gh secret set`); el workflow ya lo soporta. Pasos en `docs/CI.md`.
