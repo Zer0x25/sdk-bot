@@ -4453,3 +4453,19 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   motivo de su grupo (`state=dismissed` explícito; el enum usa literales con
   espacios: `false positive`/`won't fix`/`used in tests`): **0 abiertas**,
   32 `fixed` y 66 `dismissed` con comentario justificativo.
+
+## Cache buildx y publicación por digest (2026-12-14)
+
+- **Unidad**: mejoras de CI restantes (lote A). El job Docker de CI pasa a
+  `docker buildx build` con cache GHA `type=gha,mode=max` (capas de
+  `npm ci`/panel-build y de `pip` reutilizables entre PRs), y
+  `release-images.yml` publica por digest en un solo build por imagen:
+  subida por digest (SBOM/provenance + cache), gate Trivy sobre el digest y
+  creación de tags con `imagetools create` solo si el gate pasa. Antes
+  construía para escanear y reconstruía para publicar (~25-40 s + ~20-28 s
+  por imagen). El digest sin tag queda extraíble entre subida y escaneo;
+  los tags de release nunca apuntan a una imagen sin escanear.
+- **Verificación**: YAML válido; el job Docker de la PR valida la cache en
+  CI (primer run siembra). El flujo nuevo de release-images se prueba tras
+  el merge despachándolo con el tag vigente y comprobando los manifiestos.
+  La ganancia de la cache se mide en los runs siguientes.

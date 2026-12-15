@@ -176,12 +176,15 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Cache de capas en GHA: las capas caras (npm ci del gateway, pip del
+      # brain/stt) se reutilizan entre PRs si su contenido no cambia.
       - name: Build gateway (incluye panel-build y helper de wipe)
-        run: docker build -f deploy/docker/gateway.Dockerfile -t sdk-bot-ci-gateway .
+        run: docker buildx build --load --cache-from type=gha --cache-to type=gha,mode=max -f deploy/docker/gateway.Dockerfile -t sdk-bot-ci-gateway .
       - name: Build brain
-        run: docker build -f deploy/docker/brain.Dockerfile -t sdk-bot-ci-brain .
+        run: docker buildx build --load --cache-from type=gha --cache-to type=gha,mode=max -f deploy/docker/brain.Dockerfile -t sdk-bot-ci-brain .
       - name: Build stt
-        run: docker build -f deploy/docker/stt.Dockerfile -t sdk-bot-ci-stt .
+        run: docker buildx build --load --cache-from type=gha --cache-to type=gha,mode=max -f deploy/docker/stt.Dockerfile -t sdk-bot-ci-stt .
       - name: Artefactos del gateway presentes en la imagen runtime
         run: docker run --rm --entrypoint sh sdk-bot-ci-gateway -c 'test -f /app/apps/panel/web/dist/index.html && test -x /usr/local/libexec/sdk-bot/reset-wipe-linux && node --version'
       # Gate Trivy (M5): solo CRITICAL+HIGH con fix disponible; los hallazgos
