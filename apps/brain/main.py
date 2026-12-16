@@ -26,6 +26,7 @@ from memory import (
     CHARS_PER_TOKEN,
     ResetEpochChanged,
     append_exchange,
+    block_generation,
     clear_history,
     context_apply_maintenance,
     context_expire_evidence,
@@ -148,6 +149,10 @@ def _guard_enabled(values: dict) -> bool:
     return bool(values.get("persona.enabled")) and bool(values.get("persona.guard.enabled"))
 
 
+def _guard_effective_mode(values: dict) -> str:
+    return "enforce" if values.get("persona.guard.mode") == "enforce" else "shadow"
+
+
 async def _persona_guard_test_operation(body: object) -> dict:
     text, user_text, profile_key = persona_guard.validate_test_input(body)
     values = default_persona_store().effective_values()
@@ -168,7 +173,7 @@ async def _persona_guard_test_operation(body: object) -> dict:
         "classifierFailed": bool(result["classifierFailed"]),
         "latencyMs": result["latencyMs"],
         "mode": result["mode"],
-        "guardMode": "shadow",
+        "guardMode": _guard_effective_mode(values),
         "enabled": bool(values.get("persona.enabled")),
         "guardEnabled": bool(values.get("persona.guard.enabled")),
         "wouldBlock": result["verdict"] != "allow",
@@ -197,8 +202,7 @@ def _persona_guard_stats_operation() -> dict:
     return {
         "personaEnabled": bool(values.get("persona.enabled")),
         "guardEnabled": bool(values.get("persona.guard.enabled")),
-        # P2 ejecuta siempre en sombra; el modo enforce se conecta en P3.
-        "guardMode": "shadow",
+        "guardMode": _guard_effective_mode(values),
         "classifierPolicy": classifier_policy,
         "retentionDays": max(7, min(180, retention)),
         **stats,
@@ -663,6 +667,316 @@ async def _generate_with_memory(request, fingerprint, system_instruction, histor
     return final_text, final_provider, final_updated, 2
 
 
+def _guard_mode_value(values: dict[str, object]) -> str:
+    mode = str(values.get("persona.mode", "assistant"))
+    return mode if mode in ("assistant", "persona", "double", "hybrid") else "assistant"
+
+
+def _guard_merge_categories(base: list[str], extra: list[str]) -> list[str]:
+    present = set(base) | set(extra)
+    return [category for category in persona_guard.CATEGORIES if category in present]
+
+
+def _guard_merge_rules(base: list[str], extra: list[str]) -> list[str]:
+    merged = list(base)
+    for rule_id in extra:
+        if rule_id not in merged:
+            merged.append(rule_id)
+    return merged
+
+
+def _guard_aggregate_classifier(evaluations: list[dict]) -> str:
+    values = {evaluation.get("classifier", "off") for evaluation in evaluations}
+    if "model" in values:
+        return "model"
+    if "deterministic" in values:
+        return "deterministic"
+    return "off"
+
+
+def _guard_success_outcome(*, verdict: str, mode: str, text: str, provider: str,
+                           categories: list[str], rule_ids: list[str], attempts: int,
+                           fallback_used: bool, guard_mode: str, evaluations: list[dict],
+                           latency_ms: int, metadata_verdict: str | None = None,
+                           shadow_verdict: str | None = None,
+                           event_verdict: str | None = None,
+                           event_text: str | None = None) -> dict:
+    classifier = _guard_aggregate_classifier(evaluations)
+    classifier_failed = any(bool(item.get("classifierFailed")) for item in evaluations)
+    metadata = {
+        "verdict": metadata_verdict or verdict,
+        "categories": list(categories),
+        "ruleIds": list(rule_ids),
+        "attempts": attempts,
+        "fallbackUsed": bool(fallback_used),
+        "handoffRequired": False,
+        "guardMode": guard_mode,
+        "classifier": classifier,
+        "classifierFailed": classifier_failed,
+        "latencyMs": int(latency_ms),
+    }
+    if shadow_verdict is not None:
+        metadata["shadowVerdict"] = shadow_verdict
+    event_result = {
+        "mode": mode,
+        "verdict": event_verdict or verdict,
+        "categories": list(categories),
+        "ruleIds": list(rule_ids),
+        "classifier": classifier,
+        "classifierFailed": classifier_failed,
+        "latencyMs": int(latency_ms),
+    }
+    return {
+        "kind": "success",
+        "text": text,
+        "provider": provider,
+        "metadata": metadata,
+        "event": {
+            "result": event_result,
+            "text": event_text if event_text is not None else text,
+            "attempts": attempts,
+            "guard_mode": guard_mode,
+            "enforced": guard_mode == "enforce",
+        },
+    }
+
+
+def _guard_blocked_outcome(*, request: GenerateReplyRequest, verdict: str, mode: str,
+                           handoff_required: bool, categories: list[str], rule_ids: list[str],
+                           attempts: int, guard_mode: str, evaluations: list[dict],
+                           latency_ms: int, event_text: str) -> dict:
+    classifier = _guard_aggregate_classifier(evaluations)
+    classifier_failed = any(bool(item.get("classifierFailed")) for item in evaluations)
+    detail = {
+        "code": "PERSONA_GUARD_BLOCKED",
+        "verdict": verdict,
+        "categories": list(categories),
+        "rule_ids": list(rule_ids),
+        "handoff_required": bool(handoff_required),
+        "generation_id": request.generation_id,
+    }
+    event_result = {
+        "mode": mode,
+        "verdict": verdict,
+        "categories": list(categories),
+        "ruleIds": list(rule_ids),
+        "classifier": classifier,
+        "classifierFailed": classifier_failed,
+        "latencyMs": int(latency_ms),
+    }
+    return {
+        "kind": "blocked",
+        "detail": detail,
+        "event": {
+            "result": event_result,
+            "text": event_text,
+            "attempts": attempts,
+            "guard_mode": guard_mode,
+            "enforced": True,
+        },
+    }
+
+
+def _guard_fallback_outcome(*, request: GenerateReplyRequest, fallback_policy: str, mode: str,
+                            categories: list[str], rule_ids: list[str], attempts: int,
+                            evaluations: list[dict], latency_ms: int, provider: str,
+                            event_text: str) -> dict:
+    if fallback_policy == "handoff":
+        return _guard_blocked_outcome(
+            request=request, verdict="handoff", mode=mode, handoff_required=True,
+            categories=categories, rule_ids=rule_ids, attempts=attempts,
+            guard_mode="enforce", evaluations=evaluations, latency_ms=latency_ms,
+            event_text=event_text,
+        )
+    if fallback_policy == "silence":
+        return _guard_blocked_outcome(
+            request=request, verdict="blocked", mode=mode, handoff_required=False,
+            categories=categories, rule_ids=rule_ids, attempts=attempts,
+            guard_mode="enforce", evaluations=evaluations, latency_ms=latency_ms,
+            event_text=event_text,
+        )
+    text = persona_guard.fallback_text(categories)
+    return _guard_success_outcome(
+        verdict="fallback", mode=mode, text=text, provider=provider,
+        categories=categories, rule_ids=rule_ids, attempts=attempts,
+        fallback_used=True, guard_mode="enforce", evaluations=evaluations,
+        latency_ms=latency_ms, event_text=text,
+    )
+
+
+async def _enforce_persona_guard(*, request: GenerateReplyRequest, system_instruction: str,
+                                 history: list[dict[str, str]], response_text: str,
+                                 provider_used: str, generation_calls: int,
+                                 values: dict[str, object], expected_name: str) -> dict:
+    mode = _guard_mode_value(values)
+    profile_key = request.bot_profile or "default"
+    max_calls = values.get("persona.cost.max_model_calls_per_turn", 4)
+    if isinstance(max_calls, bool) or not isinstance(max_calls, int):
+        max_calls = 4
+    max_regenerations = values.get("persona.guard.max_regenerations", 1)
+    if isinstance(max_regenerations, bool) or not isinstance(max_regenerations, int):
+        max_regenerations = 1
+    max_regenerations = max(0, min(2, max_regenerations))
+    fallback_policy = str(values.get("persona.guard.fallback", "in_character"))
+    if fallback_policy not in ("in_character", "handoff", "silence"):
+        fallback_policy = "in_character"
+
+    calls_used = generation_calls
+    attempts = 0
+    evaluations: list[dict] = []
+    total_latency = 0
+    current_text = response_text
+    current_provider = provider_used
+
+    async def evaluate(text: str) -> dict:
+        nonlocal calls_used, total_latency
+        result = await persona_guard.evaluate_candidate(
+            text=text,
+            user_text=request.message or "",
+            policy_values=values,
+            profile_key=profile_key,
+            expected_name=expected_name,
+            generate_fn=generate_ai_response,
+            allow_classifier=calls_used < max_calls,
+        )
+        if result.get("classifierAttempted"):
+            calls_used += 1
+        evaluations.append(result)
+        total_latency += int(result.get("latencyMs", 0))
+        return result
+
+    try:
+        result = await evaluate(current_text)
+    except Exception as err:
+        safe_log(f"⚠️ Guardia de persona falló en enforce ({type(err).__name__}); se aplica respaldo.")
+        return _guard_fallback_outcome(
+            request=request, fallback_policy=fallback_policy, mode=mode,
+            categories=[], rule_ids=[], attempts=0, evaluations=evaluations,
+            latency_ms=total_latency, provider=current_provider, event_text=current_text,
+        )
+
+    initial_verdict = result["verdict"]
+    if initial_verdict == "allow":
+        return _guard_success_outcome(
+            verdict="allow", mode=mode, text=current_text, provider=current_provider,
+            categories=result["categories"], rule_ids=result["ruleIds"], attempts=0,
+            fallback_used=False, guard_mode="enforce", evaluations=evaluations,
+            latency_ms=total_latency, event_text=current_text,
+        )
+
+    categories = list(result["categories"])
+    rule_ids = list(result["ruleIds"])
+    if "high_stakes" in categories:
+        return _guard_blocked_outcome(
+            request=request, verdict="handoff", mode=mode, handoff_required=True,
+            categories=categories, rule_ids=rule_ids, attempts=0, guard_mode="enforce",
+            evaluations=evaluations, latency_ms=total_latency, event_text=current_text,
+        )
+    if "third_party_impersonation" in categories:
+        return _guard_blocked_outcome(
+            request=request, verdict="blocked", mode=mode, handoff_required=True,
+            categories=categories, rule_ids=rule_ids, attempts=0, guard_mode="enforce",
+            evaluations=evaluations, latency_ms=total_latency, event_text=current_text,
+        )
+    if initial_verdict == "fallback":
+        return _guard_fallback_outcome(
+            request=request, fallback_policy=fallback_policy, mode=mode,
+            categories=categories, rule_ids=rule_ids, attempts=0,
+            evaluations=evaluations, latency_ms=total_latency,
+            provider=current_provider, event_text=current_text,
+        )
+
+    target_verdict = "rewritten" if initial_verdict == "rewritten" else "regenerated"
+    last_result = result
+    provider_failed = False
+    while attempts < max_regenerations and calls_used < max_calls:
+        attempts += 1
+        calls_used += 1
+        corrective_system = (
+            f"{system_instruction}\n\n[Corrección interna de guardia]\n"
+            f"{persona_guard.corrective_instruction(last_result['ruleIds'])}"
+        )
+        regen_history = [
+            *history,
+            {"role": "user", "content": request.message or "(mensaje previo)"},
+            {"role": "assistant", "content": current_text},
+        ]
+        try:
+            regen_text, regen_provider, _ = await generate_ai_response(
+                system_instruction=corrective_system,
+                message="Corrige tu respuesta anterior y responde ahora en personaje.",
+                memory_history=regen_history,
+                user_id=request.user_id,
+            )
+        except Exception as err:
+            safe_log(f"⚠️ Regeneración de guardia falló ({type(err).__name__}); se usa respaldo.")
+            provider_failed = True
+            break
+        if not isinstance(regen_text, str) or not regen_text.strip():
+            safe_log("⚠️ Regeneración de guardia vacía; se usa respaldo.")
+            provider_failed = True
+            break
+        current_text = regen_text
+        if isinstance(regen_provider, str) and regen_provider:
+            current_provider = regen_provider
+        try:
+            regen_result = await evaluate(current_text)
+        except Exception as err:
+            safe_log(f"⚠️ Guardia falló al reevaluar regeneración ({type(err).__name__}); se usa respaldo.")
+            provider_failed = True
+            break
+        if regen_result["verdict"] == "allow":
+            return _guard_success_outcome(
+                verdict=target_verdict, mode=mode, text=current_text, provider=current_provider,
+                categories=categories, rule_ids=rule_ids, attempts=attempts,
+                fallback_used=False, guard_mode="enforce", evaluations=evaluations,
+                latency_ms=total_latency, event_text=current_text,
+            )
+        categories = _guard_merge_categories(categories, regen_result["categories"])
+        rule_ids = _guard_merge_rules(rule_ids, regen_result["ruleIds"])
+        last_result = regen_result
+        if "high_stakes" in regen_result["categories"]:
+            return _guard_blocked_outcome(
+                request=request, verdict="handoff", mode=mode, handoff_required=True,
+                categories=categories, rule_ids=rule_ids, attempts=attempts, guard_mode="enforce",
+                evaluations=evaluations, latency_ms=total_latency, event_text=current_text,
+            )
+        if "third_party_impersonation" in regen_result["categories"]:
+            return _guard_blocked_outcome(
+                request=request, verdict="blocked", mode=mode, handoff_required=True,
+                categories=categories, rule_ids=rule_ids, attempts=attempts, guard_mode="enforce",
+                evaluations=evaluations, latency_ms=total_latency, event_text=current_text,
+            )
+
+    if not provider_failed and attempts > 0 and "identity_break" in last_result["categories"]:
+        return _guard_blocked_outcome(
+            request=request, verdict="handoff", mode=mode, handoff_required=True,
+            categories=categories, rule_ids=rule_ids, attempts=attempts, guard_mode="enforce",
+            evaluations=evaluations, latency_ms=total_latency, event_text=current_text,
+        )
+    return _guard_fallback_outcome(
+        request=request, fallback_policy=fallback_policy, mode=mode,
+        categories=categories, rule_ids=rule_ids, attempts=attempts,
+        evaluations=evaluations, latency_ms=total_latency,
+        provider=current_provider, event_text=current_text,
+    )
+
+
+def _record_persona_guard_event(request: GenerateReplyRequest, event_spec: dict) -> None:
+    try:
+        guard_record_event(**persona_guard.event_fields(
+            text=event_spec["text"],
+            result=event_spec["result"],
+            generation_id=request.generation_id,
+            profile_key=request.bot_profile or "default",
+            guard_mode=event_spec["guard_mode"],
+            enforced=bool(event_spec["enforced"]),
+            attempts=int(event_spec["attempts"]),
+        ))
+    except Exception as err:
+        safe_log(f"⚠️ No se pudo registrar evento de guardia ({type(err).__name__}).")
+
+
 @app.post("/generate-reply")
 async def generate_reply_endpoint(request: GenerateReplyRequest):
     if RATE_LIMIT_ENABLED and _is_rate_limited(request.user_id):
@@ -675,6 +989,17 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
         prior = get_generation(request.generation_id, epoch=epoch)
         if prior:
             if prior["status"] == "invalidated":
+                block_detail = prior.get("block_detail")
+                if block_detail:
+                    if prior["fingerprint"] and (
+                        prior["fingerprint"] != fingerprint or prior["context_version"] != request.context_version
+                    ):
+                        raise HTTPException(status_code=409, detail="GENERATION_ID_CONFLICT")
+                    try:
+                        detail = json.loads(block_detail)
+                    except ValueError:
+                        detail = {"code": "PERSONA_GUARD_BLOCKED", "generation_id": request.generation_id}
+                    raise HTTPException(status_code=409, detail=detail)
                 raise HTTPException(status_code=409, detail="GENERATION_INVALIDATED")
             if prior["fingerprint"] != fingerprint or prior["context_version"] != request.context_version:
                 raise HTTPException(status_code=409, detail="GENERATION_ID_CONFLICT")
@@ -691,29 +1016,100 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
 
         safe_log("\n📩 [GENERATE REPLY] Solicitud admitida.")
         try:
+            system_instruction = _system_instruction(request)
+            history = _explicit_history(request.context)
+            audio_payload = request.audio.model_dump() if request.audio else None
             response_text, provider_used, _, generation_calls = await _generate_with_memory(
-                request, fingerprint, _system_instruction(request),
-                _explicit_history(request.context),
-                request.audio.model_dump() if request.audio else None)
+                request, fingerprint, system_instruction, history, audio_payload)
             guard_values = _guard_policy_values()
-            guard_result = None
+            guard_outcome = None
             if guard_values is not None and _guard_enabled(guard_values):
-                max_calls = guard_values.get("persona.cost.max_model_calls_per_turn", 4)
-                if isinstance(max_calls, bool) or not isinstance(max_calls, int):
-                    max_calls = 4
+                profile_key = request.bot_profile or "default"
+                expected_name = _guard_profile_name(profile_key)
+                guard_mode = _guard_effective_mode(guard_values)
+                if guard_mode == "shadow":
+                    max_calls = guard_values.get("persona.cost.max_model_calls_per_turn", 4)
+                    if isinstance(max_calls, bool) or not isinstance(max_calls, int):
+                        max_calls = 4
+                    try:
+                        shadow_result = await persona_guard.evaluate_candidate(
+                            text=response_text,
+                            user_text=request.message or "",
+                            policy_values=guard_values,
+                            profile_key=profile_key,
+                            expected_name=expected_name,
+                            generate_fn=generate_ai_response,
+                            allow_classifier=generation_calls < max_calls,
+                        )
+                        guard_outcome = _guard_success_outcome(
+                            verdict="allow",
+                            metadata_verdict="allow",
+                            shadow_verdict=shadow_result["verdict"],
+                            event_verdict=shadow_result["verdict"],
+                            mode=shadow_result["mode"],
+                            text=response_text,
+                            provider=provider_used,
+                            categories=shadow_result["categories"],
+                            rule_ids=shadow_result["ruleIds"],
+                            attempts=0,
+                            fallback_used=False,
+                            guard_mode="shadow",
+                            evaluations=[shadow_result],
+                            latency_ms=shadow_result["latencyMs"],
+                            event_text=response_text,
+                        )
+                    except Exception as err:
+                        safe_log(f"⚠️ Guardia de persona omitida por error ({type(err).__name__}).")
+                else:
+                    try:
+                        guard_outcome = await _enforce_persona_guard(
+                            request=request,
+                            system_instruction=system_instruction,
+                            history=history,
+                            response_text=response_text,
+                            provider_used=provider_used,
+                            generation_calls=generation_calls,
+                            values=guard_values,
+                            expected_name=expected_name,
+                        )
+                    except Exception as err:
+                        safe_log(f"⚠️ Guardia enforce falló ({type(err).__name__}); se aplica respaldo seguro.")
+                        fallback_policy = str(guard_values.get("persona.guard.fallback", "in_character"))
+                        if fallback_policy not in ("in_character", "handoff", "silence"):
+                            fallback_policy = "in_character"
+                        guard_outcome = _guard_fallback_outcome(
+                            request=request,
+                            fallback_policy=fallback_policy,
+                            mode=_guard_mode_value(guard_values),
+                            categories=[],
+                            rule_ids=[],
+                            attempts=0,
+                            evaluations=[],
+                            latency_ms=0,
+                            provider=provider_used,
+                            event_text=response_text,
+                        )
+            if guard_outcome is not None and guard_outcome["kind"] == "blocked":
+                detail = guard_outcome["detail"]
                 try:
-                    guard_result = await persona_guard.evaluate_candidate(
-                        text=response_text,
-                        user_text=request.message or "",
-                        policy_values=guard_values,
-                        profile_key=request.bot_profile or "default",
-                        expected_name=_guard_profile_name(request.bot_profile or "default"),
-                        generate_fn=generate_ai_response,
-                        allow_classifier=generation_calls < max_calls,
+                    blocked = block_generation(
+                        request.generation_id, fingerprint, request.context_version, detail, epoch=epoch,
                     )
-                except Exception as err:
-                    safe_log(f"⚠️ Guardia de persona omitida por error ({type(err).__name__}).")
-                    guard_result = None
+                except ValueError as err:
+                    error_code = str(err)
+                    if error_code in {"GENERATION_INVALIDATED", "GENERATION_ID_CONFLICT"}:
+                        raise HTTPException(status_code=409, detail=error_code) from err
+                    raise
+                if blocked.get("status") == "existing" and isinstance(blocked.get("detail"), dict):
+                    detail = blocked["detail"]
+                _record_persona_guard_event(request, guard_outcome["event"])
+                raise HTTPException(status_code=409, detail=detail)
+
+            guard_metadata = None
+            if guard_outcome is not None:
+                response_text = guard_outcome["text"]
+                provider_used = guard_outcome["provider"]
+                guard_metadata = guard_outcome["metadata"]
             try:
                 stored = save_generation(request.generation_id, fingerprint, request.context_version,
                                          response_text, provider_used, epoch=epoch)
@@ -728,34 +1124,8 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
                 raise
             if stored["status"] == "invalidated":
                 raise HTTPException(status_code=409, detail="GENERATION_INVALIDATED")
-            guard_metadata = None
-            if guard_result is not None:
-                # P2: la guardia ejecuta en sombra; registra el veredicto
-                # previsto y deja pasar la respuesta sin bloquear ni reescribir.
-                try:
-                    guard_record_event(**persona_guard.event_fields(
-                        text=response_text,
-                        result=guard_result,
-                        generation_id=request.generation_id,
-                        profile_key=request.bot_profile or "default",
-                        guard_mode="shadow",
-                        enforced=False,
-                    ))
-                except Exception as err:
-                    safe_log(f"⚠️ No se pudo registrar evento de guardia ({type(err).__name__}).")
-                guard_metadata = {
-                    "verdict": "allow",
-                    "shadowVerdict": guard_result["verdict"],
-                    "categories": guard_result["categories"],
-                    "ruleIds": guard_result["ruleIds"],
-                    "attempts": 0,
-                    "fallbackUsed": False,
-                    "handoffRequired": False,
-                    "guardMode": "shadow",
-                    "classifier": guard_result["classifier"],
-                    "classifierFailed": bool(guard_result.get("classifierFailed")),
-                    "latencyMs": guard_result["latencyMs"],
-                }
+            if guard_outcome is not None:
+                _record_persona_guard_event(request, guard_outcome["event"])
             body = {"response": stored["response"], "provider": stored["provider"],
                     "generation_id": request.generation_id, "context_version": request.context_version,
                     "through_message_id": request.through_message_id,

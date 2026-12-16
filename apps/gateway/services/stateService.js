@@ -146,6 +146,29 @@ async function setNumberState(targetId, stateType, context = {}) {
         accessState: nuevoEstado === 'handoff' ? 'neutro' : nuevoEstado };
 }
 
+/**
+ * Pausa la IA y deja la conversación en revisión humana por la guardia de
+ * persona. No llama a drainConversation para no bloquear la generación activa
+ * que originó el bloqueo; la escritura de control sigue siendo idempotente y
+ * auditable (control.changed).
+ */
+async function pauseForPersonaGuard(targetId, context = {}) {
+    if (controlService && await controlService.isActive()) {
+        try {
+            const result = await controlService.guardHandoff({ targetId,
+                channel: context.channel || 'whatsapp', accountId: context.accountId || null });
+            const control = result.control || result.target?.control || null;
+            return { success: true, target: String(targetId), state: 'handoff',
+                accessPolicy: control?.accessPolicy || null, accessState: control?.accessPolicy || null,
+                changed: result.status === 'updated', pending: false,
+                conversationId: result.target?.conversationId };
+        } catch (error) {
+            return { success: false, code: /** @type {any} */ (error)?.code, message: controlError(error) };
+        }
+    }
+    return setNumberState(targetId, 'handoff', context);
+}
+
 async function releaseControl(targetId, context = {}) {
     if (controlService && await controlService.isActive()) {
         try {
@@ -396,6 +419,7 @@ module.exports = {
     setControlService,
     getControlService,
     setNumberState,
+    pauseForPersonaGuard,
     releaseControl,
     setCurrentProfile,
     setContactProfile,

@@ -4671,3 +4671,53 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   (`persona.guard.max_regenerations`), fallback en personaje o handoff
   idempotente antes de `save_generation`/envío, estado `blocked`/`invalidated`
   idempotente y garantía de que el Gateway nunca recibe texto OOC.
+
+## P3 persona virtual: guardia enforce, regeneración, fallback y handoff (2026-12-16)
+
+- **Unidad**: P3 implementada y documentada en `docs/P3-GUARDIA-ENFORCE.md`;
+  spec, ADR-011, roadmap y P2 actualizados.
+- **Qué se implementó**:
+  - Brain `POST /generate-reply` en modo `enforce`: `allow` guarda normal;
+    `regenerated`/`rewritten` regeneran con prompt correctivo interno (respuesta
+    fallida + IDs de regla + reglas de persona/WhatsApp) y reevalúan; `fallback`
+    aplica texto seguro guardado para replay idempotente; `handoff`/`blocked`
+    devuelven `409 PERSONA_GUARD_BLOCKED` con `code`, `verdict`, `categories`,
+    `rule_ids`, `handoff_required` y `generation_id`.
+  - Límites: `max_regenerations` 0–2, presupuesto de llamadas del turno
+    (generación + memoria + clasificador + regeneración), fallo de proveedor
+    durante regeneración → fallback, nunca se envía el original. `max_regenerations=0`
+    o presupuesto agotado aplican fallback configurado.
+  - Seguridad: `high_stakes` (también en mensaje del contacto) → handoff sin
+    regenerar; `third_party_impersonation` → blocked + handoff; `identity_break`
+    persistente tras regeneraciones → handoff; `tool_error` → fallback directo.
+    `fallback` `in_character|handoff|silence`; silencio bloquea sin texto y
+    alerta admin; kill switch (persona/guardia apagada) conserva comportamiento.
+  - `generations` añade columna `block_detail` (migración `ALTER TABLE` para DB
+    existente): la generación bloqueada queda `invalidated` con detalle y
+    fingerprint; replay del mismo `generation_id` devuelve el mismo 409 sin
+    proveedor. `block_generation` es atómica/idempotente; eventos guardan
+    veredicto final, intentos, modo real y `enforced: true`.
+  - Gateway: `requestBrain` conserva `detail.code`/objeto en errores 409;
+    `PERSONA_GUARD_BLOCKED` no encola ni invalida, ejecuta
+    `pauseForPersonaGuard`. Con control SQLite, `controlService.guardHandoff`
+    escribe `automationMode=human`, `handoffReason=customer_request` y evento
+    `control.changed` de forma idempotente sin `drainConversation` (evita
+    deadlock con la generación activa); sin SQLite usa estado legacy `handoff`.
+    El admin recibe alerta con categorías/reglas; solo `handoff_required=true`
+    envía aviso de derivación al contacto; el texto OOC nunca sale al
+    transporte. En cola, el trabajo bloqueado se retira sin reintentar.
+  - Panel/catálogo: «Aplicar bloqueo» reactivado y textos de ayuda/consola
+    actualizados para distinguir sombra de enforce. Contratos: `ErrorCode`
+    incorpora `PERSONA_GUARD_BLOCKED` (+ regeneración y npm ci).
+- **Verificación**: contratos 26 tests; Brain `ruff check` + `pytest tests/ -q`
+  (205 passed, 8 nuevos de `test_persona_guard_enforce.py`); Gateway
+  `npm run check` (lint/typecheck/panel check y 715 tests, 4 nuevos de
+  `personaGuardEnforce.test.js` y 1 de `controlService.test.js`); Panel 167
+  tests/build y `deploy/linux/tests/dev-smoke.sh` OK.
+- **Pendiente honesto**: la guardia sigue solo en `generate-reply` (no `/chat`
+  legado); el fallback `in_character` usa textos seguros integrados (sidecar por
+  perfil en P5); handoff usa el motivo existente `customer_request` para no
+  migrar el CHECK de SQLite; wiki general y curación son P4.
+- **Siguiente paso exacto**: P4 — wiki general con carga manual/propuestas
+  `pending_review` y curación nocturna con poda de `superseded`/`retracted` y
+  liberación de cuota.

@@ -62,7 +62,7 @@ const personaModeLabels: Record<string, string> = {
 
 const guardModeLabels: Record<string, string> = {
   shadow: 'Sombra (solo registra)',
-  enforce: 'Aplicar bloqueo (siguiente fase)'
+  enforce: 'Aplicar bloqueo'
 };
 
 export function guardVerdictLabel(verdict: string): string {

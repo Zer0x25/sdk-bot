@@ -1,7 +1,8 @@
 # P2 — Guardia OOC determinista y clasificador en sombra
 
-Fecha: 2026-12-16. Estado: **implementada** (sin bloqueo ni regeneración, que
-corresponden a P3). Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md).
+Fecha: 2026-12-16. Estado: **implementada** (P3 añade `enforce`, regeneración,
+fallback y handoff en [P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md)).
+Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md).
 Decisión: [ADR-011](adr/011-persona-virtual.md). Antecedente:
 [P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md).
 

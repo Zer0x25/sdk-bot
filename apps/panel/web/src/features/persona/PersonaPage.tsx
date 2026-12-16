@@ -549,7 +549,7 @@ export function PersonaPage() {
                   </div>
                 </div>
                 {group.id === 'guard' && (
-                  <p className="system-help">La guardia evalúa respuestas fuera de personaje (OOC) en modo sombra: registra veredictos, reglas y métricas sin bloquear ni regenerar todavía. El modo de aplicación se activa en la siguiente fase.</p>
+                  <p className="system-help">La guardia evalúa respuestas fuera de personaje (OOC). En sombra solo registra; en enforce regenera, aplica el respaldo o deriva a humano antes de guardar o enviar la respuesta.</p>
                 )}
                 <div className="settings-grid">
                   {group.items.filter(item => item.key !== 'persona.mode').map(item => {
@@ -630,7 +630,7 @@ export function PersonaPage() {
               <div>
                 <p className="eyebrow"><ShieldCheck aria-hidden="true" size={13} /> Guardia OOC</p>
                 <h2 id="persona-guard-console-title">Consola de prueba y métricas</h2>
-                <p className="settings-summary">Evalúa una respuesta candidata con el mismo motor de guardia, sin enviar mensajes ni registrar eventos. En sombra se ve qué acción se tomaría, pero la respuesta todavía pasa.</p>
+                <p className="settings-summary">Evalúa una respuesta candidata con el mismo motor de guardia, sin enviar mensajes ni registrar eventos. Muestra la acción prevista según la política y el modo efectivo.</p>
               </div>
               <button className="system-secondary-button" type="button" onClick={refreshGuardData}
                 disabled={guardStatsQuery.isFetching || guardEventsQuery.isFetching}>
@@ -669,7 +669,11 @@ export function PersonaPage() {
                     <span>Clasificador: <strong>{guardClassifierLabel(guardResult.classifier)}</strong>{guardResult.classifierFailed ? ' (falló, se usaron reglas)' : ''}</span>
                     <span>Latencia: <strong>{guardResult.latencyMs} ms</strong></span>
                     <span className="guard-result-advisory">
-                      {guardResult.wouldBlock ? 'Con enforce se aplicaría esta acción; en sombra solo se registra.' : 'Sin acción OOC detectada.'}
+                      {guardResult.wouldBlock
+                        ? (guardResult.guardMode === 'enforce'
+                          ? 'Acción aplicada en modo enforce antes de guardar o enviar.'
+                          : 'Con enforce se aplicaría esta acción; en sombra solo se registra y el texto se envía tal cual.')
+                        : 'Sin acción OOC detectada.'}
                     </span>
                   </div>
                   <div className="guard-tags">

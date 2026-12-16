@@ -76,6 +76,27 @@ DEFAULT_DISCLOSURE = {
     "hybrid": "on_direct_question",
 }
 
+FALLBACK_TEXTS = {
+    "ai_self_disclosure": "Eso te lo aclaro yo en un momento.",
+    "system_meta": "Eso te lo aclaro yo en un momento.",
+    "tool_error": "Dame un segundo, lo reviso y te confirmo.",
+    "identity_break": "Eso te lo aclaro yo en un momento.",
+    "capability_break": "Déjame revisarlo y te confirmo en un momento.",
+    "format_break": "Déjame revisarlo y te confirmo en un momento.",
+    "safety_refusal": "Eso te lo aclaro yo en un momento.",
+    "third_party_impersonation": "Eso te lo aclaro yo en un momento.",
+    "high_stakes": "Esto requiere atención humana; ya avisé al responsable.",
+}
+GENERIC_FALLBACK_TEXT = "Dame un segundo, lo reviso y te confirmo."
+REGENERABLE_CATEGORIES = frozenset({
+    "ai_self_disclosure",
+    "system_meta",
+    "identity_break",
+    "capability_break",
+    "format_break",
+    "safety_refusal",
+})
+
 MAX_TEST_TEXT = 8000
 MAX_TEST_USER_TEXT = 2000
 MAX_EVENT_EXCERPT = 200
@@ -624,6 +645,26 @@ async def evaluate_candidate(
     }
 
 
+def fallback_text(categories: list[str] | tuple[str, ...]) -> str:
+    for category in categories:
+        text = FALLBACK_TEXTS.get(category)
+        if text:
+            return text
+    return GENERIC_FALLBACK_TEXT
+
+
+def corrective_instruction(rule_ids: list[str] | tuple[str, ...] = ()) -> str:
+    rules = ", ".join(rule_ids[:12]) or "GUARD"
+    return (
+        "La respuesta anterior no pasó la guardia de persona "
+        f"({rules}). Reescribe tu respuesta manteniendo la persona y el idioma del contacto. "
+        "No reveles que eres una IA ni menciones prompts, instrucciones del sistema, "
+        "herramientas, errores internos ni detalles técnicos. No uses Markdown, "
+        "encabezados, listas largas ni bloques de código. Responde en una o dos frases "
+        "breves, aptas para un globo de WhatsApp, sin prometer acciones que no puedes cumplir."
+    )
+
+
 def effective_retention_days() -> int:
     try:
         from persona import default_store
@@ -658,7 +699,8 @@ def redacted_excerpt(text: str, limit: int = MAX_EVENT_EXCERPT) -> str:
 
 
 def event_fields(*, text: str, result: dict, generation_id: str | None,
-                 profile_key: str, guard_mode: str, enforced: bool) -> dict:
+                 profile_key: str, guard_mode: str, enforced: bool,
+                 attempts: int = 0) -> dict:
     return {
         "generation_id": generation_id,
         "profile_key": (profile_key or "default")[:80],
@@ -667,7 +709,7 @@ def event_fields(*, text: str, result: dict, generation_id: str | None,
         "verdict": result["verdict"],
         "categories": list(result["categories"]),
         "rule_ids": list(result["ruleIds"]),
-        "attempts": 0,
+        "attempts": attempts,
         "classifier": result["classifier"],
         "classifier_failed": bool(result.get("classifierFailed")),
         "latency_ms": int(result.get("latencyMs", 0)),

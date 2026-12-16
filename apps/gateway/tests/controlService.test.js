@@ -382,6 +382,27 @@ test('F7.6.4 agenda edit delegates when linked and provisions conversation+contr
     assert.ok(!raw.includes('whatsapp:569'));
 });
 
+test('P3 guard handoff pauses AI idempotently without draining the active generation', async t => {
+    const { archive, accountId, migrationId } = await fixture(t, ['111']);
+    await cutover(archive, migrationId);
+    let drainCalls = 0;
+    const service = createControlService(archive, {
+        drainConversation: () => { drainCalls += 1; return { drained: true }; }
+    });
+    const target = await service.resolveLegacyTarget({ targetId: '111', channel: 'whatsapp', accountId });
+    const first = await service.guardHandoff({ targetId: '111', channel: 'whatsapp', accountId });
+    assert.equal(first.status, 'updated');
+    assert.equal(drainCalls, 0);
+    const human = await archive.controlState(target.conversationId);
+    assert.equal(human.automationMode, 'human');
+    assert.equal(human.handoffReason, 'customer_request');
+    const beforeReplay = await archive.snapshot();
+    const replay = await service.guardHandoff({ targetId: '111', channel: 'whatsapp', accountId });
+    assert.equal(replay.status, 'unchanged');
+    assert.equal(drainCalls, 0);
+    assert.equal((await archive.snapshot()).seq, beforeReplay.seq);
+});
+
 test('F6 panel send requires claiming an unowned human handoff first', async t => {
     const previousSecret = process.env.SDK_PANEL_GATEWAY_SECRET;
     process.env.SDK_PANEL_GATEWAY_SECRET = 'test-unowned-human-handoff-panel-secret-32-bytes';

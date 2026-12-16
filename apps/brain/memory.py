@@ -147,10 +147,16 @@ def _connect():
                         status TEXT NOT NULL CHECK (status IN ('generated', 'invalidated')),
                         response TEXT,
                         provider TEXT,
+                        block_detail TEXT,
                         created_at REAL NOT NULL
                     )
                     """
                 )
+                generation_columns = {
+                    row[1] for row in conn.execute("PRAGMA table_info(generations)").fetchall()
+                }
+                if "block_detail" not in generation_columns:
+                    conn.execute("ALTER TABLE generations ADD COLUMN block_detail TEXT")
                 conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_generations_status_created_at "
                     "ON generations(status, created_at)"
@@ -446,7 +452,7 @@ def get_generation(generation_id: str, *, epoch=None):
     """Return a durable generated reply for idempotent resume, if present."""
     with _generation_operation(epoch, read_only=True) as conn:
         row = conn.execute(
-            "SELECT generation_id, fingerprint, context_version, status, response, provider "
+            "SELECT generation_id, fingerprint, context_version, status, response, provider, block_detail "
             "FROM generations WHERE generation_id = ?",
             (generation_id,),
         ).fetchone()
@@ -502,6 +508,41 @@ def invalidate_generation(generation_id: str, context_version: str, *, epoch=Non
             "ON CONFLICT(generation_id) DO UPDATE SET status='invalidated',response=NULL,provider=NULL,created_at=excluded.created_at",
             (generation_id, context_version, time.time()),
         )
+
+
+def block_generation(generation_id: str, fingerprint: str, context_version: str,
+                     detail: dict, *, epoch=None):
+    """Persist an idempotent guard block with its bounded error detail."""
+    if not isinstance(detail, dict):
+        raise ValueError("INVALID_BLOCK_DETAIL")
+    payload = json.dumps(detail, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    if len(payload.encode("utf-8")) > 8192:
+        raise ValueError("INVALID_BLOCK_DETAIL")
+    with _generation_operation(epoch, invalidating=True) as conn:
+        row = conn.execute(
+            "SELECT fingerprint, context_version, status, block_detail FROM generations WHERE generation_id = ?",
+            (generation_id,),
+        ).fetchone()
+        if row:
+            if row["fingerprint"] and (
+                row["fingerprint"] != fingerprint or row["context_version"] != context_version
+            ):
+                raise ValueError("GENERATION_ID_CONFLICT")
+            if row["status"] == "invalidated" and row["block_detail"]:
+                try:
+                    existing = json.loads(row["block_detail"])
+                except ValueError:
+                    existing = detail
+                return {"status": "existing", "detail": existing}
+        conn.execute(
+            "INSERT INTO generations(generation_id,fingerprint,context_version,status,response,"
+            "provider,block_detail,created_at) VALUES(?,?,?,'invalidated',NULL,NULL,?,?) "
+            "ON CONFLICT(generation_id) DO UPDATE SET fingerprint=excluded.fingerprint,"
+            "context_version=excluded.context_version,status='invalidated',response=NULL,"
+            "provider=NULL,block_detail=excluded.block_detail,created_at=excluded.created_at",
+            (generation_id, fingerprint, context_version, payload, time.time()),
+        )
+    return {"status": "blocked", "detail": detail}
 
 
 def get_db_stats():

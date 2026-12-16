@@ -225,6 +225,22 @@ function createControlService(archive, { drainConversation = null, onResumePendi
                     ownerId: null, status: 'confirmed', takenAt: null, handoffReason: null }) });
             return { ...result, target };
         },
+        async guardHandoff({ targetId, channel, accountId = null, actorId = LEGACY_ADMIN_ACTOR }) {
+            await assertAuthority();
+            const target = await resolveLegacyTarget({ targetId, channel, accountId });
+            const current = target.control;
+            if (current.automationMode === 'human' && current.lifecycle === 'open') {
+                return { status: 'unchanged', control: current, target };
+            }
+            const result = await archive.writeControlState({ conversationId: target.conversationId, actorId,
+                expectedVersion: current.controlVersion, state: { ...current, automationMode: 'human',
+                    ownerId: null, status: 'confirmed', takenAt: current.takenAt || new Date().toISOString(),
+                    handoffReason: 'customer_request' } });
+            if (result.status === 'missing') fail('CONVERSATION_NOT_FOUND', 404);
+            if (result.status === 'conflict') fail('CONTROL_VERSION_CONFLICT', 409);
+            if (result.status === 'human_send_in_flight') fail('CONTROL_HUMAN_SEND_IN_FLIGHT', 409);
+            return { ...result, target };
+        },
         async setLegacyControl({ targetId, channel, accountId = null, action, actorId = LEGACY_ADMIN_ACTOR, reason = 'operator' }) {
             const target = await resolveLegacyTarget({ targetId, channel, accountId });
             if (action === 'takeover') {

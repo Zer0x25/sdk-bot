@@ -629,8 +629,10 @@ Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
   eventos `persona_guard_events` con retención configurable, métricas
   `/persona/stats`, consola de prueba y revisión de falsos positivos en la UI.
   Evidencia: [P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md).
-- [ ] P3: modo `enforce`, regeneración acotada, fallback en personaje, handoff
-  idempotente y bloqueo antes de guardar/enviar.
+- [x] P3: modo `enforce`, regeneración acotada, fallback en personaje/handoff/
+  silencio, bloqueo idempotente antes de guardar/enviar y handoff auditable en
+  Gateway sin enviar texto OOC. Evidencia:
+  [P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md).
 - [ ] P4: wiki general y curación; `persona.memory.general.enabled` y
   `persona.memory.curation.enabled` ya se guardan.
 

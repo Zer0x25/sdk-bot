@@ -69,7 +69,7 @@ DISCLOSURE_OPTIONS = [
 
 GUARD_MODE_OPTIONS = [
     ("shadow", "Sombra (solo registra)"),
-    ("enforce", "Aplicar bloqueo (siguiente fase)"),
+    ("enforce", "Aplicar bloqueo"),
 ]
 
 STRICTNESS_OPTIONS = [
@@ -180,13 +180,13 @@ CATALOG = [
         "group": "guard", "kind": "boolean",
         "label": "Activar guardia de persona (OOC)",
         "description": "Habilita la evaluación de respuestas que rompen la persona antes de guardarlas o enviarlas.",
-        "hint": "En esta fase la guardia se ejecuta en sombra: evalúa, registra eventos y métricas, y no bloquea todavía.",
+        "hint": "En modo sombra evalúa y registra sin bloquear; en enforce regenera, usa el respaldo o deriva a humano antes de guardar o enviar.",
     },
     {
         "key": "persona.guard.mode", "type": "enum", "default": "shadow",
         "options": GUARD_MODE_OPTIONS, "group": "guard", "kind": "enum",
         "label": "Modo de guardia",
-        "description": "Sombra registra sin bloquear; Aplicar bloqueo impedirá enviar texto fuera de personaje cuando se conecte la fase enforce (en P2 la ejecución sigue siendo sombra).",
+        "description": "Sombra registra sin bloquear; Aplicar bloqueo regenera, usa el respaldo o deriva a humano antes de guardar o enviar texto fuera de personaje.",
     },
     {
         "key": "persona.guard.strictness", "type": "enum", "default": "medium",

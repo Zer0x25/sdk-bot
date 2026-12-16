@@ -1,15 +1,17 @@
 # SPEC-PERSONA-VIRTUAL-V1 — Persona conversacional, doble digital y guardia de fantasía
 
-Fecha: 2026-12-16. Estado: **P1 y P2 implementadas; P3-P5 propuestas**. La
+Fecha: 2026-12-16. Estado: **P1, P2 y P3 implementadas; P4-P5 propuestas**. La
 política runtime, los activadores, presets y la página «Persona» están
 implementados y probados; ver
 [P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md). La guardia
-OOC determinista y su clasificador ya se ejecutan en modo sombra y registran
-eventos/métricas; ver [P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md). El bloqueo
-efectivo (P3), la wiki general y la curación (P4) siguen como propuesta.
-Requiere la decisión de arquitectura [ADR-011](adr/011-persona-virtual.md) porque
-amplía el contrato de `GenerateReply`, introduce política runtime en el Brain y
-añade un filtro de salida antes del envío.
+OOC determinista y su clasificador se ejecutan en sombra y, en modo enforce,
+regeneran/fallback/derivan antes de guardar o enviar; ver
+[P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md) y
+[P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md). La wiki general y la curación
+(P4) siguen como propuesta. Requiere la decisión de arquitectura
+[ADR-011](adr/011-persona-virtual.md) porque amplía el contrato de
+`GenerateReply`, introduce política runtime en el Brain y añade un filtro de
+salida antes del envío.
 
 Complementa [ARCHITECTURE.md](ARCHITECTURE.md), [ADR-002](adr/002-procesos-y-planos.md),
 [ADR-004](adr/004-resiliencia-interaccion.md), [ADR-005](adr/005-plataforma-conversaciones.md),
@@ -300,8 +302,8 @@ Notas:
 En P1, con `persona.enabled=false` el bloque de identidad no se añade y el
 comportamiento de prompt es el actual; los límites de contexto/memoria siguen
 siendo editables y aplican al siguiente turno. `persona.guard.enabled` y
-`persona.memory.curation.enabled` se guardan y auditan ya, pero su ejecución
-efectiva llega en P2/P3 y P4 respectivamente.
+`persona.memory.curation.enabled` se guardan y auditan; la guardia está activa
+en sombra/enforce desde P2/P3 y la curación llega en P4.
 
 ### 6.3 Presets
 
@@ -355,13 +357,15 @@ texto enviable. Así un reintento idempotente no puede reproducir una respuesta
 OOC ya bloqueada. En `shadow` no bloquea: registra el veredicto y deja pasar el
 texto para poder medir falsos positivos; `enforce` es el modo de producción.
 
-**Implementación P2:** la evaluación corre en `POST /generate-reply` con las
+**Implementación P2/P3:** la evaluación corre en `POST /generate-reply` con las
 reglas deterministas multilingües (`AI-001`, `META-001`, `TOOL-001`, `ID-001`,
 `CAP-001`, `FMT-001`, `SAFE-001`, `IMP-001`, `HIGH-001`…) y el clasificador
-opcional; el evento se guarda en `persona_guard_events` y la respuesta añade
-`persona_guard` con `verdict: "allow"` y `shadowVerdict` (acción prevista). El
-bloqueo, la regeneración y el fallback se conectan en P3. Ver
-[P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md).
+opcional; el evento se guarda en `persona_guard_events`. En sombra la respuesta
+añade `persona_guard` con `verdict: "allow"` y `shadowVerdict` (acción
+prevista); en enforce aplica regeneración acotada, fallback o
+`409 PERSONA_GUARD_BLOCKED` antes de `save_generation`. Ver
+[P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md) y
+[P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md).
 
 ### 7.2 Categorías
 
@@ -622,12 +626,18 @@ Se añade metadata opcional a la respuesta:
 
 Si no hay texto enviable:
 
-- `409 PERSONA_GUARD_BLOCKED` con `categories`, `handoff_required` y
-  `generation_id`.
-- La generación queda en estado `blocked` (nuevo) o `invalidated` con razón; un
-  reintento con el mismo `generation_id` devuelve el mismo bloqueo, no regenera.
+- `409 PERSONA_GUARD_BLOCKED` con `code`, `verdict`, `categories`, `rule_ids`,
+  `handoff_required` y `generation_id`.
+- La generación queda `invalidated` con `block_detail` persistido (razón del
+  bloqueo); un reintento con el mismo `generation_id` devuelve el mismo bloqueo,
+  no regenera ni vuelve a llamar al proveedor.
 - Si se usó fallback, se guarda el fallback como respuesta de la generación para
   que el replay sea idempotente.
+
+**Implementación P3:** verificado en [P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md):
+regeneración acotada, fallback `in_character|handoff|silence`, handoff de alto
+riesgo y bloqueo/silencio idempotentes; el Gateway alerta al admin y ejecuta el
+handoff con control auditable sin enviar el texto OOC.
 
 ### 10.4 Contratos compartidos
 
@@ -749,7 +759,7 @@ Escenarios mínimos, en español e inglés:
 | P0 | Esta spec + ADR-011 + threat model | — | Revisión y aprobación. |
 | P1 | Política runtime, catálogo, presets, API y UI de límites | Implementada; semilla `BRAIN_PERSONA_ENABLED=0` | Límites editables sin cambio de comportamiento; [evidencia](P1-PERSONA-POLITICA-RUNTIME.md). |
 | P2 | Guardia determinista + clasificador en shadow | Implementada; ejecución sombra | Eventos, métricas, consola y revisión de falsos positivos; [evidencia](P2-GUARDIA-SOMBRA.md). |
-| P3 | Guardia enforce, fallback y handoff | `PERSONA_GUARD_MODE=enforce` | Aceptación de 13.4. |
+| P3 | Guardia enforce, fallback y handoff | Implementada; `persona.guard.mode=enforce` | Regeneración acotada, fallback, handoff/silencio y bloqueo idempotente; [evidencia](P3-GUARDIA-ENFORCE.md). |
 | P4 | Wiki general y curación | `PERSONA_GENERAL_MEMORY_ENABLED=0` | Spec de memoria general aprobada. |
 | P5 | Overrides por contacto, voz/TTS y analítica avanzada | — | Nueva spec. |
 
@@ -808,6 +818,7 @@ Pendientes que no bloquean la aprobación de la spec:
 
 - [P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md)
 - [P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md)
+- [P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md)
 - [ADR-011 — Persona virtual](adr/011-persona-virtual.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [ADR-002 — Procesos y planos](adr/002-procesos-y-planos.md)

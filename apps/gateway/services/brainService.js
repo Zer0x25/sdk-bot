@@ -127,11 +127,18 @@ async function requestBrain(payload, jobSignal = null, endpoint = BRAIN_API_URL)
     const data = /** @type {any} */ (await response.json());
 
     if (!response.ok) {
-        // FastAPI devuelve {"detail": [...]} en 422 (validación) — loguear la causa real
-        const detail = (data && data.detail) ? JSON.stringify(data.detail) : `HTTP ${response.status}`;
-        const err = /** @type {Error & {status?: number; code?: string}} */ (new Error(`Brain rechazó la petición (${response.status}): ${detail}`));
+        // FastAPI devuelve {"detail": [...]} en 422 (validación) o un objeto
+        // tipado (p. ej. PERSONA_GUARD_BLOCKED) — conservar código y detalle.
+        const rawDetail = data?.detail;
+        const detail = rawDetail ? JSON.stringify(rawDetail) : `HTTP ${response.status}`;
+        const err = /** @type {Error & {status?: number, code?: string, detail?: any}} */ (
+            new Error(`Brain rechazó la petición (${response.status}): ${detail}`));
         err.status = response.status;
-        if (typeof data?.detail === 'string') err.code = data.detail;
+        if (typeof rawDetail === 'string') err.code = rawDetail;
+        else if (rawDetail && typeof rawDetail === 'object' && !Array.isArray(rawDetail)) {
+            if (typeof rawDetail.code === 'string') err.code = rawDetail.code;
+            err.detail = rawDetail;
+        }
         throw err;
     }
 
@@ -369,6 +376,11 @@ async function processAIChat(textMessage, remoteJid, metadata, adapter, opts = {
             log.info('[CONTROL F5] Trabajo IA cancelado; no se continúa con otros globos.');
             return;
         }
+        if (caught.code === 'PERSONA_GUARD_BLOCKED') {
+            log.warn('[PERSONA] Respuesta bloqueada por la guardia; no se envía texto OOC al contacto.');
+            await handlePersonaGuardBlocked(caught, textMessage, remoteJid, metadata, adapter);
+            return;
+        }
         if (explicitContext && ['OUTBOUND_CONTROL_STALE','AI_CONTEXT_VERSION_STALE','AI_CONTEXT_ANCHOR_MISSING','GENERATION_INVALIDATED'].includes(caught.code || '')) {
             if (contextVersion) await invalidateBrainGeneration(generationId, contextVersion);
             log.info('[CONTROL F5] Generación invalidada; no se continúa con otros globos.');
@@ -412,6 +424,84 @@ let lastBrainAlertAt = 0;
  * 🛠️ Fallo transitorio del brain: encola el mensaje en disco (F4-P4) y avisa al
  * admin con throttle. Los 4xx (bug) NO se encolan: se avisa tal cual.
  */
+function guardTargetId(remoteJid, metadata, channel) {
+    const raw = String(remoteJid || '');
+    if (channel === 'whatsapp') {
+        const stripped = raw.startsWith('whatsapp:') ? raw.slice('whatsapp:'.length) : raw;
+        return stripped || metadata?.lid || metadata?.phoneNumber || raw;
+    }
+    if (channel === 'telegram') {
+        return raw.startsWith('telegram:') ? raw.slice('telegram:'.length) : raw;
+    }
+    return raw;
+}
+
+async function notifyGuardAdmin(adapter, metadata, textMessage, detail) {
+    if (!state.ADMIN_PHONE && !state.ADMIN_LID) {
+        logError.error('⚠️ [PERSONA] Guardia bloqueó una respuesta sin ADMIN_PHONE/LID para alertar.');
+        return;
+    }
+    const adminJid = state.ADMIN_PHONE ? `whatsapp:${state.ADMIN_PHONE}` : `whatsapp:${state.ADMIN_LID}`;
+    const displayName = metadata?.savedName || metadata?.pushName || 'Desconocido';
+    const phone = metadata?.phoneNumber || 'N/A';
+    const lid = metadata?.lid || 'N/A';
+    const categories = Array.isArray(detail.categories) ? detail.categories.slice(0, 11).join(', ') : '—';
+    const ruleIds = Array.isArray(detail.rule_ids) ? detail.rule_ids.slice(0, 12).join(', ') : '—';
+    const action = detail.handoff_required === true ? 'Derivado a humano' : 'Silenciado para revisión';
+    const generationId = typeof detail.generation_id === 'string' ? detail.generation_id.slice(0, 80) : '—';
+    const alert =
+        `🛡️ **GUARDIA DE PERSONA**\n` +
+        `━━━━━━━━━━━━━━━━━━━━━━\n` +
+        `👤 **Contacto:** ${displayName}\n` +
+        `📱 **Teléfono:** ${phone} | LID: ${lid}\n` +
+        `💬 **Mensaje:** "${textMessage}"\n` +
+        `🚫 **Acción:** ${action}\n` +
+        `🏷️ **Categorías:** ${categories || '—'}\n` +
+        `🔎 **Reglas:** ${ruleIds || '—'}\n` +
+        `🧾 **Generación:** ${generationId}\n` +
+        `━━━━━━━━━━━━━━━━━━━━━━\n` +
+        `La respuesta fuera de personaje no se envió al contacto.`;
+    try {
+        const sentAlert = await adapter.sendMessage(adminJid, alert);
+        registerSentMessage(sentAlert);
+    } catch (error) {
+        logError.error(`Error al enviar alerta de guardia al admin (${safeErrorLabel(error)}).`);
+    }
+}
+
+async function handlePersonaGuardBlocked(error, textMessage, remoteJid, metadata, adapter) {
+    const detail = error?.detail && typeof error.detail === 'object'
+        ? error.detail : { code: 'PERSONA_GUARD_BLOCKED' };
+    const channel = adapter?.channelName || (String(remoteJid || '').startsWith('telegram:') ? 'telegram' : 'whatsapp');
+    const targetId = guardTargetId(remoteJid, metadata, channel);
+    const handoffRequired = detail.handoff_required === true;
+    /** @type {any} */
+    let handoff = null;
+    try {
+        const { pauseForPersonaGuard } = require('./stateService');
+        handoff = await pauseForPersonaGuard(targetId, {
+            channel,
+            accountId: adapter?.accountId || null,
+            reason: 'customer_request'
+        });
+        if (!handoff?.success) {
+            logError.error(`No se pudo pausar la IA por guardia (${handoff?.code || 'HANDOFF_FAILED'}).`);
+        }
+    } catch (failure) {
+        logError.error(`No se pudo pausar la IA por guardia (${safeErrorLabel(failure)}).`);
+    }
+    await notifyGuardAdmin(adapter, metadata, textMessage, detail);
+    if (handoffRequired && handoff?.success !== false) {
+        const clientNotice = ' Un momento por favor. He notificado a un asesor humano para que revise tu solicitud a la brevedad.';
+        try {
+            const sentNotice = await adapter.sendMessage(remoteJid, clientNotice);
+            registerSentMessage(sentNotice);
+        } catch (failure) {
+            logError.error(`No se pudo avisar al contacto sobre el handoff (${safeErrorLabel(failure)}).`);
+        }
+    }
+}
+
 async function handleBrainFailure(error, textMessage, remoteJid, metadata, adapter, opts) {
     const err = /** @type {Error & {status?: number}} */ (error);
     const transitory = !err.status || err.status >= 500;
@@ -846,6 +936,7 @@ async function getPersonaContextPolicy() {
 
 module.exports = {
     processAIChat,
+    guardTargetId,
     requestConversationAssistance,
     clearAIMemory,
     getAvailableProfiles,
