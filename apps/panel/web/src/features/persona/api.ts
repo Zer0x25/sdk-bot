@@ -8,6 +8,11 @@ export type PersonaPolicyAuditEntry = Contract<'PersonaPolicyAuditEntry'>;
 export type PersonaPolicyAuditResponse = Contract<'PersonaPolicyAuditResponse'>;
 export type PersonaPresetsResponse = Contract<'PersonaPresetsResponse'>;
 export type PersonaPreset = PersonaPresetsResponse['items'][number];
+export type PersonaGuardTestRequest = Contract<'PersonaGuardTestRequest'>;
+export type PersonaGuardTestResponse = Contract<'PersonaGuardTestResponse'>;
+export type PersonaGuardEvent = Contract<'PersonaGuardEvent'>;
+export type PersonaGuardEventsResponse = Contract<'PersonaGuardEventsResponse'>;
+export type PersonaGuardStatsResponse = Contract<'PersonaGuardStatsResponse'>;
 
 export class PersonaApiError extends Error {
   constructor(
@@ -34,9 +39,10 @@ function makeError(failure: HttpFailure): Error {
   }
   const message = failure.status === 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.'
     : failure.status === 403 ? 'Se requiere permiso de administración para editar la persona.'
-      : failure.status === 409 ? 'Otra persona actualizó la política. Vuelve a cargar antes de guardar.'
-        : failure.status === 422 ? 'Uno de los valores no es válido.'
-          : 'No se pudo completar la operación de persona.';
+      : failure.status === 404 ? 'El recurso de persona no está disponible.'
+        : failure.status === 409 ? 'Otra persona actualizó la política. Vuelve a cargar antes de guardar.'
+          : failure.status === 422 ? 'Uno de los valores no es válido.'
+            : 'No se pudo completar la operación de persona.';
   const rawDetails = isRecord(failure.payload) && isRecord(failure.payload.error)
     ? failure.payload.error.details : undefined;
   const details = failure.status === 422 && Array.isArray(rawDetails)
@@ -78,4 +84,38 @@ export function getPersonaAudit(signal?: AbortSignal): Promise<PersonaPolicyAudi
 
 export function getPersonaPresets(signal?: AbortSignal): Promise<PersonaPresetsResponse> {
   return requestJson<PersonaPresetsResponse>('/v1/persona/presets', {}, signal);
+}
+
+export function testPersonaGuard(
+  input: PersonaGuardTestRequest,
+  signal?: AbortSignal
+): Promise<PersonaGuardTestResponse> {
+  return requestJson<PersonaGuardTestResponse>('/v1/persona/guard/test', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input)
+  }, signal);
+}
+
+export function getPersonaGuardEvents(
+  params: { cursor?: string; limit?: number } = {},
+  signal?: AbortSignal
+): Promise<PersonaGuardEventsResponse> {
+  const search = new URLSearchParams();
+  if (params.cursor) search.set('cursor', params.cursor);
+  if (params.limit !== undefined) search.set('limit', String(params.limit));
+  const query = search.toString();
+  return requestJson<PersonaGuardEventsResponse>(`/v1/persona/guard/events${query ? `?${query}` : ''}`, {}, signal);
+}
+
+export function setPersonaGuardFalsePositive(eventId: string, falsePositive: boolean): Promise<PersonaGuardEvent> {
+  return requestJson<PersonaGuardEvent>(`/v1/persona/guard/events/${encodeURIComponent(eventId)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ falsePositive })
+  });
+}
+
+export function getPersonaGuardStats(signal?: AbortSignal): Promise<PersonaGuardStatsResponse> {
+  return requestJson<PersonaGuardStatsResponse>('/v1/persona/stats', {}, signal);
 }

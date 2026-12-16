@@ -36,6 +36,10 @@ function responseContract(method, pathname, status) {
     if (method === 'PATCH' && pathname === '/v1/persona/policy') return 'PersonaPolicyResponse';
     if (method === 'GET' && pathname === '/v1/persona/presets') return 'PersonaPresetsResponse';
     if (method === 'GET' && pathname === '/v1/persona/audit') return 'PersonaPolicyAuditResponse';
+    if (method === 'POST' && pathname === '/v1/persona/guard/test') return 'PersonaGuardTestResponse';
+    if (method === 'GET' && pathname === '/v1/persona/guard/events') return 'PersonaGuardEventsResponse';
+    if (method === 'PATCH' && /^\/v1\/persona\/guard\/events\/[^/]+$/.test(pathname)) return 'PersonaGuardEvent';
+    if (method === 'GET' && pathname === '/v1/persona/stats') return 'PersonaGuardStatsResponse';
     if (method === 'GET' && pathname === '/v1/ai/config') return 'AIConfigResponse';
     if (method === 'POST' && pathname === '/v1/ai/providers') return 'AIConfigResponse';
     if ((method === 'PATCH' || method === 'DELETE') && /^\/v1\/ai\/providers\/[^/]+$/.test(pathname)) return 'AIConfigResponse';
@@ -86,6 +90,9 @@ function upstreamTimeoutFor(method, pathname, v1, {
     }
     if (v1 && method === 'POST' && /^\/v1\/conversations\/[^/]+\/assistance$/.test(pathname)) {
         return assistanceTimeoutMs;
+    }
+    if (v1 && method === 'POST' && pathname === '/v1/persona/guard/test') {
+        return aiCatalogTimeoutMs;
     }
     if (v1 && ((method === 'GET' && /^\/v1\/ai\/providers\/[^/]+\/models$/.test(pathname))
         || (method === 'POST' && /^\/v1\/ai\/providers\/[^/]+\/models\/refresh$/.test(pathname))

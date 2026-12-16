@@ -22,6 +22,69 @@ export function sourceLabel(source: string): string {
   return sourceLabels[source] ?? source;
 }
 
+const guardVerdictLabels: Record<string, string> = {
+  allow: 'Permitir',
+  rewritten: 'Reescribir',
+  regenerated: 'Regenerar',
+  fallback: 'Usar respaldo',
+  handoff: 'Derivar a humano',
+  blocked: 'Bloquear'
+};
+
+const guardCategoryLabels: Record<string, string> = {
+  ai_self_disclosure: 'Autorrevelación de IA',
+  system_meta: 'Meta del sistema',
+  tool_error: 'Error de herramienta',
+  identity_break: 'Ruptura de identidad',
+  capability_break: 'Límite de capacidad',
+  format_break: 'Formato Markdown',
+  safety_refusal: 'Rechazo fuera de personaje',
+  third_party_impersonation: 'Suplantación de tercero',
+  high_stakes: 'Alto riesgo',
+  disclosure_required: 'Divulgación permitida',
+  benign: 'Posible falso positivo'
+};
+
+const guardClassifierLabels: Record<string, string> = {
+  off: 'Desactivado',
+  deterministic: 'Solo reglas',
+  model: 'Clasificador del modelo',
+  on_suspicion: 'Solo con sospecha',
+  always: 'Siempre'
+};
+
+const personaModeLabels: Record<string, string> = {
+  assistant: 'Asistente declarado',
+  persona: 'Personaje ficticio',
+  double: 'Doble digital del dueño',
+  hybrid: 'Híbrido dueño + IA'
+};
+
+const guardModeLabels: Record<string, string> = {
+  shadow: 'Sombra (solo registra)',
+  enforce: 'Aplicar bloqueo (siguiente fase)'
+};
+
+export function guardVerdictLabel(verdict: string): string {
+  return guardVerdictLabels[verdict] ?? verdict;
+}
+
+export function guardCategoryLabel(category: string): string {
+  return guardCategoryLabels[category] ?? category;
+}
+
+export function guardClassifierLabel(classifier: string): string {
+  return guardClassifierLabels[classifier] ?? classifier;
+}
+
+export function guardModeLabel(mode: string): string {
+  return guardModeLabels[mode] ?? mode;
+}
+
+export function personaModeLabel(mode: string): string {
+  return personaModeLabels[mode] ?? mode;
+}
+
 export function derivedDisclosureForMode(mode: unknown): string {
   if (mode === 'assistant') return 'always';
   if (mode === 'persona') return 'never_except_safety';

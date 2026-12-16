@@ -2,11 +2,14 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  Flag,
   Info,
+  Play,
   RefreshCw,
   RotateCcw,
   Save,
   ShieldAlert,
+  ShieldCheck,
   Undo2,
   UserRoundCog
 } from 'lucide-react';
@@ -15,9 +18,15 @@ import { useDraftGuard } from '../../app/AppShell';
 import {
   PersonaApiError,
   getPersonaAudit,
+  getPersonaGuardEvents,
+  getPersonaGuardStats,
   getPersonaPolicy,
   getPersonaPresets,
   patchPersonaPolicy,
+  setPersonaGuardFalsePositive,
+  testPersonaGuard,
+  type PersonaGuardEvent,
+  type PersonaGuardTestResponse,
   type PersonaPolicyAuditEntry,
   type PersonaPolicyItem,
   type PersonaPolicyResponse,
@@ -27,8 +36,13 @@ import {
 import {
   formatPersonaValue,
   groupPersonaItems,
+  guardCategoryLabel,
+  guardClassifierLabel,
+  guardModeLabel,
+  guardVerdictLabel,
   itemDisplayValue,
   itemLabel,
+  personaModeLabel,
   projectedValues,
   sourceLabel,
   validatePersonaUpdates
@@ -124,6 +138,20 @@ export function PersonaPage() {
     enabled: canManage,
     staleTime: 30_000
   });
+  const guardStatsQuery = useQuery({
+    queryKey: ['persona', 'guard', 'stats'],
+    queryFn: ({ signal }) => getPersonaGuardStats(signal),
+    enabled: canManage,
+    staleTime: 5_000,
+    refetchOnWindowFocus: true
+  });
+  const guardEventsQuery = useQuery({
+    queryKey: ['persona', 'guard', 'events'],
+    queryFn: ({ signal }) => getPersonaGuardEvents({ limit: 20 }, signal),
+    enabled: canManage,
+    staleTime: 5_000,
+    refetchOnWindowFocus: true
+  });
 
   const [draft, setDraft] = useState<Record<string, PersonaPolicyValue>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -131,6 +159,10 @@ export function PersonaPage() {
   const [feedbackError, setFeedbackError] = useState(false);
   const [versionNotice, setVersionNotice] = useState<'conflict' | 'refresh' | null>(null);
   const [previewPreset, setPreviewPreset] = useState<PersonaPreset | null>(null);
+  const [guardText, setGuardText] = useState('');
+  const [guardUserText, setGuardUserText] = useState('');
+  const [guardResult, setGuardResult] = useState<PersonaGuardTestResponse | null>(null);
+  const [guardError, setGuardError] = useState<string | null>(null);
 
   const patchMutation = useMutation({
     mutationFn: (variables: {
@@ -168,6 +200,35 @@ export function PersonaPage() {
         setFieldErrors(errors);
       }
       setFeedback(error instanceof Error ? error.message : 'No se pudo guardar la política de persona.');
+      setFeedbackError(true);
+    }
+  });
+
+  const guardTestMutation = useMutation({
+    mutationFn: (input: { text: string; userText?: string }) => testPersonaGuard(input),
+    onSuccess: result => {
+      setGuardResult(result);
+      setGuardError(null);
+    },
+    onError: (error: unknown) => {
+      setGuardResult(null);
+      setGuardError(error instanceof Error ? error.message : 'No se pudo evaluar el texto en la guardia.');
+    }
+  });
+
+  const falsePositiveMutation = useMutation({
+    mutationFn: (variables: { eventId: string; falsePositive: boolean }) =>
+      setPersonaGuardFalsePositive(variables.eventId, variables.falsePositive),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['persona', 'guard', 'events'] }),
+        queryClient.invalidateQueries({ queryKey: ['persona', 'guard', 'stats'] })
+      ]);
+      setFeedback('Evento de guardia actualizado. La política no cambia automáticamente: revisa las reglas o la estrictez.');
+      setFeedbackError(false);
+    },
+    onError: (error: unknown) => {
+      setFeedback(error instanceof Error ? error.message : 'No se pudo actualizar el evento de guardia.');
       setFeedbackError(true);
     }
   });
@@ -283,6 +344,28 @@ export function PersonaPage() {
     setFieldErrors({});
     setFeedback(null);
     patchMutation.mutate({ kind: 'manual', expectedVersion: version, updates: changes });
+  }
+
+  function submitGuardTest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (guardTestMutation.isPending) return;
+    if (!guardText.trim()) {
+      setGuardResult(null);
+      setGuardError('Escribe una respuesta candidata para evaluar.');
+      return;
+    }
+    const userText = guardUserText.trim();
+    guardTestMutation.mutate({ text: guardText, ...(userText ? { userText } : {}) });
+  }
+
+  function refreshGuardData() {
+    void guardStatsQuery.refetch();
+    void guardEventsQuery.refetch();
+  }
+
+  function toggleFalsePositive(event: PersonaGuardEvent) {
+    if (falsePositiveMutation.isPending) return;
+    falsePositiveMutation.mutate({ eventId: event.id, falsePositive: !event.falsePositive });
   }
 
   const auditGroups = (() => {
@@ -466,7 +549,7 @@ export function PersonaPage() {
                   </div>
                 </div>
                 {group.id === 'guard' && (
-                  <p className="system-help">Los interruptores y parámetros de guardia quedan guardados desde ya; la detección OOC efectiva se conecta en la siguiente fase del plan.</p>
+                  <p className="system-help">La guardia evalúa respuestas fuera de personaje (OOC) en modo sombra: registra veredictos, reglas y métricas sin bloquear ni regenerar todavía. El modo de aplicación se activa en la siguiente fase.</p>
                 )}
                 <div className="settings-grid">
                   {group.items.filter(item => item.key !== 'persona.mode').map(item => {
@@ -541,6 +624,131 @@ export function PersonaPage() {
               </div>
             </div>
           </form>}
+
+          <section className="system-section" aria-labelledby="persona-guard-console-title">
+            <div className="system-section-heading">
+              <div>
+                <p className="eyebrow"><ShieldCheck aria-hidden="true" size={13} /> Guardia OOC</p>
+                <h2 id="persona-guard-console-title">Consola de prueba y métricas</h2>
+                <p className="settings-summary">Evalúa una respuesta candidata con el mismo motor de guardia, sin enviar mensajes ni registrar eventos. En sombra se ve qué acción se tomaría, pero la respuesta todavía pasa.</p>
+              </div>
+              <button className="system-secondary-button" type="button" onClick={refreshGuardData}
+                disabled={guardStatsQuery.isFetching || guardEventsQuery.isFetching}>
+                <RefreshCw aria-hidden="true" size={14} /> {guardStatsQuery.isFetching || guardEventsQuery.isFetching ? 'Actualizando…' : 'Actualizar guardia'}
+              </button>
+            </div>
+
+            <div className="guard-console">
+              <form className="guard-console-form" onSubmit={submitGuardTest}>
+                <label htmlFor="persona-guard-text">Respuesta candidata a evaluar</label>
+                <textarea id="persona-guard-text" value={guardText} rows={4}
+                  placeholder="Pega aquí la respuesta que quieres probar, por ejemplo: «Soy una IA y no puedo ver imágenes»."
+                  onChange={event => setGuardText(event.currentTarget.value)} />
+                <label htmlFor="persona-guard-user-text">Mensaje del contacto (opcional)</label>
+                <input id="persona-guard-user-text" type="text" value={guardUserText}
+                  placeholder="Sirve para probar preguntas directas o situaciones de alto riesgo."
+                  onChange={event => setGuardUserText(event.currentTarget.value)} />
+                <div className="guard-console-actions">
+                  <button className="system-primary-button" type="submit"
+                    disabled={guardTestMutation.isPending || !guardText.trim()}>
+                    <Play aria-hidden="true" size={14} /> {guardTestMutation.isPending ? 'Evaluando…' : 'Probar guardia'}
+                  </button>
+                  <span className="system-help">No envía a WhatsApp ni al transporte; solo consulta el motor del Brain.</span>
+                </div>
+              </form>
+
+              {guardError && <p className="system-inline-error" role="alert">{guardError}</p>}
+              {guardResult && (
+                <div className="guard-result" role="region" aria-label="Resultado de la prueba de guardia">
+                  <div className="guard-result-head">
+                    <span className={`guard-badge${guardResult.verdict === 'allow' ? ' is-allow' : ' is-ooc'}`}>
+                      {guardVerdictLabel(guardResult.verdict)}
+                    </span>
+                    <span>Modo: <strong>{personaModeLabel(guardResult.mode)}</strong></span>
+                    <span>Guardia: <strong>{guardModeLabel(guardResult.guardMode)}</strong></span>
+                    <span>Clasificador: <strong>{guardClassifierLabel(guardResult.classifier)}</strong>{guardResult.classifierFailed ? ' (falló, se usaron reglas)' : ''}</span>
+                    <span>Latencia: <strong>{guardResult.latencyMs} ms</strong></span>
+                    <span className="guard-result-advisory">
+                      {guardResult.wouldBlock ? 'Con enforce se aplicaría esta acción; en sombra solo se registra.' : 'Sin acción OOC detectada.'}
+                    </span>
+                  </div>
+                  <div className="guard-tags">
+                    {guardResult.categories.length === 0
+                      ? <span className="system-help">Sin categorías detectadas.</span>
+                      : guardResult.categories.map(category => (
+                        <span className="guard-tag" key={category}>{guardCategoryLabel(category)}</span>
+                      ))}
+                    {guardResult.ruleIds.map(ruleId => <code className="guard-rule" key={ruleId}>{ruleId}</code>)}
+                  </div>
+                </div>
+              )}
+
+              <div className="guard-stats" aria-label="Métricas de guardia">
+                {guardStatsQuery.isPending && <p className="system-help">Cargando métricas de guardia…</p>}
+                {guardStatsQuery.isError && <p className="system-inline-error" role="alert">No se pudieron cargar las métricas de guardia.</p>}
+                {guardStatsQuery.isSuccess && (
+                  <>
+                    <div className="guard-stat"><span>Total</span><strong>{guardStatsQuery.data.total}</strong></div>
+                    <div className="guard-stat"><span>Permitidas</span><strong>{guardStatsQuery.data.allow}</strong></div>
+                    <div className="guard-stat"><span>Reescritas</span><strong>{guardStatsQuery.data.rewritten}</strong></div>
+                    <div className="guard-stat"><span>Regeneradas</span><strong>{guardStatsQuery.data.regenerated}</strong></div>
+                    <div className="guard-stat"><span>Respaldo</span><strong>{guardStatsQuery.data.fallback}</strong></div>
+                    <div className="guard-stat"><span>Handoff</span><strong>{guardStatsQuery.data.handoff}</strong></div>
+                    <div className="guard-stat"><span>Bloqueadas</span><strong>{guardStatsQuery.data.blocked}</strong></div>
+                    <div className="guard-stat"><span>Falsos positivos</span><strong>{guardStatsQuery.data.falsePositiveReported} ({Math.round(guardStatsQuery.data.falsePositiveRate * 100)}%)</strong></div>
+                    <div className="guard-stat"><span>Latencia p50 / p95</span><strong>{guardStatsQuery.data.latencyP50Ms ?? '—'} / {guardStatsQuery.data.latencyP95Ms ?? '—'} ms</strong></div>
+                    <div className="guard-stat"><span>Retención</span><strong>{guardStatsQuery.data.retentionDays} días</strong></div>
+                    <p className="guard-stat-note">
+                      Política: {guardStatsQuery.data.personaEnabled ? 'persona activa' : 'persona desactivada'} · guardia {guardStatsQuery.data.guardEnabled ? 'activada' : 'desactivada'} · clasificador {guardClassifierLabel(guardStatsQuery.data.classifierPolicy)} · ejecución {guardModeLabel(guardStatsQuery.data.guardMode)}.
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="guard-events">
+              <h3>Eventos recientes de guardia</h3>
+              {guardEventsQuery.isPending && <p className="system-help">Cargando eventos…</p>}
+              {guardEventsQuery.isError && <p className="system-inline-error" role="alert">No se pudieron cargar los eventos de guardia.</p>}
+              {guardEventsQuery.isSuccess && guardEventsQuery.data.items.length === 0 && (
+                <p className="system-help">Todavía no hay evaluaciones registradas. Activa la persona y la guardia para empezar a medir.</p>
+              )}
+              {guardEventsQuery.isSuccess && guardEventsQuery.data.items.length > 0 && (
+                <ul className="guard-event-list">
+                  {guardEventsQuery.data.items.map(event => (
+                    <li className={`guard-event${event.falsePositive ? ' is-false-positive' : ''}`} key={event.id}>
+                      <div className="guard-event-head">
+                        <span className={`guard-badge${event.verdict === 'allow' ? ' is-allow' : ' is-ooc'}`}>
+                          {guardVerdictLabel(event.verdict)}
+                        </span>
+                        <strong>{event.profileKey}</strong>
+                        <time dateTime={event.createdAt} title={new Date(event.createdAt).toLocaleString('es-CL')}>
+                          {new Date(event.createdAt).toLocaleString('es-CL')}
+                        </time>
+                        <span className="guard-event-meta">{guardModeLabel(event.guardMode)} · {guardClassifierLabel(event.classifier)} · {event.latencyMs} ms</span>
+                        <button className="system-secondary-button" type="button"
+                          onClick={() => toggleFalsePositive(event)}
+                          disabled={falsePositiveMutation.isPending}>
+                          <Flag aria-hidden="true" size={13} /> {event.falsePositive ? 'Quitar falso positivo' : 'Marcar falso positivo'}
+                        </button>
+                      </div>
+                      <div className="guard-tags">
+                        {event.categories.map(category => (
+                          <span className="guard-tag" key={category}>{guardCategoryLabel(category)}</span>
+                        ))}
+                        {event.ruleIds.map(ruleId => <code className="guard-rule" key={ruleId}>{ruleId}</code>)}
+                        {event.falsePositive && <span className="guard-tag is-flagged">Falso positivo reportado</span>}
+                      </div>
+                      {event.excerpt && <p className="guard-event-excerpt">{event.excerpt}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {guardEventsQuery.isSuccess && guardEventsQuery.data.items.some(event => event.falsePositive) && (
+                <p className="system-help">Marcar un falso positivo no modifica la política automáticamente: revisa las reglas o la estrictez y guarda el ajuste si corresponde.</p>
+              )}
+            </div>
+          </section>
 
           <section className="system-section" aria-labelledby="persona-audit-title">
             <div className="system-section-heading">

@@ -501,6 +501,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/persona/guard/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Eventos auditados de la guardia paginados, sin texto completo; requiere admin:write. */
+        get: operations["listPersonaGuardEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/guard/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Marca o desmarca un evento como falso positivo reportado; no cambia la política; requiere admin:write. */
+        patch: operations["updatePersonaGuardEvent"];
+        trace?: never;
+    };
+    "/persona/guard/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Evalúa un texto con el motor de guardia sin enviar mensajes ni registrar eventos; requiere admin:write. */
+        post: operations["testPersonaGuard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/persona/policy": {
         parameters: {
             query?: never;
@@ -528,6 +581,23 @@ export interface paths {
         };
         /** @description Presets de persona con valores propuestos; requiere admin:write. */
         get: operations["getPersonaPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Métricas agregadas de la guardia y falsos positivos reportados; requiere admin:write. */
+        get: operations["getPersonaStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1508,6 +1578,100 @@ export interface components {
             truncated: boolean;
             uncertainOutboundCount: number;
         };
+        /** @enum {string} */
+        PersonaGuardCategory: "ai_self_disclosure" | "system_meta" | "tool_error" | "identity_break" | "capability_break" | "format_break" | "safety_refusal" | "third_party_impersonation" | "high_stakes" | "disclosure_required" | "benign";
+        /** @enum {string} */
+        PersonaGuardClassifier: "off" | "deterministic" | "model";
+        PersonaGuardEvent: {
+            attempts: number;
+            categories: components["schemas"]["PersonaGuardCategory"][];
+            classifier: components["schemas"]["PersonaGuardClassifier"];
+            classifierFailed: boolean;
+            createdAt: components["schemas"]["Timestamp"];
+            enforced: boolean;
+            /** Format: unicode-text */
+            excerpt: string;
+            falsePositive: boolean;
+            generationId: string | null;
+            guardMode: components["schemas"]["PersonaGuardMode"];
+            id: components["schemas"]["Id"];
+            latencyMs: number;
+            /** @enum {string} */
+            mode: "assistant" | "persona" | "double" | "hybrid";
+            profileKey: string;
+            ruleIds: components["schemas"]["PersonaGuardRuleId"][];
+            textSha256: string;
+            verdict: components["schemas"]["PersonaGuardVerdict"];
+        };
+        PersonaGuardEventPatchRequest: {
+            falsePositive: boolean;
+        };
+        PersonaGuardEventsQuery: {
+            cursor?: components["schemas"]["PageCursor"];
+            limit?: components["schemas"]["PageLimit"];
+        };
+        PersonaGuardEventsResponse: {
+            items: components["schemas"]["PersonaGuardEvent"][];
+            nextCursor: components["schemas"]["PageCursor"] | null;
+        };
+        PersonaGuardInfo: {
+            attempts: number;
+            categories: components["schemas"]["PersonaGuardCategory"][];
+            classifier: components["schemas"]["PersonaGuardClassifier"];
+            classifierFailed?: boolean;
+            fallbackUsed: boolean;
+            guardMode: components["schemas"]["PersonaGuardMode"];
+            handoffRequired: boolean;
+            latencyMs: number;
+            ruleIds: components["schemas"]["PersonaGuardRuleId"][];
+            shadowVerdict?: components["schemas"]["PersonaGuardVerdict"];
+            verdict: components["schemas"]["PersonaGuardVerdict"];
+        };
+        /** @enum {string} */
+        PersonaGuardMode: "shadow" | "enforce";
+        PersonaGuardRuleId: string;
+        PersonaGuardStatsResponse: {
+            allow: number;
+            blocked: number;
+            /** @enum {string} */
+            classifierPolicy: "off" | "on_suspicion" | "always";
+            fallback: number;
+            falsePositiveRate: number;
+            falsePositiveReported: number;
+            guardEnabled: boolean;
+            guardMode: components["schemas"]["PersonaGuardMode"];
+            handoff: number;
+            latencyP50Ms: number | null;
+            latencyP95Ms: number | null;
+            personaEnabled: boolean;
+            regenerated: number;
+            retentionDays: number;
+            rewritten: number;
+            total: number;
+        };
+        PersonaGuardTestRequest: {
+            profileKey?: string;
+            /** Format: unicode-text */
+            text: string;
+            /** Format: unicode-text */
+            userText?: string;
+        };
+        PersonaGuardTestResponse: {
+            categories: components["schemas"]["PersonaGuardCategory"][];
+            classifier: components["schemas"]["PersonaGuardClassifier"];
+            classifierFailed: boolean;
+            enabled: boolean;
+            guardEnabled: boolean;
+            guardMode: components["schemas"]["PersonaGuardMode"];
+            latencyMs: number;
+            /** @enum {string} */
+            mode: "assistant" | "persona" | "double" | "hybrid";
+            ruleIds: components["schemas"]["PersonaGuardRuleId"][];
+            verdict: components["schemas"]["PersonaGuardVerdict"];
+            wouldBlock: boolean;
+        };
+        /** @enum {string} */
+        PersonaGuardVerdict: "allow" | "rewritten" | "regenerated" | "fallback" | "handoff" | "blocked";
         PersonaPolicyAuditEntry: {
             action: string;
             actorId: string;
@@ -2865,6 +3029,92 @@ export interface operations {
             503: components["responses"]["503"];
         };
     };
+    listPersonaGuardEvents: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["PageCursor"];
+                limit?: components["schemas"]["PageLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de eventos de guardia. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaGuardEventsResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    updatePersonaGuardEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaGuardEventPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Evento actualizado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaGuardEvent"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    testPersonaGuard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaGuardTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Veredicto, categorías, reglas y latencia de la evaluación. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaGuardTestResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
     getPersonaPolicy: {
         parameters: {
             query?: never;
@@ -2933,6 +3183,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonaPresetsResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    getPersonaStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estadísticas de guardia. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaGuardStatsResponse"];
                 };
             };
             401: components["responses"]["401"];

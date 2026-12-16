@@ -6,11 +6,16 @@
 #     (F4-P6) cada bot usará el suyo sin migrar nada.
 #   - Ventana temporal de 24h: lo más viejo se barre solo.
 #   - Truncado por tokens aproximados (chars/4) al armar el contexto.
+import base64
+import json
+import math
 import os
 import sqlite3
 import threading
 import time
+import uuid
 from contextlib import contextmanager
+from datetime import UTC, datetime
 
 from config import (
     BRAIN_GENERATION_MAX_RESPONSE_BYTES,
@@ -28,6 +33,42 @@ from runtime_paths import BRAIN_STATE_DIR
 DB_PATH = os.environ.get("BRAIN_MEMORY_DB") or os.path.join(
     str(BRAIN_STATE_DIR), "memory.db"
 )
+
+GUARD_SCHEMA_STATEMENTS = [
+    """
+    CREATE TABLE IF NOT EXISTS persona_guard_events (
+        id TEXT PRIMARY KEY NOT NULL,
+        generation_id TEXT,
+        profile_key TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK (mode IN ('assistant', 'persona', 'double', 'hybrid')),
+        guard_mode TEXT NOT NULL CHECK (guard_mode IN ('shadow', 'enforce')),
+        verdict TEXT NOT NULL CHECK (verdict IN ('allow', 'rewritten', 'regenerated', 'fallback', 'handoff', 'blocked')),
+        categories TEXT NOT NULL,
+        rule_ids TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        classifier TEXT NOT NULL CHECK (classifier IN ('off', 'deterministic', 'model')),
+        classifier_failed INTEGER NOT NULL DEFAULT 0,
+        latency_ms INTEGER NOT NULL,
+        text_sha256 TEXT NOT NULL,
+        excerpt TEXT NOT NULL,
+        enforced INTEGER NOT NULL DEFAULT 0,
+        false_positive INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_persona_guard_events_created_at "
+    "ON persona_guard_events(created_at DESC, id DESC)",
+    """
+    CREATE TABLE IF NOT EXISTS reset_guard_receipts (
+        reset_id TEXT PRIMARY KEY NOT NULL,
+        events INTEGER NOT NULL
+    )
+    """,
+]
+GUARD_VERDICTS = ("allow", "rewritten", "regenerated", "fallback", "handoff", "blocked")
+GUARD_MODES = ("shadow", "enforce")
+GUARD_PERSONA_MODES = ("assistant", "persona", "double", "hybrid")
+GUARD_CLASSIFIERS = ("off", "deterministic", "model")
 
 # Constantes de memoria ahora TUNEABLES vía .env.tuning (ver apps/brain/config.py).
 # Valores activos por defecto: ventana 24h, 15 mensajes, 2000 tokens, sweep 50.
@@ -136,6 +177,8 @@ def _connect():
                 from context_memory import CONTEXT_SCHEMA_STATEMENTS
 
                 for statement in CONTEXT_SCHEMA_STATEMENTS:
+                    conn.execute(statement)
+                for statement in GUARD_SCHEMA_STATEMENTS:
                     conn.execute(statement)
                 conn.commit()
             except BaseException:
@@ -266,6 +309,7 @@ def reset_state(reset_id: str):
                     from context_memory import purge_context_memory
 
                     context = purge_context_memory(conn)
+                    guard_events = conn.execute("DELETE FROM persona_guard_events").rowcount
                     conn.execute(
                         "INSERT INTO reset_receipts (reset_id, epoch, messages, generations) VALUES (?, ?, ?, ?)",
                         (reset_id, epoch, messages, generations),
@@ -280,6 +324,10 @@ def reset_state(reset_id: str):
                             context["revisions"],
                             context["scopes"],
                         ),
+                    )
+                    conn.execute(
+                        "INSERT INTO reset_guard_receipts (reset_id, events) VALUES (?, ?)",
+                        (reset_id, guard_events),
                     )
                 else:
                     epoch, messages, generations = receipt
@@ -296,6 +344,11 @@ def reset_state(reset_id: str):
                         }
                     else:
                         context = {"facts": 0, "sources": 0, "revisions": 0, "scopes": 0}
+                    guard_row = conn.execute(
+                        "SELECT events FROM reset_guard_receipts WHERE reset_id = ?",
+                        (reset_id,),
+                    ).fetchone()
+                    guard_events = guard_row["events"] if guard_row is not None else 0
             checkpoint = _checkpoint_wal(conn)
         finally:
             conn.execute("PRAGMA synchronous = NORMAL")
@@ -306,6 +359,7 @@ def reset_state(reset_id: str):
         # consume el Gateway conserva su forma estable y no persiste este
         # detalle en su journal.
         "clearedContext": context,
+        "clearedGuard": {"events": guard_events},
         "providers": {"policy": "preserve", "reset": False},
         "checkpoint": checkpoint,
     }
@@ -595,3 +649,236 @@ def context_stats():
     conn = _connect()
     with _lock:
         return stats(conn)
+
+
+# ---------------------------------------------------------------------------
+# Eventos de guardia de persona (P2)
+#
+# Datos derivados para auditoría y métricas: no guardan el texto completo,
+# solo hash SHA-256 + extracto redactado de hasta 200 caracteres. La retención
+# por defecto es 90 días y se configura con persona.guard.events_retention_days.
+# ---------------------------------------------------------------------------
+
+_GUARD_EVENT_COLUMNS = (
+    "id, generation_id, profile_key, mode, guard_mode, verdict, categories, "
+    "rule_ids, attempts, classifier, classifier_failed, latency_ms, text_sha256, "
+    "excerpt, enforced, false_positive, created_at"
+)
+
+
+def _guard_iso_timestamp(created_at: float) -> str:
+    return datetime.fromtimestamp(created_at, UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _guard_event_dict(row) -> dict:
+    return {
+        "id": row["id"],
+        "generationId": row["generation_id"],
+        "profileKey": row["profile_key"],
+        "mode": row["mode"],
+        "verdict": row["verdict"],
+        "categories": json.loads(row["categories"]),
+        "ruleIds": json.loads(row["rule_ids"]),
+        "attempts": int(row["attempts"]),
+        "classifier": row["classifier"],
+        "classifierFailed": bool(row["classifier_failed"]),
+        "latencyMs": int(row["latency_ms"]),
+        "textSha256": row["text_sha256"],
+        "excerpt": row["excerpt"],
+        "guardMode": row["guard_mode"],
+        "enforced": bool(row["enforced"]),
+        "falsePositive": bool(row["false_positive"]),
+        "createdAt": _guard_iso_timestamp(row["created_at"]),
+    }
+
+
+def _encode_guard_cursor(created_at: float, event_id: str) -> str:
+    raw = json.dumps({"t": created_at, "id": event_id}, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _decode_guard_cursor(cursor: str) -> tuple[float, str]:
+    if not isinstance(cursor, str) or not cursor or len(cursor) > 512:
+        raise ValueError("INVALID_CURSOR")
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        data = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+    except Exception as error:
+        raise ValueError("INVALID_CURSOR") from error
+    if not isinstance(data, dict) or set(data) != {"t", "id"}:
+        raise ValueError("INVALID_CURSOR")
+    created_at = data["t"]
+    event_id = data["id"]
+    if isinstance(created_at, bool) or not isinstance(created_at, (int, float)) \
+            or not math.isfinite(created_at):
+        raise ValueError("INVALID_CURSOR")
+    if not isinstance(event_id, str) or len(event_id) != 36:
+        raise ValueError("INVALID_CURSOR")
+    return float(created_at), event_id
+
+
+def guard_record_event(*, generation_id, profile_key, mode, guard_mode, verdict, categories,
+                       rule_ids, attempts, classifier, classifier_failed, latency_ms,
+                       text_sha256, excerpt, enforced=False) -> dict:
+    if mode not in GUARD_PERSONA_MODES:
+        raise ValueError("INVALID_GUARD_MODE")
+    if guard_mode not in GUARD_MODES:
+        raise ValueError("INVALID_GUARD_MODE")
+    if verdict not in GUARD_VERDICTS:
+        raise ValueError("INVALID_GUARD_VERDICT")
+    if classifier not in GUARD_CLASSIFIERS:
+        raise ValueError("INVALID_GUARD_CLASSIFIER")
+    if isinstance(attempts, bool) or not isinstance(attempts, int) or not 0 <= attempts <= 2:
+        raise ValueError("INVALID_GUARD_ATTEMPTS")
+    if isinstance(latency_ms, bool) or not isinstance(latency_ms, int) or latency_ms < 0:
+        raise ValueError("INVALID_GUARD_LATENCY")
+    event_id = str(uuid.uuid4())
+    created_at = time.time()
+    categories_json = json.dumps(list(categories), ensure_ascii=False, separators=(",", ":"))
+    rules_json = json.dumps(list(rule_ids), ensure_ascii=False, separators=(",", ":"))
+    excerpt_text = str(excerpt or "")[:200]
+    sha = str(text_sha256 or "")
+    if len(sha) != 64 or any(char not in "0123456789abcdef" for char in sha):
+        raise ValueError("INVALID_GUARD_HASH")
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        conn.execute(
+            "INSERT INTO persona_guard_events(id,generation_id,profile_key,mode,guard_mode,verdict,"
+            "categories,rule_ids,attempts,classifier,classifier_failed,latency_ms,text_sha256,"
+            "excerpt,enforced,false_positive,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                event_id,
+                generation_id,
+                str(profile_key or "default")[:80],
+                mode,
+                guard_mode,
+                verdict,
+                categories_json,
+                rules_json,
+                attempts,
+                classifier,
+                1 if classifier_failed else 0,
+                latency_ms,
+                sha,
+                excerpt_text,
+                1 if enforced else 0,
+                0,
+                created_at,
+            ),
+        )
+    return {
+        "id": event_id,
+        "generationId": generation_id,
+        "profileKey": str(profile_key or "default")[:80],
+        "mode": mode,
+        "verdict": verdict,
+        "categories": list(categories),
+        "ruleIds": list(rule_ids),
+        "attempts": attempts,
+        "classifier": classifier,
+        "classifierFailed": bool(classifier_failed),
+        "latencyMs": latency_ms,
+        "textSha256": sha,
+        "excerpt": excerpt_text,
+        "guardMode": guard_mode,
+        "enforced": bool(enforced),
+        "falsePositive": False,
+        "createdAt": _guard_iso_timestamp(created_at),
+    }
+
+
+def guard_list_events(limit: int = 20, cursor: str | None = None) -> dict:
+    limit = max(1, min(100, int(limit)))
+    conn = _connect()
+    with _lock, _memory_transaction(conn, read_only=True):
+        if cursor:
+            created_at, event_id = _decode_guard_cursor(cursor)
+            rows = conn.execute(
+                f"SELECT {_GUARD_EVENT_COLUMNS} FROM persona_guard_events "
+                "WHERE created_at < ? OR (created_at = ? AND id < ?) "
+                "ORDER BY created_at DESC, id DESC LIMIT ?",
+                (created_at, created_at, event_id, limit + 1),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                f"SELECT {_GUARD_EVENT_COLUMNS} FROM persona_guard_events "
+                "ORDER BY created_at DESC, id DESC LIMIT ?",
+                (limit + 1,),
+            ).fetchall()
+    has_more = len(rows) > limit
+    page = rows[:limit]
+    next_cursor = None
+    if has_more and page:
+        last = page[-1]
+        next_cursor = _encode_guard_cursor(last["created_at"], last["id"])
+    return {"items": [_guard_event_dict(row) for row in page], "nextCursor": next_cursor}
+
+
+def guard_set_false_positive(event_id: str, false_positive: bool) -> dict | None:
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        updated = conn.execute(
+            "UPDATE persona_guard_events SET false_positive = ? WHERE id = ?",
+            (1 if false_positive else 0, event_id),
+        ).rowcount
+        if updated == 0:
+            return None
+        row = conn.execute(
+            f"SELECT {_GUARD_EVENT_COLUMNS} FROM persona_guard_events WHERE id = ?",
+            (event_id,),
+        ).fetchone()
+    return _guard_event_dict(row) if row is not None else None
+
+
+def guard_stats() -> dict:
+    conn = _connect()
+    with _lock, _memory_transaction(conn, read_only=True):
+        verdict_rows = conn.execute(
+            "SELECT verdict, count(*) AS total FROM persona_guard_events GROUP BY verdict"
+        ).fetchall()
+        false_positive = conn.execute(
+            "SELECT count(*) FROM persona_guard_events WHERE false_positive = 1"
+        ).fetchone()[0]
+        latencies = [
+            int(row[0]) for row in conn.execute(
+                "SELECT latency_ms FROM persona_guard_events ORDER BY latency_ms ASC"
+            ).fetchall()
+        ]
+    counts = {verdict: 0 for verdict in GUARD_VERDICTS}
+    for row in verdict_rows:
+        if row["verdict"] in counts:
+            counts[row["verdict"]] = int(row["total"])
+    total = sum(counts.values())
+
+    def percentile(values: list[int], fraction: float) -> int | None:
+        if not values:
+            return None
+        index = max(0, min(len(values) - 1, math.ceil(fraction * len(values)) - 1))
+        return int(values[index])
+
+    return {
+        "total": total,
+        **counts,
+        "falsePositiveReported": int(false_positive),
+        "falsePositiveRate": round(false_positive / total, 4) if total else 0.0,
+        "latencyP50Ms": percentile(latencies, 0.5),
+        "latencyP95Ms": percentile(latencies, 0.95),
+    }
+
+
+def sweep_persona_guard_retention(now=None, retention_days=None) -> int:
+    if retention_days is None:
+        from persona_guard import effective_retention_days
+
+        retention_days = effective_retention_days()
+    if isinstance(retention_days, bool) or not isinstance(retention_days, int):
+        retention_days = 90
+    retention_days = max(7, min(180, retention_days))
+    current = time.time() if now is None else now
+    cutoff = current - retention_days * 86_400
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        return conn.execute(
+            "DELETE FROM persona_guard_events WHERE created_at < ?",
+            (cutoff,),
+        ).rowcount

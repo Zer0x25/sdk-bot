@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+import persona_guard
 from audio_capabilities import AudioCapabilityStore
 from config import (
     BRAIN_API_KEY,
@@ -40,10 +41,15 @@ from memory import (
     get_db_stats,
     get_generation,
     get_history,
+    guard_list_events,
+    guard_record_event,
+    guard_set_false_positive,
+    guard_stats,
     invalidate_generation,
     reset_state,
     save_generation,
     sweep_generation_retention,
+    sweep_persona_guard_retention,
 )
 from models import (
     ChatRequest,
@@ -115,6 +121,105 @@ __all__ = ["BRAIN_LOCK_FILE", "_read_lock", "_remove_lock", "_write_lock"]
 START_TIME = time.time()
 AI_STORE = ProviderStore()
 AUDIO_STORE = AudioCapabilityStore()
+
+
+def _guard_profile_name(profile_key: str) -> str:
+    try:
+        profiles = get_profiles()
+        entry = profiles.get(profile_key) or profiles.get("default")
+        if entry and len(entry) > 1 and isinstance(entry[1], dict):
+            name = entry[1].get("nombre")
+            if isinstance(name, str):
+                return name.strip()
+    except Exception:
+        pass
+    return ""
+
+
+def _guard_policy_values() -> dict | None:
+    try:
+        return default_persona_store().effective_values()
+    except PersonaPolicyError as err:
+        safe_log(f"⚠️ Política de persona inválida ({type(err).__name__}); guardia omitida.")
+        return None
+
+
+def _guard_enabled(values: dict) -> bool:
+    return bool(values.get("persona.enabled")) and bool(values.get("persona.guard.enabled"))
+
+
+async def _persona_guard_test_operation(body: object) -> dict:
+    text, user_text, profile_key = persona_guard.validate_test_input(body)
+    values = default_persona_store().effective_values()
+    result = await persona_guard.evaluate_candidate(
+        text=text,
+        user_text=user_text,
+        policy_values=values,
+        profile_key=profile_key,
+        expected_name=_guard_profile_name(profile_key),
+        generate_fn=generate_ai_response,
+        allow_classifier=_guard_enabled(values),
+    )
+    return {
+        "verdict": result["verdict"],
+        "categories": result["categories"],
+        "ruleIds": result["ruleIds"],
+        "classifier": result["classifier"],
+        "classifierFailed": bool(result["classifierFailed"]),
+        "latencyMs": result["latencyMs"],
+        "mode": result["mode"],
+        "guardMode": "shadow",
+        "enabled": bool(values.get("persona.enabled")),
+        "guardEnabled": bool(values.get("persona.guard.enabled")),
+        "wouldBlock": result["verdict"] != "allow",
+    }
+
+
+def _persona_guard_events_operation(limit: int, cursor: str | None) -> dict:
+    return guard_list_events(limit=limit, cursor=cursor)
+
+
+def _persona_guard_mark_false_positive_operation(event_id: str, body: object,
+                                                 _actor: str, _request_id: str) -> dict | None:
+    false_positive = persona_guard.validate_false_positive_body(body)
+    return guard_set_false_positive(event_id, false_positive)
+
+
+def _persona_guard_stats_operation() -> dict:
+    values = default_persona_store().effective_values()
+    stats = guard_stats()
+    classifier_policy = values.get("persona.guard.classifier", "on_suspicion")
+    if classifier_policy not in ("off", "on_suspicion", "always"):
+        classifier_policy = "on_suspicion"
+    retention = values.get("persona.guard.events_retention_days", 90)
+    if isinstance(retention, bool) or not isinstance(retention, int):
+        retention = 90
+    return {
+        "personaEnabled": bool(values.get("persona.enabled")),
+        "guardEnabled": bool(values.get("persona.guard.enabled")),
+        # P2 ejecuta siempre en sombra; el modo enforce se conecta en P3.
+        "guardMode": "shadow",
+        "classifierPolicy": classifier_policy,
+        "retentionDays": max(7, min(180, retention)),
+        **stats,
+    }
+
+
+_PERSONA_GUARD_OPS = {
+    "test": _persona_guard_test_operation,
+    "events": _persona_guard_events_operation,
+    "mark_false_positive": _persona_guard_mark_false_positive_operation,
+    "stats": _persona_guard_stats_operation,
+}
+
+
+async def _guard_retention_sweep() -> None:
+    try:
+        await asyncio.to_thread(sweep_persona_guard_retention)
+    except Exception as err:
+        safe_log(f"⚠️ Error en retención de eventos de guardia ({type(err).__name__}).")
+
+
 async def _generation_retention_loop():
     while True:
         await asyncio.sleep(BRAIN_GENERATION_RETENTION_SWEEP_SECONDS)
@@ -122,12 +227,14 @@ async def _generation_retention_loop():
             await asyncio.to_thread(sweep_generation_retention)
         except Exception as err:
             safe_log(f"⚠️ Error en retención de generaciones ({type(err).__name__}).")
+        await _guard_retention_sweep()
 
 
 @asynccontextmanager
 async def _lifespan(_app):
     await asyncio.to_thread(AI_STORE.ensure_runtime)
     await asyncio.to_thread(sweep_generation_retention)
+    await _guard_retention_sweep()
     retention_task = asyncio.create_task(_generation_retention_loop())
     try:
         yield
@@ -139,7 +246,7 @@ async def _lifespan(_app):
 
 app = FastAPI(title="SDK-Bot Brain API (Modular Multi-Provider Router)", lifespan=_lifespan)
 app.include_router(create_ai_router(lambda: AI_STORE, lambda: AUDIO_STORE))
-app.include_router(create_persona_router(default_persona_store))
+app.include_router(create_persona_router(default_persona_store, _PERSONA_GUARD_OPS))
 
 
 @app.exception_handler(ResetEpochChanged)
@@ -505,9 +612,10 @@ async def _generate_with_memory(request, fingerprint, system_instruction, histor
     """
     scope = _memory_scope_for(request)
     if scope is None:
-        return await generate_ai_response(
+        text, provider, updated = await generate_ai_response(
             system_instruction=system_instruction, message=request.message,
             memory_history=history, user_id=request.user_id, audio=audio)
+        return text, provider, updated, 1
     bot_id, contact_id = scope
     system_instruction = system_instruction + _layer2_instruction(bot_id, contact_id)
     system_instruction += (
@@ -527,15 +635,16 @@ async def _generate_with_memory(request, fingerprint, system_instruction, histor
         final_history = [*history, *evidence, {"role": "user", "content":
             "Responde ahora al cliente con la evidencia disponible; si el dato no está, "
             "reconocelo o preguntalo. No pidas otra búsqueda."}]
-        return await generate_ai_response(
+        final_text, final_provider, final_updated = await generate_ai_response(
             system_instruction=system_instruction, message=request.message,
             memory_history=final_history, user_id=request.user_id, audio=audio)
+        return final_text, final_provider, final_updated, 1
     first_text, provider, updated = await generate_ai_response(
         system_instruction=system_instruction, message=request.message,
         memory_history=history, user_id=request.user_id, audio=audio)
     plan = _parse_memory_tool_request(first_text)
     if plan is None:
-        return first_text, provider, updated
+        return first_text, provider, updated, 1
     _context_metrics["generations_with_memory_search"] += 1
     with suppress(Exception):
         context_save_search_plan(
@@ -550,8 +659,8 @@ async def _generate_with_memory(request, fingerprint, system_instruction, histor
         memory_history=final_history, user_id=request.user_id, audio=audio)
     if _parse_memory_tool_request(final_text) is not None:
         return ("No tengo ese dato confirmado en mi memoria. ¿Podés repetírmelo "
-                "o contármelo de nuevo?", final_provider, final_updated)
-    return final_text, final_provider, final_updated
+                "o contármelo de nuevo?", final_provider, final_updated, 2)
+    return final_text, final_provider, final_updated, 2
 
 
 @app.post("/generate-reply")
@@ -582,10 +691,29 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
 
         safe_log("\n📩 [GENERATE REPLY] Solicitud admitida.")
         try:
-            response_text, provider_used, _ = await _generate_with_memory(
+            response_text, provider_used, _, generation_calls = await _generate_with_memory(
                 request, fingerprint, _system_instruction(request),
                 _explicit_history(request.context),
                 request.audio.model_dump() if request.audio else None)
+            guard_values = _guard_policy_values()
+            guard_result = None
+            if guard_values is not None and _guard_enabled(guard_values):
+                max_calls = guard_values.get("persona.cost.max_model_calls_per_turn", 4)
+                if isinstance(max_calls, bool) or not isinstance(max_calls, int):
+                    max_calls = 4
+                try:
+                    guard_result = await persona_guard.evaluate_candidate(
+                        text=response_text,
+                        user_text=request.message or "",
+                        policy_values=guard_values,
+                        profile_key=request.bot_profile or "default",
+                        expected_name=_guard_profile_name(request.bot_profile or "default"),
+                        generate_fn=generate_ai_response,
+                        allow_classifier=generation_calls < max_calls,
+                    )
+                except Exception as err:
+                    safe_log(f"⚠️ Guardia de persona omitida por error ({type(err).__name__}).")
+                    guard_result = None
             try:
                 stored = save_generation(request.generation_id, fingerprint, request.context_version,
                                          response_text, provider_used, epoch=epoch)
@@ -600,10 +728,41 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
                 raise
             if stored["status"] == "invalidated":
                 raise HTTPException(status_code=409, detail="GENERATION_INVALIDATED")
-            return {"response": stored["response"], "provider": stored["provider"],
+            guard_metadata = None
+            if guard_result is not None:
+                # P2: la guardia ejecuta en sombra; registra el veredicto
+                # previsto y deja pasar la respuesta sin bloquear ni reescribir.
+                try:
+                    guard_record_event(**persona_guard.event_fields(
+                        text=response_text,
+                        result=guard_result,
+                        generation_id=request.generation_id,
+                        profile_key=request.bot_profile or "default",
+                        guard_mode="shadow",
+                        enforced=False,
+                    ))
+                except Exception as err:
+                    safe_log(f"⚠️ No se pudo registrar evento de guardia ({type(err).__name__}).")
+                guard_metadata = {
+                    "verdict": "allow",
+                    "shadowVerdict": guard_result["verdict"],
+                    "categories": guard_result["categories"],
+                    "ruleIds": guard_result["ruleIds"],
+                    "attempts": 0,
+                    "fallbackUsed": False,
+                    "handoffRequired": False,
+                    "guardMode": "shadow",
+                    "classifier": guard_result["classifier"],
+                    "classifierFailed": bool(guard_result.get("classifierFailed")),
+                    "latencyMs": guard_result["latencyMs"],
+                }
+            body = {"response": stored["response"], "provider": stored["provider"],
                     "generation_id": request.generation_id, "context_version": request.context_version,
                     "through_message_id": request.through_message_id,
                     "replayed": stored["status"] == "existing"}
+            if guard_metadata is not None:
+                body["persona_guard"] = guard_metadata
+            return body
         except (HTTPException, ResetEpochChanged):
             raise
         except Exception as err:

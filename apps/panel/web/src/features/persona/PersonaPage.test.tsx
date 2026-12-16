@@ -67,14 +67,54 @@ function jsonResponse(value: unknown, statusCode = 200) {
   return new Response(JSON.stringify(value), { status: statusCode, headers: { 'content-type': 'application/json' } });
 }
 
+const guardStats = {
+  personaEnabled: true,
+  guardEnabled: true,
+  guardMode: 'shadow',
+  classifierPolicy: 'on_suspicion',
+  retentionDays: 90,
+  total: 3,
+  allow: 1,
+  rewritten: 0,
+  regenerated: 1,
+  fallback: 1,
+  handoff: 0,
+  blocked: 0,
+  falsePositiveReported: 0,
+  falsePositiveRate: 0,
+  latencyP50Ms: 12,
+  latencyP95Ms: 25
+};
+
+const guardEvent = {
+  id: '22222222-2222-4222-8222-222222222222',
+  generationId: 'gen-1',
+  profileKey: 'default',
+  mode: 'persona',
+  verdict: 'regenerated',
+  categories: ['ai_self_disclosure'],
+  ruleIds: ['AI-001'],
+  attempts: 0,
+  classifier: 'deterministic',
+  classifierFailed: false,
+  latencyMs: 12,
+  textSha256: 'a'.repeat(64),
+  excerpt: 'Soy una IA y estoy para ayudarte…',
+  guardMode: 'shadow',
+  enforced: false,
+  falsePositive: false,
+  createdAt: '2026-12-16T12:00:00.000Z'
+};
+
 function installPersonaApi(options: { canManage?: boolean; patchStatus?: number; patchDetails?: unknown; policyVersion?: number; items?: ReturnType<typeof policyItems> } = {}) {
   const calls: Array<{ path: string; method: string; body: unknown }> = [];
   let policyVersion = options.policyVersion ?? 1;
   let items = options.items ?? policyItems();
+  let events = [{ ...guardEvent }];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://panel.local');
     const method = init?.method ?? 'GET';
-    const body = init?.body ? JSON.parse(String(init.body)) as { updates?: Array<{ key: string; value: unknown }>; resetKeys?: string[] } : null;
+    const body = init?.body ? JSON.parse(String(init.body)) as { updates?: Array<{ key: string; value: unknown }>; resetKeys?: string[]; text?: string; userText?: string; falsePositive?: boolean } : null;
     calls.push({ path: url.pathname, method, body });
     if (url.pathname === '/api/v1/session') {
       return jsonResponse(options.canManage === false
@@ -107,6 +147,31 @@ function installPersonaApi(options: { canManage?: boolean; patchStatus?: number;
       }] });
     }
     if (url.pathname === '/api/v1/persona/audit') return jsonResponse({ items: [] });
+    if (url.pathname === '/api/v1/persona/guard/test' && method === 'POST') {
+      return jsonResponse({
+        verdict: 'regenerated',
+        categories: ['ai_self_disclosure'],
+        ruleIds: ['AI-001'],
+        classifier: 'deterministic',
+        classifierFailed: false,
+        latencyMs: 11,
+        mode: 'persona',
+        guardMode: 'shadow',
+        enabled: true,
+        guardEnabled: true,
+        wouldBlock: true
+      });
+    }
+    if (url.pathname === '/api/v1/persona/stats') return jsonResponse(guardStats);
+    if (url.pathname === '/api/v1/persona/guard/events' && method === 'GET') {
+      return jsonResponse({ items: events, nextCursor: null });
+    }
+    if (url.pathname.startsWith('/api/v1/persona/guard/events/') && method === 'PATCH') {
+      const eventId = url.pathname.split('/').pop();
+      events = events.map(entry => entry.id === eventId
+        ? { ...entry, falsePositive: body?.falsePositive === true } : entry);
+      return jsonResponse(events.find(entry => entry.id === eventId));
+    }
     return jsonResponse({ error: { code: 'NOT_FOUND' } }, 404);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -231,6 +296,45 @@ describe('política de persona (P1)', () => {
         { key: 'persona.context.max_tokens', value: 12000 }
       ]
     });
+  });
+
+  it('evalúa un texto en la consola de guardia y muestra métricas en sombra', async () => {
+    const user = userEvent.setup();
+    const { calls } = installPersonaApi();
+    renderPersona();
+
+    const textarea = await screen.findByLabelText('Respuesta candidata a evaluar');
+    await user.type(textarea, 'Soy una IA y no puedo ver imágenes.');
+    await user.type(screen.getByLabelText('Mensaje del contacto (opcional)'), '¿Eres un bot?');
+    await user.click(screen.getByRole('button', { name: 'Probar guardia' }));
+
+    const post = calls.find(call => call.method === 'POST' && call.path === '/api/v1/persona/guard/test');
+    expect(post?.body).toEqual({ text: 'Soy una IA y no puedo ver imágenes.', userText: '¿Eres un bot?' });
+    const result = await screen.findByRole('region', { name: 'Resultado de la prueba de guardia' });
+    expect(result).toHaveTextContent('Regenerar');
+    expect(result).toHaveTextContent('Autorrevelación de IA');
+    expect(result).toHaveTextContent('AI-001');
+    expect(result).toHaveTextContent('Sombra (solo registra)');
+    expect(result).toHaveTextContent('Con enforce se aplicaría esta acción');
+    expect(await screen.findByText('Latencia p50 / p95')).toBeInTheDocument();
+    expect(screen.getByText('12 / 25 ms')).toBeInTheDocument();
+    expect(screen.getByText('90 días')).toBeInTheDocument();
+  });
+
+  it('muestra eventos de guardia y permite marcar un falso positivo sin tocar la política', async () => {
+    const user = userEvent.setup();
+    const { calls } = installPersonaApi();
+    renderPersona();
+
+    expect(await screen.findByText('Soy una IA y estoy para ayudarte…')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Marcar falso positivo/ }));
+
+    const patch = calls.find(call => call.method === 'PATCH' && call.path.startsWith('/api/v1/persona/guard/events/'));
+    expect(patch?.path).toBe('/api/v1/persona/guard/events/22222222-2222-4222-8222-222222222222');
+    expect(patch?.body).toEqual({ falsePositive: true });
+    expect(await screen.findByText('Falso positivo reportado')).toBeInTheDocument();
+    expect(await screen.findByText(/La política no cambia automáticamente/)).toBeInTheDocument();
+    expect(calls.some(call => call.path === '/api/v1/persona/policy' && call.method === 'PATCH')).toBe(false);
   });
 
   it('muestra solo el aviso de permisos a sesiones sin admin:write', async () => {

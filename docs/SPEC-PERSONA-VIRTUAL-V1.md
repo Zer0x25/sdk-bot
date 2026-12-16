@@ -1,9 +1,12 @@
 # SPEC-PERSONA-VIRTUAL-V1 — Persona conversacional, doble digital y guardia de fantasía
 
-Fecha: 2026-12-16. Estado: **P1 implementada; P2-P5 propuestas**. La política
-runtime, los activadores, presets y la página «Persona» están implementados y
-probados; ver [P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md).
-La guardia OOC efectiva, la wiki general y la curación siguen como propuesta.
+Fecha: 2026-12-16. Estado: **P1 y P2 implementadas; P3-P5 propuestas**. La
+política runtime, los activadores, presets y la página «Persona» están
+implementados y probados; ver
+[P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md). La guardia
+OOC determinista y su clasificador ya se ejecutan en modo sombra y registran
+eventos/métricas; ver [P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md). El bloqueo
+efectivo (P3), la wiki general y la curación (P4) siguen como propuesta.
 Requiere la decisión de arquitectura [ADR-011](adr/011-persona-virtual.md) porque
 amplía el contrato de `GenerateReply`, introduce política runtime en el Brain y
 añade un filtro de salida antes del envío.
@@ -352,6 +355,14 @@ texto enviable. Así un reintento idempotente no puede reproducir una respuesta
 OOC ya bloqueada. En `shadow` no bloquea: registra el veredicto y deja pasar el
 texto para poder medir falsos positivos; `enforce` es el modo de producción.
 
+**Implementación P2:** la evaluación corre en `POST /generate-reply` con las
+reglas deterministas multilingües (`AI-001`, `META-001`, `TOOL-001`, `ID-001`,
+`CAP-001`, `FMT-001`, `SAFE-001`, `IMP-001`, `HIGH-001`…) y el clasificador
+opcional; el evento se guarda en `persona_guard_events` y la respuesta añade
+`persona_guard` con `verdict: "allow"` y `shadowVerdict` (acción prevista). El
+bloqueo, la regeneración y el fallback se conectan en P3. Ver
+[P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md).
+
 ### 7.2 Categorías
 
 | ID | Qué detecta | Acción por defecto |
@@ -475,9 +486,14 @@ Tabla `persona_guard_events` en `brain/memory.db` (o base derivada equivalente):
 - No se guarda el texto completo por defecto. Si se habilita depuración, se
   guarda cifrado/redactado y con retención corta (7 días).
 - `GET /persona/stats` devuelve: total, allow, regenerated, fallback, handoff,
-  blocked, tasa de falsos positivos reportados y latencia p50/p95.
+  blocked, tasa de falsos positivos reportados y latencia p50/p95 (también
+  rewritten, retención efectiva y modo de guardia).
 - El panel permite marcar un evento como “falso positivo” y propone un ajuste de
   regla; no cambia la política automáticamente.
+- **Implementado en P2:** tabla y endpoints `GET/PATCH /persona/guard/events`,
+  `POST /persona/guard/test` y `GET /persona/stats`; la retención configurable
+  se aplica al arrancar y en el ciclo de retención, y el reset de fábrica purga
+  los eventos como dato derivado.
 
 ## 8. Memoria y presupuesto de persona
 
@@ -732,7 +748,7 @@ Escenarios mínimos, en español e inglés:
 |---|---|---|---|
 | P0 | Esta spec + ADR-011 + threat model | — | Revisión y aprobación. |
 | P1 | Política runtime, catálogo, presets, API y UI de límites | Implementada; semilla `BRAIN_PERSONA_ENABLED=0` | Límites editables sin cambio de comportamiento; [evidencia](P1-PERSONA-POLITICA-RUNTIME.md). |
-| P2 | Guardia determinista + clasificador en shadow | `PERSONA_GUARD_MODE=shadow` | Evaluación y revisión de falsos positivos. |
+| P2 | Guardia determinista + clasificador en shadow | Implementada; ejecución sombra | Eventos, métricas, consola y revisión de falsos positivos; [evidencia](P2-GUARDIA-SOMBRA.md). |
 | P3 | Guardia enforce, fallback y handoff | `PERSONA_GUARD_MODE=enforce` | Aceptación de 13.4. |
 | P4 | Wiki general y curación | `PERSONA_GENERAL_MEMORY_ENABLED=0` | Spec de memoria general aprobada. |
 | P5 | Overrides por contacto, voz/TTS y analítica avanzada | — | Nueva spec. |
@@ -791,6 +807,7 @@ Pendientes que no bloquean la aprobación de la spec:
 ## 16. Referencias
 
 - [P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md)
+- [P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md)
 - [ADR-011 — Persona virtual](adr/011-persona-virtual.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [ADR-002 — Procesos y planos](adr/002-procesos-y-planos.md)

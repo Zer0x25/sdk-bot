@@ -4622,3 +4622,52 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   sombra sobre `generate-reply`, con eventos `persona_guard_events` usando la
   retención de 90 días ya editable, métricas `/persona/stats` y consola de
   prueba, sin bloquear todavía.
+
+## P2 persona virtual: guardia OOC en sombra (2026-12-16)
+
+- **Unidad**: P2 implementada y documentada en `docs/P2-GUARDIA-SOMBRA.md`;
+  spec, ADR-011, roadmap y P1 actualizados.
+- **Qué se implementó**:
+  - Brain: `apps/brain/persona_guard.py` con reglas deterministas
+    multilingües (es/en/pt) e IDs estables (`AI-*`, `META-*`, `TOOL-*`,
+    `ID-*`, `CAP-001`, `FMT-*`, `SAFE-001`, `IMP-001`, `HIGH-*`, `DISC-001`,
+    `BEN-001`), categorías cerradas y acción prevista; respeta divulgación
+    permitida (incluida pregunta directa) y excepciones de alto riesgo desde el
+    mensaje del contacto. Clasificador opcional con el mismo modelo/proveedor,
+    JSON estricto, timeout 500–5000 ms, 200 tokens de salida y presupuesto de
+    llamadas; si falla o se agota el presupuesto usa reglas deterministas.
+  - `POST /generate-reply` ejecuta la guardia en sombra antes de
+    `save_generation`: no bloquea ni altera el texto; añade `persona_guard` con
+    `verdict: "allow"`, `shadowVerdict`, categorías, reglas, clasificador y
+    latencia, y registra un evento. Con persona o guardia desactivadas no hay
+    evaluación ni metadata ni eventos.
+  - `memory.py`: tabla `persona_guard_events` (hash SHA-256 + extracto
+    redactado ≤200, sin texto completo), retención por
+    `persona.guard.events_retention_days` (90 por defecto) barrida al arrancar
+    y periódicamente, purga transaccional en reset de fábrica con recibo
+    `clearedGuard`, paginación opaca, marcado de falsos positivos y métricas
+    (conteos por veredicto, tasa de FP, latencia p50/p95).
+  - Brain: `POST /persona/guard/test`, `GET /persona/guard/events`,
+    `PATCH /persona/guard/events/{eventId}`, `GET /persona/stats`.
+    Gateway: `sessionApiPersona.js`, `brainService.js` e `internalBus.js` con
+    RBAC `admin:write`, validación de contratos y timeout acotado para la
+    consola; `panel/proxy.js` mapea los nuevos contratos.
+  - Panel `/inbox/persona`: sección «Guardia OOC» con consola de prueba,
+    métricas, eventos recientes, marcar/quitar falso positivo (sin cambiar la
+    política) y textos que aclaran que P2 ejecuta en sombra y que
+    `enforce`/regeneración llegan en P3.
+  - Contratos: `PersonaGuard*` en `packages/contracts` (schema, OpenAPI y
+    `generated.d.ts` regenerados; `npm ci` en gateway/panel).
+- **Verificación**: `npm run check` raíz (26 tests contratos), Brain
+  `ruff check` + `pytest tests/ -q` (197 passed, 33 nuevos de guardia),
+  Gateway `npm run check` (lint/typecheck/panel check y 710 tests, 5 nuevos de
+  `personaGuard.test.js`), Panel 167 tests y build Vite, y
+  `deploy/linux/tests/dev-smoke.sh` OK.
+- **Pendiente honesto**: la guardia no bloquea ni regenera todavía; el modo
+  `enforce`, fallback, handoff idempotente y estado `blocked` son P3. La guardia
+  corre en `generate-reply`, no en el `/chat` legado. Wiki general y curación
+  son P4.
+- **Siguiente paso exacto**: P3 — en `enforce`, regeneración acotada
+  (`persona.guard.max_regenerations`), fallback en personaje o handoff
+  idempotente antes de `save_generation`/envío, estado `blocked`/`invalidated`
+  idempotente y garantía de que el Gateway nunca recibe texto OOC.

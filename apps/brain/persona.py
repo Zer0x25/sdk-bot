@@ -7,9 +7,10 @@ encender o apagar la persona sin reiniciar el Brain.
 
 El archivo se escribe de forma atómica (0600) y cada cambio incrementa
 `policyVersion`, deja auditoría y se rechaza completo si una sola clave es
-inválida. La guardia OOC se conecta en fases posteriores; aquí se guarda su
-configuración y se aplican modo/divulgación y los límites que ya consume el
-turno (contexto, memoria y cuotas).
+inválida. La guardia OOC (P2) evalúa respuestas candidatas en modo sombra,
+registra eventos y métricas sin bloquear; el modo enforce, la regeneración y el
+fallback llegan en P3. También se aplican modo/divulgación y los límites que ya
+consume el turno (contexto, memoria y cuotas).
 """
 
 from __future__ import annotations
@@ -68,7 +69,7 @@ DISCLOSURE_OPTIONS = [
 
 GUARD_MODE_OPTIONS = [
     ("shadow", "Sombra (solo registra)"),
-    ("enforce", "Aplicar bloqueo"),
+    ("enforce", "Aplicar bloqueo (siguiente fase)"),
 ]
 
 STRICTNESS_OPTIONS = [
@@ -179,13 +180,13 @@ CATALOG = [
         "group": "guard", "kind": "boolean",
         "label": "Activar guardia de persona (OOC)",
         "description": "Habilita la evaluación de respuestas que rompen la persona antes de guardarlas o enviarlas.",
-        "hint": "El valor queda guardado desde P1; la ejecución efectiva de la guardia se conecta en la fase de guardia.",
+        "hint": "En esta fase la guardia se ejecuta en sombra: evalúa, registra eventos y métricas, y no bloquea todavía.",
     },
     {
         "key": "persona.guard.mode", "type": "enum", "default": "shadow",
         "options": GUARD_MODE_OPTIONS, "group": "guard", "kind": "enum",
         "label": "Modo de guardia",
-        "description": "Sombra registra sin bloquear; Aplicar bloqueo impide enviar texto fuera de personaje.",
+        "description": "Sombra registra sin bloquear; Aplicar bloqueo impedirá enviar texto fuera de personaje cuando se conecte la fase enforce (en P2 la ejecución sigue siendo sombra).",
     },
     {
         "key": "persona.guard.strictness", "type": "enum", "default": "medium",

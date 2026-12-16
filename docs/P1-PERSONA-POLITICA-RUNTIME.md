@@ -69,8 +69,10 @@ Se añadieron a `packages/contracts`:
 ## Límites de la unidad
 
 - La guardia OOC **no bloquea todavía** respuestas: `persona.guard.*` queda
-  validado, guardado y visible, pero la evaluación/regeneración/fallback llega en
-  P2/P3. La UI lo indica en la sección de guardia.
+  validado, guardado y visible. P2 ya conecta la evaluación determinista y el
+  clasificador en modo sombra con eventos, métricas y consola (ver
+  [P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md)); la regeneración, el fallback y
+  el bloqueo efectivo llegan en P3.
 - La wiki general, la curación nocturna y los overrides por perfil/contacto
   quedan para fases posteriores (P4+); sus interruptores ya se guardan.
 - Los límites de entrega (tamaño de globo y ritmo) siguen en Ajustes

@@ -61,7 +61,8 @@ test('OpenAPI 3.1 references resolve locally and every component uses the canoni
         const query = path === '/conversations' ? 'ConversationsQuery' : path === '/contacts' ? 'ContactDirectoryQuery' : path === '/summary' ? 'SummaryQuery'
           : path === '/conversations/{conversationId}/search' ? 'MessageSearchQuery'
             : path === '/profiles/inheritance' ? 'ProfileInheritanceQuery'
-              : path === '/conversations/{conversationId}/outbound-reconciliations' ? 'OutboundReconciliationQuery' : 'MessagesQuery';
+              : path === '/conversations/{conversationId}/outbound-reconciliations' ? 'OutboundReconciliationQuery'
+                : path === '/persona/guard/events' ? 'PersonaGuardEventsQuery' : 'MessagesQuery';
         assert.equal(param.schema.$ref, `./schema.json#/$defs/${query}/properties/${param.name}`);
       }
     }
@@ -401,6 +402,53 @@ test('persona policy contracts validate activations, presets and audit without a
     actorId: id(1), action: 'update', key: 'persona.enabled', oldValue: false, newValue: true,
     timestamp: now, requestId: 'req-1', version: 2
   }] });
+});
+
+test('persona guard contracts validate verdicts, event audit and test responses', () => {
+  const evaluation = {
+    verdict: 'regenerated', categories: ['ai_self_disclosure'], ruleIds: ['AI-001'],
+    attempts: 0, fallbackUsed: false, handoffRequired: false, guardMode: 'shadow',
+    classifier: 'deterministic', latencyMs: 12
+  };
+  accept('PersonaGuardInfo', evaluation);
+  accept('PersonaGuardInfo', { ...evaluation, verdict: 'allow', shadowVerdict: 'regenerated' });
+  reject('PersonaGuardInfo', { ...evaluation, categories: ['unknown'] });
+  reject('PersonaGuardInfo', { ...evaluation, ruleIds: ['bad'] });
+  reject('PersonaGuardInfo', { ...evaluation, extra: true });
+  accept('PersonaGuardTestRequest', { text: 'Hola', userText: '¿Eres un bot?', profileKey: 'default' });
+  reject('PersonaGuardTestRequest', { text: '' });
+  reject('PersonaGuardTestRequest', { text: 'Hola', extra: true });
+  const testResponse = {
+    verdict: 'fallback', categories: ['tool_error'], ruleIds: ['TOOL-001'],
+    classifier: 'deterministic', classifierFailed: false, latencyMs: 7, mode: 'persona',
+    guardMode: 'shadow', enabled: true, guardEnabled: true, wouldBlock: true
+  };
+  accept('PersonaGuardTestResponse', testResponse);
+  reject('PersonaGuardTestResponse', { ...testResponse, classifier: 'magic' });
+  const event = {
+    id: id(12), generationId: 'gen-1', profileKey: 'default', mode: 'persona',
+    verdict: 'fallback', categories: ['tool_error'], ruleIds: ['TOOL-001'], attempts: 0,
+    classifier: 'deterministic', classifierFailed: false, latencyMs: 7,
+    textSha256: 'a'.repeat(64), excerpt: 'Error de proveedor [redactado]',
+    guardMode: 'shadow', enforced: false, falsePositive: false, createdAt: now
+  };
+  accept('PersonaGuardEvent', event);
+  reject('PersonaGuardEvent', { ...event, textSha256: 'not-a-hash' });
+  reject('PersonaGuardEvent', { ...event, excerpt: 'x'.repeat(201) });
+  accept('PersonaGuardEventsResponse', { items: [event], nextCursor: null });
+  accept('PersonaGuardEventsResponse', { items: [], nextCursor: 'abc_def-123' });
+  accept('PersonaGuardEventsQuery', { cursor: 'abc_def-123', limit: 20 });
+  reject('PersonaGuardEventsQuery', { limit: 0 });
+  accept('PersonaGuardEventPatchRequest', { falsePositive: true });
+  reject('PersonaGuardEventPatchRequest', { falsePositive: 'yes' });
+  const stats = {
+    personaEnabled: true, guardEnabled: true, guardMode: 'shadow', classifierPolicy: 'on_suspicion',
+    retentionDays: 90, total: 2, allow: 1, rewritten: 0, regenerated: 0, fallback: 1,
+    handoff: 0, blocked: 0, falsePositiveReported: 1, falsePositiveRate: 0.5,
+    latencyP50Ms: 7, latencyP95Ms: 12
+  };
+  accept('PersonaGuardStatsResponse', stats);
+  reject('PersonaGuardStatsResponse', { ...stats, falsePositiveRate: 2 });
 });
 
 test('memory scope is keyed by bot, verified contact and epoch', () => {

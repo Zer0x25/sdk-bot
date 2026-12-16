@@ -46,7 +46,8 @@ const {
     getAiConfig, createAiProvider, updateAiProvider, deleteAiProvider,
     setAiRouting, getAiModels, refreshAiModels,
     testAiProvider, getAiAudit, getAiAudioCapabilities, probeAiAudio,
-    getPersonaPolicy, patchPersonaPolicy, getPersonaPresets, getPersonaAudit
+    getPersonaPolicy, patchPersonaPolicy, getPersonaPresets, getPersonaAudit,
+    testPersonaGuard, getPersonaGuardEvents, setPersonaGuardFalsePositive, getPersonaStats
 } = require('./brainService');
 const { getContactsDB, getSettingsDB } = require('./db');
 const { runAdminCommand } = require('./adminCommandRunner');
@@ -111,7 +112,11 @@ function startInternalBus(opts = {}) {
         { getPersonaPolicy,
             patchPersonaPolicy: async (input, meta) => { const result = await patchPersonaPolicy(input, meta); opts.onAiMutation?.(); return result; },
             getPersonaPresets,
-            getPersonaAudit });
+            getPersonaAudit,
+            testPersonaGuard,
+            getPersonaGuardEvents,
+            setPersonaGuardFalsePositive,
+            getPersonaStats });
     const lifecycle = opts.lifecycle ?? createResetLifecycle();
     const effects = {
         ...createLegacyProcessEffects(lifecycle, opts.processEffectDeps),

@@ -625,8 +625,12 @@ Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
   caliente desde la página «Persona», validación atómica, auditoría, presets,
   límites efectivos de contexto/memoria y API firmada con `admin:write`. Las
   variables de entorno son semilla, no bloqueo de la UI.
-- [ ] P2/P3: guardia OOC determinista/clasificador, regeneración, fallback y
-  handoff; `persona.guard.*` ya se guarda y audita.
+- [x] P2: guardia OOC determinista multilingüe + clasificador en modo sombra,
+  eventos `persona_guard_events` con retención configurable, métricas
+  `/persona/stats`, consola de prueba y revisión de falsos positivos en la UI.
+  Evidencia: [P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md).
+- [ ] P3: modo `enforce`, regeneración acotada, fallback en personaje, handoff
+  idempotente y bloqueo antes de guardar/enviar.
 - [ ] P4: wiki general y curación; `persona.memory.general.enabled` y
   `persona.memory.curation.enabled` ya se guardan.
 

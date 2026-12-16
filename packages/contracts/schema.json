@@ -3003,6 +3003,211 @@
       "required": ["items"],
       "additionalProperties": false
     },
+    "PersonaGuardVerdict": {
+      "type": "string",
+      "enum": ["allow", "rewritten", "regenerated", "fallback", "handoff", "blocked"]
+    },
+    "PersonaGuardMode": {
+      "type": "string",
+      "enum": ["shadow", "enforce"]
+    },
+    "PersonaGuardCategory": {
+      "type": "string",
+      "enum": [
+        "ai_self_disclosure",
+        "system_meta",
+        "tool_error",
+        "identity_break",
+        "capability_break",
+        "format_break",
+        "safety_refusal",
+        "third_party_impersonation",
+        "high_stakes",
+        "disclosure_required",
+        "benign"
+      ]
+    },
+    "PersonaGuardClassifier": {
+      "type": "string",
+      "enum": ["off", "deterministic", "model"]
+    },
+    "PersonaGuardRuleId": {
+      "type": "string",
+      "pattern": "^[A-Z]{2,6}-[0-9]{3}$",
+      "maxLength": 16
+    },
+    "PersonaGuardInfo": {
+      "type": "object",
+      "properties": {
+        "verdict": { "$ref": "#/$defs/PersonaGuardVerdict" },
+        "shadowVerdict": { "$ref": "#/$defs/PersonaGuardVerdict" },
+        "categories": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PersonaGuardCategory" },
+          "maxItems": 11,
+          "uniqueItems": true
+        },
+        "ruleIds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PersonaGuardRuleId" },
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "attempts": { "type": "integer", "minimum": 0, "maximum": 2 },
+        "fallbackUsed": { "type": "boolean" },
+        "handoffRequired": { "type": "boolean" },
+        "guardMode": { "$ref": "#/$defs/PersonaGuardMode" },
+        "classifier": { "$ref": "#/$defs/PersonaGuardClassifier" },
+        "classifierFailed": { "type": "boolean" },
+        "latencyMs": { "type": "integer", "minimum": 0, "maximum": 60000 }
+      },
+      "required": ["verdict", "categories", "ruleIds", "attempts", "fallbackUsed", "handoffRequired", "guardMode", "classifier", "latencyMs"],
+      "additionalProperties": false
+    },
+    "PersonaGuardTestRequest": {
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 8000, "format": "unicode-text" },
+        "userText": { "type": "string", "maxLength": 2000, "format": "unicode-text" },
+        "profileKey": { "type": "string", "pattern": "^[a-z0-9_-]{1,80}$" }
+      },
+      "required": ["text"],
+      "additionalProperties": false
+    },
+    "PersonaGuardTestResponse": {
+      "type": "object",
+      "properties": {
+        "verdict": { "$ref": "#/$defs/PersonaGuardVerdict" },
+        "categories": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PersonaGuardCategory" },
+          "maxItems": 11,
+          "uniqueItems": true
+        },
+        "ruleIds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PersonaGuardRuleId" },
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "classifier": { "$ref": "#/$defs/PersonaGuardClassifier" },
+        "classifierFailed": { "type": "boolean" },
+        "latencyMs": { "type": "integer", "minimum": 0, "maximum": 60000 },
+        "mode": { "type": "string", "enum": ["assistant", "persona", "double", "hybrid"] },
+        "guardMode": { "$ref": "#/$defs/PersonaGuardMode" },
+        "enabled": { "type": "boolean" },
+        "guardEnabled": { "type": "boolean" },
+        "wouldBlock": { "type": "boolean" }
+      },
+      "required": ["verdict", "categories", "ruleIds", "classifier", "classifierFailed", "latencyMs", "mode", "guardMode", "enabled", "guardEnabled", "wouldBlock"],
+      "additionalProperties": false
+    },
+    "PersonaGuardEvent": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/Id" },
+        "generationId": {
+          "anyOf": [
+            { "type": "string", "minLength": 1, "maxLength": 256 },
+            { "type": "null" }
+          ]
+        },
+        "profileKey": { "type": "string", "pattern": "^[a-z0-9_-]{1,80}$" },
+        "mode": { "type": "string", "enum": ["assistant", "persona", "double", "hybrid"] },
+        "verdict": { "$ref": "#/$defs/PersonaGuardVerdict" },
+        "categories": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PersonaGuardCategory" },
+          "maxItems": 11,
+          "uniqueItems": true
+        },
+        "ruleIds": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PersonaGuardRuleId" },
+          "maxItems": 32,
+          "uniqueItems": true
+        },
+        "attempts": { "type": "integer", "minimum": 0, "maximum": 2 },
+        "classifier": { "$ref": "#/$defs/PersonaGuardClassifier" },
+        "classifierFailed": { "type": "boolean" },
+        "latencyMs": { "type": "integer", "minimum": 0, "maximum": 60000 },
+        "textSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "excerpt": { "type": "string", "maxLength": 200, "format": "unicode-text" },
+        "guardMode": { "$ref": "#/$defs/PersonaGuardMode" },
+        "enforced": { "type": "boolean" },
+        "falsePositive": { "type": "boolean" },
+        "createdAt": { "$ref": "#/$defs/Timestamp" }
+      },
+      "required": ["id", "generationId", "profileKey", "mode", "verdict", "categories", "ruleIds", "attempts", "classifier", "classifierFailed", "latencyMs", "textSha256", "excerpt", "guardMode", "enforced", "falsePositive", "createdAt"],
+      "additionalProperties": false
+    },
+    "PersonaGuardEventsQuery": {
+      "type": "object",
+      "properties": {
+        "cursor": { "$ref": "#/$defs/PageCursor" },
+        "limit": { "$ref": "#/$defs/PageLimit" }
+      },
+      "additionalProperties": false
+    },
+    "PersonaGuardEventsResponse": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PersonaGuardEvent" },
+          "maxItems": 100
+        },
+        "nextCursor": {
+          "anyOf": [
+            { "$ref": "#/$defs/PageCursor" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": ["items", "nextCursor"],
+      "additionalProperties": false
+    },
+    "PersonaGuardEventPatchRequest": {
+      "type": "object",
+      "properties": {
+        "falsePositive": { "type": "boolean" }
+      },
+      "required": ["falsePositive"],
+      "additionalProperties": false
+    },
+    "PersonaGuardStatsResponse": {
+      "type": "object",
+      "properties": {
+        "personaEnabled": { "type": "boolean" },
+        "guardEnabled": { "type": "boolean" },
+        "guardMode": { "$ref": "#/$defs/PersonaGuardMode" },
+        "classifierPolicy": { "type": "string", "enum": ["off", "on_suspicion", "always"] },
+        "retentionDays": { "type": "integer", "minimum": 7, "maximum": 180 },
+        "total": { "type": "integer", "minimum": 0 },
+        "allow": { "type": "integer", "minimum": 0 },
+        "rewritten": { "type": "integer", "minimum": 0 },
+        "regenerated": { "type": "integer", "minimum": 0 },
+        "fallback": { "type": "integer", "minimum": 0 },
+        "handoff": { "type": "integer", "minimum": 0 },
+        "blocked": { "type": "integer", "minimum": 0 },
+        "falsePositiveReported": { "type": "integer", "minimum": 0 },
+        "falsePositiveRate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "latencyP50Ms": {
+          "anyOf": [
+            { "type": "integer", "minimum": 0 },
+            { "type": "null" }
+          ]
+        },
+        "latencyP95Ms": {
+          "anyOf": [
+            { "type": "integer", "minimum": 0 },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": ["personaEnabled", "guardEnabled", "guardMode", "classifierPolicy", "retentionDays", "total", "allow", "rewritten", "regenerated", "fallback", "handoff", "blocked", "falsePositiveReported", "falsePositiveRate", "latencyP50Ms", "latencyP95Ms"],
+      "additionalProperties": false
+    },
     "AIProviderKind": {
       "type": "string",
       "enum": ["groq", "openrouter", "gemini", "openai", "anthropic", "openai_compatible"]

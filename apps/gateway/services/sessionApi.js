@@ -35,6 +35,10 @@ function capabilityFor(method, pathname) {
     if (method === 'PATCH' && pathname === '/v1/persona/policy') return 'admin:write';
     if (method === 'GET' && pathname === '/v1/persona/presets') return 'admin:write';
     if (method === 'GET' && pathname === '/v1/persona/audit') return 'admin:write';
+    if (method === 'POST' && pathname === '/v1/persona/guard/test') return 'admin:write';
+    if (method === 'GET' && pathname === '/v1/persona/guard/events') return 'admin:write';
+    if (method === 'PATCH' && /^\/v1\/persona\/guard\/events\/[^/]+$/.test(pathname)) return 'admin:write';
+    if (method === 'GET' && pathname === '/v1/persona/stats') return 'admin:write';
     if (pathname.startsWith('/v1/ai/')) return 'admin:write';
     return null;
 }

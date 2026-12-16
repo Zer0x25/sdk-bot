@@ -801,6 +801,18 @@ function getPersonaPolicy() { return personaRequest('GET', '/persona/policy'); }
 function patchPersonaPolicy(input, meta = {}) { return personaRequest('PATCH', '/persona/policy', input, meta); }
 function getPersonaPresets() { return personaRequest('GET', '/persona/presets'); }
 function getPersonaAudit() { return personaRequest('GET', '/persona/audit'); }
+function testPersonaGuard(input) { return personaRequest('POST', '/persona/guard/test', input, {}, 12000); }
+function getPersonaGuardEvents(params = {}) {
+    const search = new URLSearchParams();
+    if (params.cursor) search.set('cursor', String(params.cursor));
+    if (params.limit !== undefined) search.set('limit', String(params.limit));
+    const query = search.toString();
+    return personaRequest('GET', `/persona/guard/events${query ? `?${query}` : ''}`);
+}
+function setPersonaGuardFalsePositive(eventId, input, meta = {}) {
+    return personaRequest('PATCH', `/persona/guard/events/${encodeURIComponent(eventId)}`, input, meta);
+}
+function getPersonaStats() { return personaRequest('GET', '/persona/stats'); }
 
 const PERSONA_CONTEXT_CACHE_MS = 30_000;
 const PERSONA_CONTEXT_RETRY_MS = 5_000;
@@ -867,6 +879,10 @@ module.exports = {
     patchPersonaPolicy,
     getPersonaPresets,
     getPersonaAudit,
+    testPersonaGuard,
+    getPersonaGuardEvents,
+    setPersonaGuardFalsePositive,
+    getPersonaStats,
     getPersonaContextPolicy,
     _resetPersonaContextCacheForTests() {
         personaContextCache.value = null;

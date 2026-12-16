@@ -2,10 +2,13 @@
 
 Estado: **parcialmente implementada** (2026-12-16). P1 (política runtime,
 activadores, presets, API y página «Persona») está implementada con evidencia en
-[P1-PERSONA-POLITICA-RUNTIME.md](../P1-PERSONA-POLITICA-RUNTIME.md); P2-P5
-siguen como propuesta. Esta ADR fija las decisiones de arquitectura necesarias
-para [SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md). Mantiene
-ADR-001, ADR-002, ADR-003, ADR-004, ADR-005 y ADR-010.
+[P1-PERSONA-POLITICA-RUNTIME.md](../P1-PERSONA-POLITICA-RUNTIME.md). P2
+(guardia determinista + clasificador en sombra, eventos, métricas y consola)
+está implementada con evidencia en
+[P2-GUARDIA-SOMBRA.md](../P2-GUARDIA-SOMBRA.md); P3-P5 siguen como propuesta.
+Esta ADR fija las decisiones de arquitectura necesarias para
+[SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md). Mantiene ADR-001,
+ADR-002, ADR-003, ADR-004, ADR-005 y ADR-010.
 
 ## Contexto
 
@@ -126,6 +129,7 @@ guardia de salida.
 ## Referencias
 
 - [P1-PERSONA-POLITICA-RUNTIME.md](../P1-PERSONA-POLITICA-RUNTIME.md)
+- [P2-GUARDIA-SOMBRA.md](../P2-GUARDIA-SOMBRA.md)
 - [SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md)
 - [ADR-002 — Procesos y planos](002-procesos-y-planos.md)
 - [ADR-004 — Resiliencia de la interacción](004-resiliencia-interaccion.md)

@@ -223,12 +223,13 @@ def health_providers(snapshot: ProviderSnapshot | None = None) -> dict:
 
 
 def _openai_completion(provider: dict, model: str, messages: list[dict], timeout: float,
-                       audio: dict | None = None) -> str:
+                       audio: dict | None = None, max_output_tokens: int | None = None) -> str:
     payload: dict[str, Any] = {
         "model": model,
         "messages": messages,
         "stream": False,
     }
+    max_tokens = BRAIN_MAX_OUTPUT_TOKENS if max_output_tokens is None else max_output_tokens
     if audio is not None:
         # OpenAI-compatible audio input: fold the audio (input_audio) and the
         # real user text into a single user turn. When the trailing turn is
@@ -255,13 +256,13 @@ def _openai_completion(provider: dict, model: str, messages: list[dict], timeout
     if provider["kind"] == "openai":
         # OpenAI's Chat Completions API marks max_tokens deprecated and does not
         # accept sampling parameters for every model family.
-        if BRAIN_MAX_OUTPUT_TOKENS > 0:
-            payload["max_completion_tokens"] = BRAIN_MAX_OUTPUT_TOKENS
+        if max_tokens > 0:
+            payload["max_completion_tokens"] = max_tokens
     else:
         payload["temperature"] = BRAIN_TEMPERATURE
         payload["top_p"] = BRAIN_TOP_P
-        if BRAIN_MAX_OUTPUT_TOKENS > 0:
-            payload["max_tokens"] = BRAIN_MAX_OUTPUT_TOKENS
+        if max_tokens > 0:
+            payload["max_tokens"] = max_tokens
     headers = {"content-type": "application/json"}
     secret = resolve_secret(provider)
     if provider.get("auth", "bearer") == "bearer" and secret:
@@ -275,15 +276,17 @@ def _openai_completion(provider: dict, model: str, messages: list[dict], timeout
 
 
 def _anthropic_completion(provider: dict, model: str, system_instruction: str, message: str,
-                          memory_history: list[dict], timeout: float) -> str:
+                          memory_history: list[dict], timeout: float,
+                          max_output_tokens: int | None = None) -> str:
     messages = [
         {"role": "user" if item["role"] == "user" else "assistant", "content": item["content"]}
         for item in memory_history if item.get("role") in ("user", "assistant")
     ]
     messages.append({"role": "user", "content": message})
+    max_tokens = BRAIN_MAX_OUTPUT_TOKENS if max_output_tokens is None else max_output_tokens
     payload: dict[str, Any] = {
         "model": model,
-        "max_tokens": BRAIN_MAX_OUTPUT_TOKENS if BRAIN_MAX_OUTPUT_TOKENS > 0 else 4096,
+        "max_tokens": max_tokens if max_tokens > 0 else 4096,
         "system": system_instruction,
         "messages": messages,
     }
@@ -303,7 +306,8 @@ def _anthropic_completion(provider: dict, model: str, system_instruction: str, m
 
 
 def _gemini_completion(provider: dict, model: str, system_instruction: str, message: str,
-                       memory_history: list[dict], timeout: float, audio: dict | None = None) -> str:
+                       memory_history: list[dict], timeout: float, audio: dict | None = None,
+                       max_output_tokens: int | None = None) -> str:
     contents = []
     for item in memory_history:
         if item.get("role") in ("user", "assistant"):
@@ -319,8 +323,9 @@ def _gemini_completion(provider: dict, model: str, system_instruction: str, mess
         "temperature": BRAIN_TEMPERATURE,
         "topP": BRAIN_TOP_P,
     }
-    if BRAIN_MAX_OUTPUT_TOKENS > 0:
-        generation_config["maxOutputTokens"] = BRAIN_MAX_OUTPUT_TOKENS
+    max_tokens = BRAIN_MAX_OUTPUT_TOKENS if max_output_tokens is None else max_output_tokens
+    if max_tokens > 0:
+        generation_config["maxOutputTokens"] = max_tokens
     base, headers = _base_and_headers(provider)
     headers["content-type"] = "application/json"
     model_id = model.removeprefix("models/")
@@ -347,13 +352,15 @@ def _gemini_completion(provider: dict, model: str, system_instruction: str, mess
 
 def _invoke(provider: dict, model: str, messages: list[dict], timeout: float,
             system_instruction: str, message: str, memory_history: list[dict],
-            audio: dict | None = None) -> str:
+            audio: dict | None = None, max_output_tokens: int | None = None) -> str:
     if provider["kind"] == "anthropic":
         # Anthropic audio is not part of this probe's scope; text-only path.
-        return _anthropic_completion(provider, model, system_instruction, message, memory_history, timeout)
+        return _anthropic_completion(provider, model, system_instruction, message, memory_history,
+                                     timeout, max_output_tokens=max_output_tokens)
     if provider["kind"] == "gemini":
-        return _gemini_completion(provider, model, system_instruction, message, memory_history, timeout, audio)
-    return _openai_completion(provider, model, messages, timeout, audio)
+        return _gemini_completion(provider, model, system_instruction, message, memory_history,
+                                  timeout, audio, max_output_tokens=max_output_tokens)
+    return _openai_completion(provider, model, messages, timeout, audio, max_output_tokens=max_output_tokens)
 
 
 def _reference_audio() -> dict:
@@ -390,15 +397,17 @@ def _reference_audio() -> dict:
 
 async def call_provider(snapshot: ProviderSnapshot, provider: dict, model: str, messages: list[dict],
                         system_instruction: str, message: str, memory_history: list[dict],
-                        started: float, audio: dict | None = None) -> str:
+                        started: float, audio: dict | None = None,
+                        max_output_tokens: int | None = None) -> str:
     remaining = snapshot.deadline_ms / 1000 - (time.monotonic() - started)
     if remaining <= 0:
         raise TimeoutError("DEADLINE_EXCEEDED")
     timeout = min(provider["timeoutMs"] / 1000, remaining)
-    task = asyncio.to_thread(
-        functools.partial(_invoke, provider, model, messages, timeout,
-                          system_instruction, message, memory_history, audio)
-    )
+    invoke_args = (provider, model, messages, timeout,
+                   system_instruction, message, memory_history, audio)
+    if max_output_tokens is not None:
+        invoke_args = (*invoke_args, max_output_tokens)
+    task = asyncio.to_thread(functools.partial(_invoke, *invoke_args))
     result = await asyncio.wait_for(task, timeout=timeout + 0.5)
     if not isinstance(result, str) or not result.strip():
         raise ProviderConfigError("EMPTY_PROVIDER_RESPONSE")
@@ -428,13 +437,21 @@ async def probe_audio(provider: dict, model: str) -> dict:
 
 async def generate_ai_response(system_instruction: str, message: str, memory_history: list,
                                user_id: str, store: ProviderStore | None = None,
-                               audio: dict | None = None) -> tuple[str, str, list]:
+                               audio: dict | None = None, *, max_output_tokens: int | None = None,
+                               deadline_ms_override: int | None = None) -> tuple[str, str, list]:
     snapshot = build_snapshot(store)
-    return await generate_with_snapshot(snapshot, system_instruction, message, memory_history, audio)
+    if deadline_ms_override is not None:
+        if isinstance(deadline_ms_override, bool) or not isinstance(deadline_ms_override, (int, float)):
+            raise ValueError("INVALID_DEADLINE")
+        limited = max(500, min(snapshot.deadline_ms, int(deadline_ms_override)))
+        snapshot = ProviderSnapshot(snapshot.providers, snapshot.cascade, limited, snapshot.source)
+    return await generate_with_snapshot(snapshot, system_instruction, message, memory_history, audio,
+                                        max_output_tokens=max_output_tokens)
 
 
 async def generate_with_snapshot(snapshot: ProviderSnapshot, system_instruction: str, message: str,
-                                 memory_history: list, audio: dict | None = None) -> tuple[str, str, list]:
+                                 memory_history: list, audio: dict | None = None, *,
+                                 max_output_tokens: int | None = None) -> tuple[str, str, list]:
     messages = [{"role": "system", "content": system_instruction}]
     messages.extend(memory_history)
     messages.append({"role": "user", "content": message})
@@ -447,7 +464,8 @@ async def generate_with_snapshot(snapshot: ProviderSnapshot, system_instruction:
             continue
         try:
             text = await call_provider(snapshot, provider, entry["modelId"], messages,
-                                       system_instruction, message, memory_history, started, audio)
+                                       system_instruction, message, memory_history, started, audio,
+                                       max_output_tokens=max_output_tokens)
             label = f"{provider['name']} ({entry['modelId']})"
             history = [*memory_history,
                        {"role": "user", "content": message},

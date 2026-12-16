@@ -19,6 +19,11 @@ from persona import (
     PersonaVersionConflict,
     presets,
 )
+from persona_guard import (
+    GuardInputError,
+    validate_event_id,
+    validate_events_query,
+)
 
 MAX_BODY_BYTES = 65_536
 _REASONS = {
@@ -36,11 +41,18 @@ _REASONS = {
 }
 
 
-def create_persona_router(get_store) -> APIRouter:
+def create_persona_router(get_store, guard_ops=None) -> APIRouter:
     router = APIRouter()
+    guard_ops = guard_ops or {}
 
     def _store():
         return get_store()
+
+    def _guard_operation(name: str):
+        operation = guard_ops.get(name)
+        if operation is None:
+            raise HTTPException(status_code=503, detail={"code": "PERSONA_GUARD_UNAVAILABLE"})
+        return operation
 
     def _context(request: Request) -> tuple[str, str]:
         production = os.getenv("NODE_ENV") == "production"
@@ -113,5 +125,73 @@ def create_persona_router(get_store) -> APIRouter:
         except PersonaPolicyError as error:
             raise _error(error) from None
         return {"items": items}
+
+    def _guard_input_error(error: GuardInputError) -> HTTPException:
+        fields = error.fields or [{"field": "body", "reason": "Solicitud inválida."}]
+        return HTTPException(status_code=422, detail={"code": error.code, "fields": fields})
+
+    @router.post("/persona/guard/test")
+    async def test_persona_guard(request: Request):
+        _context(request)
+        operation = _guard_operation("test")
+        body = await _body(request)
+        try:
+            result = await operation(body)
+        except GuardInputError as error:
+            raise _guard_input_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+        return result
+
+    @router.get("/persona/guard/events")
+    def list_persona_guard_events(request: Request):
+        _context(request)
+        operation = _guard_operation("events")
+        pairs = request.query_params.multi_items()
+        keys = [key for key, _value in pairs]
+        if any(key not in ("limit", "cursor") for key in keys) or len(keys) != len(set(keys)):
+            raise HTTPException(status_code=422, detail={
+                "code": "INVALID_QUERY",
+                "fields": [{"field": "query", "reason": "Parámetro no permitido o duplicado."}],
+            })
+        try:
+            limit, cursor = validate_events_query(
+                request.query_params.get("limit"), request.query_params.get("cursor")
+            )
+            return operation(limit, cursor)
+        except GuardInputError as error:
+            raise _guard_input_error(error) from None
+        except ValueError:
+            raise HTTPException(status_code=422, detail={
+                "code": "INVALID_CURSOR",
+                "fields": [{"field": "cursor", "reason": "Cursor inválido."}],
+            }) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.patch("/persona/guard/events/{event_id}")
+    async def update_persona_guard_event(request: Request, event_id: str):
+        actor, request_id = _context(request)
+        operation = _guard_operation("mark_false_positive")
+        body = await _body(request)
+        try:
+            validated_id = validate_event_id(event_id)
+            result = operation(validated_id, body, actor, request_id)
+        except GuardInputError as error:
+            raise _guard_input_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+        if result is None:
+            raise HTTPException(status_code=404, detail={"code": "NOT_FOUND"})
+        return result
+
+    @router.get("/persona/stats")
+    def get_persona_stats(request: Request):
+        _context(request)
+        operation = _guard_operation("stats")
+        try:
+            return operation()
+        except PersonaPolicyError as error:
+            raise _error(error) from None
 
     return router

@@ -19,5 +19,8 @@ def safe_log(msg: str):
 
 
 async def generate_ai_response(system_instruction: str, message: str, memory_history: list, user_id: str,
-                               audio: dict | None = None):
-    return await _generate_response(system_instruction, message, memory_history, user_id, audio=audio)
+                               audio: dict | None = None, *, max_output_tokens: int | None = None,
+                               deadline_ms_override: int | None = None):
+    return await _generate_response(system_instruction, message, memory_history, user_id, audio=audio,
+                                    max_output_tokens=max_output_tokens,
+                                    deadline_ms_override=deadline_ms_override)

@@ -1280,6 +1280,83 @@
         }
       }
     },
+    "/persona/guard/test": {
+      "post": {
+        "operationId": "testPersonaGuard",
+        "description": "Evalúa un texto con el motor de guardia sin enviar mensajes ni registrar eventos; requiere admin:write.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaGuardTestRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Veredicto, categorías, reglas y latencia de la evaluación.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaGuardTestResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/guard/events": {
+      "get": {
+        "operationId": "listPersonaGuardEvents",
+        "description": "Eventos auditados de la guardia paginados, sin texto completo; requiere admin:write.",
+        "parameters": [
+          { "name": "cursor", "in": "query", "required": false, "schema": { "$ref": "./schema.json#/$defs/PersonaGuardEventsQuery/properties/cursor" } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "$ref": "./schema.json#/$defs/PersonaGuardEventsQuery/properties/limit" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de eventos de guardia.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaGuardEventsResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/guard/events/{eventId}": {
+      "parameters": [{ "name": "eventId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/Id" } }],
+      "patch": {
+        "operationId": "updatePersonaGuardEvent",
+        "description": "Marca o desmarca un evento como falso positivo reportado; no cambia la política; requiere admin:write.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaGuardEventPatchRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Evento actualizado.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaGuardEvent" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/stats": {
+      "get": {
+        "operationId": "getPersonaStats",
+        "description": "Métricas agregadas de la guardia y falsos positivos reportados; requiere admin:write.",
+        "responses": {
+          "200": {
+            "description": "Estadísticas de guardia.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaGuardStatsResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
     "/ai/config": {
       "get": {
         "operationId": "getAiConfig",
@@ -1796,6 +1873,19 @@
       "PersonaPresetValue": { "$ref": "./schema.json#/$defs/PersonaPresetValue" },
       "PersonaPreset": { "$ref": "./schema.json#/$defs/PersonaPreset" },
       "PersonaPresetsResponse": { "$ref": "./schema.json#/$defs/PersonaPresetsResponse" },
+      "PersonaGuardVerdict": { "$ref": "./schema.json#/$defs/PersonaGuardVerdict" },
+      "PersonaGuardMode": { "$ref": "./schema.json#/$defs/PersonaGuardMode" },
+      "PersonaGuardCategory": { "$ref": "./schema.json#/$defs/PersonaGuardCategory" },
+      "PersonaGuardClassifier": { "$ref": "./schema.json#/$defs/PersonaGuardClassifier" },
+      "PersonaGuardRuleId": { "$ref": "./schema.json#/$defs/PersonaGuardRuleId" },
+      "PersonaGuardInfo": { "$ref": "./schema.json#/$defs/PersonaGuardInfo" },
+      "PersonaGuardTestRequest": { "$ref": "./schema.json#/$defs/PersonaGuardTestRequest" },
+      "PersonaGuardTestResponse": { "$ref": "./schema.json#/$defs/PersonaGuardTestResponse" },
+      "PersonaGuardEvent": { "$ref": "./schema.json#/$defs/PersonaGuardEvent" },
+      "PersonaGuardEventsQuery": { "$ref": "./schema.json#/$defs/PersonaGuardEventsQuery" },
+      "PersonaGuardEventsResponse": { "$ref": "./schema.json#/$defs/PersonaGuardEventsResponse" },
+      "PersonaGuardEventPatchRequest": { "$ref": "./schema.json#/$defs/PersonaGuardEventPatchRequest" },
+      "PersonaGuardStatsResponse": { "$ref": "./schema.json#/$defs/PersonaGuardStatsResponse" },
       "AIProviderKind": { "$ref": "./schema.json#/$defs/AIProviderKind" },
       "AISecret": { "$ref": "./schema.json#/$defs/AISecret" },
       "AIProviderInput": { "$ref": "./schema.json#/$defs/AIProviderInput" },
