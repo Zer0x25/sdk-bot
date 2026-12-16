@@ -1216,6 +1216,70 @@
         }
       }
     },
+    "/persona/policy": {
+      "get": {
+        "operationId": "getPersonaPolicy",
+        "description": "Política runtime de persona con valores efectivos, origen y versión; requiere admin:write.",
+        "responses": {
+          "200": {
+            "description": "Política de persona efectiva y versión.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaPolicyResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      },
+      "patch": {
+        "operationId": "patchPersonaPolicy",
+        "description": "Actualiza activadores, modo, límites y guardia en runtime con expectedVersion y validación atómica.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaPolicyPatchRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Política efectiva tras el cambio.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaPolicyResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/presets": {
+      "get": {
+        "operationId": "getPersonaPresets",
+        "description": "Presets de persona con valores propuestos; requiere admin:write.",
+        "responses": {
+          "200": {
+            "description": "Presets de persona disponibles.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaPresetsResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/audit": {
+      "get": {
+        "operationId": "getPersonaPolicyAudit",
+        "description": "Historial de cambios de la política de persona; requiere admin:write.",
+        "responses": {
+          "200": {
+            "description": "Entradas de auditoría de persona.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaPolicyAuditResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
     "/ai/config": {
       "get": {
         "operationId": "getAiConfig",
@@ -1721,6 +1785,17 @@
       "ConfigAuditResponse": {
         "$ref": "./schema.json#/$defs/ConfigAuditResponse"
       },
+      "PersonaPolicySource": { "$ref": "./schema.json#/$defs/PersonaPolicySource" },
+      "PersonaPolicyValue": { "$ref": "./schema.json#/$defs/PersonaPolicyValue" },
+      "PersonaPolicyOption": { "$ref": "./schema.json#/$defs/PersonaPolicyOption" },
+      "PersonaPolicyItem": { "$ref": "./schema.json#/$defs/PersonaPolicyItem" },
+      "PersonaPolicyResponse": { "$ref": "./schema.json#/$defs/PersonaPolicyResponse" },
+      "PersonaPolicyPatchRequest": { "$ref": "./schema.json#/$defs/PersonaPolicyPatchRequest" },
+      "PersonaPolicyAuditEntry": { "$ref": "./schema.json#/$defs/PersonaPolicyAuditEntry" },
+      "PersonaPolicyAuditResponse": { "$ref": "./schema.json#/$defs/PersonaPolicyAuditResponse" },
+      "PersonaPresetValue": { "$ref": "./schema.json#/$defs/PersonaPresetValue" },
+      "PersonaPreset": { "$ref": "./schema.json#/$defs/PersonaPreset" },
+      "PersonaPresetsResponse": { "$ref": "./schema.json#/$defs/PersonaPresetsResponse" },
       "AIProviderKind": { "$ref": "./schema.json#/$defs/AIProviderKind" },
       "AISecret": { "$ref": "./schema.json#/$defs/AISecret" },
       "AIProviderInput": { "$ref": "./schema.json#/$defs/AIProviderInput" },

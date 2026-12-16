@@ -615,6 +615,21 @@ intención ni se toman sus checkboxes como evidencia:
   explícito; no forman parte de las verificaciones de esta sesión documental.
 - La seguridad del panel existente se conserva y se amplía en Fases 1 y 3.
 
+## Persona virtual — P1 implementada
+
+Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
+[ADR-011](adr/011-persona-virtual.md). Evidencia:
+[P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md).
+
+- [x] P1: política runtime versionada en el Brain, activadores y modo editables en
+  caliente desde la página «Persona», validación atómica, auditoría, presets,
+  límites efectivos de contexto/memoria y API firmada con `admin:write`. Las
+  variables de entorno son semilla, no bloqueo de la UI.
+- [ ] P2/P3: guardia OOC determinista/clasificador, regeneración, fallback y
+  handoff; `persona.guard.*` ya se guarda y audita.
+- [ ] P4: wiki general y curación; `persona.memory.general.enabled` y
+  `persona.memory.curation.enabled` ya se guardan.
+
 ## U4 — Configuración y proveedores
 
 - [x] U4a/U4b: tunables validados y pantalla de Ajustes con presets; ver

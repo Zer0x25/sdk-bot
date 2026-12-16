@@ -244,11 +244,16 @@ async function processAIChat(textMessage, remoteJid, metadata, adapter, opts = {
             throw Object.assign(new Error('AI_CONTEXT_SOURCE_REQUIRED'), { code: 'AI_CONTEXT_SOURCE_REQUIRED' });
         }
         if (explicitContext) {
+            const personaContext = await getPersonaContextPolicy();
+            const contextMaxMessages = personaContext?.context?.maxMessages;
+            const contextLimit = Number.isInteger(contextMaxMessages) && contextMaxMessages > 0 && contextMaxMessages <= 1000
+                ? contextMaxMessages : undefined;
             const context = await adapter.archive.aiContext({
                 conversationId: opts.controlSnapshot.conversationId,
                 expectedContextVersion: opts.controlSnapshot.contextVersion,
                 throughMessageId: sourceMessageIds[sourceMessageIds.length - 1],
-                excludeMessageIds: sourceMessageIds, excludeGenerationId: generationId
+                excludeMessageIds: sourceMessageIds, excludeGenerationId: generationId,
+                ...(contextLimit ? { limit: contextLimit } : {})
             });
             if (!context || !context.throughMessageId) throw Object.assign(new Error('AI_CONTEXT_ANCHOR_MISSING'), { code: 'AI_CONTEXT_ANCHOR_MISSING' });
             contextVersion = context.contextVersion;
@@ -761,6 +766,72 @@ function probeAiAudio(providerId, modelId) {
     return aiRequest('POST', `/ai/providers/${encodeURIComponent(providerId)}/audio-probe`, { modelId }, 90000);
 }
 
+// ---------------------------------------------------------------------------
+// P1 — Política runtime de persona. El panel habla con el Gateway; el Brain
+// conserva la autoridad y la auditoría. El Gateway solo cachea los límites de
+// contexto del archivo para no consultar la política en cada turno.
+// ---------------------------------------------------------------------------
+async function personaRequest(method, path, body, meta = {}, timeoutMs = 10000) {
+    const headers = authHeaders({ accept: 'application/json' });
+    if (meta.actorId) headers['x-admin-actor'] = String(meta.actorId).slice(0, 128);
+    if (meta.requestId) headers['x-request-id'] = String(meta.requestId).slice(0, 128);
+    const init = { method, headers, signal: AbortSignal.timeout(timeoutMs) };
+    if (body !== undefined) {
+        headers['content-type'] = 'application/json';
+        init.body = JSON.stringify(body);
+    }
+    const response = await fetch(`${BRAIN_API_BASE}${path}`, init);
+    let payload;
+    try { payload = await response.json(); }
+    catch { payload = {}; }
+    if (!response.ok) {
+        const detail = payload && typeof payload.detail === 'object' ? payload.detail : {};
+        const err = /** @type {Error & {status?: number, code?: string, currentVersion?: number, fields?: any[]}} */ (
+            new Error(typeof detail.code === 'string' ? detail.code : 'BRAIN_PERSONA_ERROR'));
+        err.status = response.status;
+        err.code = detail.code;
+        err.currentVersion = detail.currentVersion;
+        err.fields = Array.isArray(detail.fields) ? detail.fields : undefined;
+        throw err;
+    }
+    return payload;
+}
+
+function getPersonaPolicy() { return personaRequest('GET', '/persona/policy'); }
+function patchPersonaPolicy(input, meta = {}) { return personaRequest('PATCH', '/persona/policy', input, meta); }
+function getPersonaPresets() { return personaRequest('GET', '/persona/presets'); }
+function getPersonaAudit() { return personaRequest('GET', '/persona/audit'); }
+
+const PERSONA_CONTEXT_CACHE_MS = 30_000;
+const PERSONA_CONTEXT_RETRY_MS = 5_000;
+/** @type {{ value: any, at: number, attemptedAt: number }} */
+const personaContextCache = { value: null, at: 0, attemptedAt: 0 };
+
+async function getPersonaContextPolicy() {
+    const now = Date.now();
+    if (personaContextCache.value && now - personaContextCache.at < PERSONA_CONTEXT_CACHE_MS) {
+        return personaContextCache.value;
+    }
+    if (now - personaContextCache.attemptedAt < PERSONA_CONTEXT_RETRY_MS) {
+        return personaContextCache.value;
+    }
+    personaContextCache.attemptedAt = now;
+    try {
+        const response = await fetch(`${BRAIN_API_BASE}/persona/policy/context`, {
+            method: 'GET', headers: authHeaders({ accept: 'application/json' }),
+            signal: AbortSignal.timeout(2000)
+        });
+        if (!response.ok) throw new Error('PERSONA_CONTEXT_UNAVAILABLE');
+        const payload = await response.json();
+        if (!payload || typeof payload !== 'object') throw new Error('PERSONA_CONTEXT_INVALID');
+        personaContextCache.value = payload;
+        personaContextCache.at = Date.now();
+        return payload;
+    } catch {
+        return personaContextCache.value;
+    }
+}
+
 module.exports = {
     processAIChat,
     requestConversationAssistance,
@@ -791,5 +862,15 @@ module.exports = {
     testAiProvider,
     getAiAudit,
     getAiAudioCapabilities,
-    probeAiAudio
+    probeAiAudio,
+    getPersonaPolicy,
+    patchPersonaPolicy,
+    getPersonaPresets,
+    getPersonaAudit,
+    getPersonaContextPolicy,
+    _resetPersonaContextCacheForTests() {
+        personaContextCache.value = null;
+        personaContextCache.at = 0;
+        personaContextCache.attemptedAt = 0;
+    }
 };

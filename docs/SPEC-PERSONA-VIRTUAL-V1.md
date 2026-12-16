@@ -1,11 +1,12 @@
 # SPEC-PERSONA-VIRTUAL-V1 — Persona conversacional, doble digital y guardia de fantasía
 
-Fecha: 2026-12-16. Estado: **propuesta, no implementada**. Esta spec no declara
-ninguna capacidad visible al usuario; describe el contrato que debe existir antes
-de implementar. Requiere la decisión de arquitectura
-[ADR-011](adr/011-persona-virtual.md) porque amplía el contrato de
-`GenerateReply`, introduce política runtime en el Brain y añade un filtro de
-salida antes del envío.
+Fecha: 2026-12-16. Estado: **P1 implementada; P2-P5 propuestas**. La política
+runtime, los activadores, presets y la página «Persona» están implementados y
+probados; ver [P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md).
+La guardia OOC efectiva, la wiki general y la curación siguen como propuesta.
+Requiere la decisión de arquitectura [ADR-011](adr/011-persona-virtual.md) porque
+amplía el contrato de `GenerateReply`, introduce política runtime en el Brain y
+añade un filtro de salida antes del envío.
 
 Complementa [ARCHITECTURE.md](ARCHITECTURE.md), [ADR-002](adr/002-procesos-y-planos.md),
 [ADR-004](adr/004-resiliencia-interaccion.md), [ADR-005](adr/005-plataforma-conversaciones.md),
@@ -212,57 +213,70 @@ Reglas:
 1. **Soft limits editables; hard ceilings visibles.** La UI puede cambiar el
    contexto, la memoria y la guardia dentro de rangos seguros; no puede superar
    la ventana del proveedor, la retención del archivo ni las reglas de seguridad.
-2. **Una página, dos autoridades.** El Brain es autoridad de persona, guardia y
-   memoria; el Gateway es autoridad de contexto de archivo, burbujas y tiempos.
-   El panel ofrece una vista agregada y escribe en la autoridad correspondiente.
-3. **Precedencia explícita:** `process.env` > política runtime > `.env.tuning` >
-   default. Si una variable de entorno fija un valor, la UI lo muestra como
-   bloqueado y no finge que el cambio se aplicó.
+2. **Una página, una autoridad de política.** El Brain es autoridad de la
+   política de persona, activadores, límites, memoria y guardia. El Gateway
+   conserva la ejecución del contexto de archivo, la entrega y el transporte y
+   consume la política efectiva mediante `/persona/policy/context` (caché corta,
+   último valor conocido si falla). El panel ofrece la página “Persona” y habla
+   solo con el Gateway.
+3. **Precedencia explícita:** política runtime > semilla de entorno/.env.tuning
+   > default. Las variables como `BRAIN_PERSONA_ENABLED=0` aportan el valor
+   inicial cuando no hay un valor guardado en runtime; un cambio desde la UI las
+   reemplaza en caliente y persiste tras reiniciar. «Restaurar» elimina ese
+   override y vuelve a la semilla o al predeterminado. La UI muestra el origen
+   efectivo y nunca finge un cambio que no se aplicó.
 4. **Sin reinicio para política.** Los cambios de contexto, memoria, guardia y
    salida aplican al siguiente turno. Solo los límites de transporte/proveedor
-   pueden exigir reinicio, y la UI lo marca con `restartRequired`.
+   pueden exigir reinicio, y la UI los marca con `restartRequired`.
 5. **Validación atómica.** Un PATCH con una clave inválida no aplica ninguna.
 6. **Versión y auditoría.** Toda escritura lleva `expectedVersion`, actor,
    timestamp y diff; un conflicto devuelve 409 y no pisa cambios.
 7. **Costo visible.** La UI estima el impacto de tokens/llamadas antes de
    guardar; un límite alto muestra advertencia, no solo un número.
 
-### 6.2 Catálogo propuesto
+### 6.2 Catálogo
 
-Estos valores son **puntos de partida propuestos**, no valores activos. Se
-calibran con la evaluación de la fase.
+Estos valores son los defaults implementados en P1. La UI puede editar todos
+dentro de su rango; los que dependen del modo se recalculan si no tienen
+override explícito.
 
 | Clave lógica | Default | Rango editable | Autoridad | Reinicio |
 |---|---:|---:|---|---|
-| `persona.context.max_messages` | 300 | 20–1000 | Gateway | No |
-| `persona.context.max_tokens` | 5000 | 1000–64000 | Brain | No |
-| `persona.context.window_hours` | 168 | 1–2160 | Gateway | No |
-| `persona.memory.live_tokens` | 500 | 200–2000 | Brain | No |
-| `persona.memory.facts_per_contact` | 500 | 50–5000 | Brain | No |
-| `persona.memory.facts_per_category` | 200 | 20–1000 | Brain | No |
-| `persona.memory.general_facts` | 200 | 20–1000 | Brain | No |
-| `persona.memory.revisions_kept` | 8 | 1–32 | Brain | No |
-| `persona.output.max_bubbles` | 6 | 1–12 | Gateway | No |
-| `persona.output.max_chars_per_bubble` | 220 | 50–1000 | Gateway | No |
+| `persona.enabled` | false | bool (semilla `BRAIN_PERSONA_ENABLED`) | Brain | No |
+| `persona.mode` | `assistant` | `assistant\|persona\|double\|hybrid` | Brain | No |
+| `persona.disclosure` | según modo | `always\|on_direct_question\|never_except_safety` | Brain | No |
+| `persona.double.consent` | false | bool | Brain | No |
+| `persona.double.legal_review` | false | bool | Brain | No |
 | `persona.guard.enabled` | false | bool | Brain | No |
 | `persona.guard.mode` | `shadow` | `shadow\|enforce` | Brain | No |
 | `persona.guard.strictness` | `medium` | `low\|medium\|high` | Brain | No |
 | `persona.guard.classifier` | `on_suspicion` | `off\|on_suspicion\|always` | Brain | No |
 | `persona.guard.max_regenerations` | 1 | 0–2 | Brain | No |
 | `persona.guard.fallback` | `in_character` | `in_character\|handoff\|silence` | Brain | No |
-| `persona.guard.disclosure` | por perfil | `always\|on_direct_question\|never_except_safety` | Brain | No |
 | `persona.guard.timeout_ms` | 2500 | 500–5000 | Brain | No |
 | `persona.guard.events_retention_days` | 90 | 7–180 | Brain | No |
-| `persona.cost.max_model_calls_per_turn` | 4 | 1–5 | Brain | No |
+| `persona.context.max_messages` | 300 | 20–1000 | Brain (Gateway lo consume) | No |
+| `persona.context.max_tokens` | 5000 | 1000–64000 | Brain | No |
+| `persona.context.window_hours` | 168 | 1–2160 | Brain | No |
+| `persona.memory.enabled` | false | bool (semilla `BRAIN_CONTEXT_ENABLED`) | Brain | No |
+| `persona.memory.general.enabled` | false | bool | Brain | No |
+| `persona.memory.live_tokens` | 500 | 200–2000 | Brain | No |
+| `persona.memory.facts_per_contact` | 500 | 50–5000 | Brain | No |
+| `persona.memory.facts_per_category` | 200 | 20–1000 | Brain | No |
+| `persona.memory.general_facts` | 200 | 20–1000 | Brain | No |
+| `persona.memory.revisions_kept` | 8 | 1–32 | Brain | No |
 | `persona.memory.curation.enabled` | false | bool | Brain | No |
 | `persona.memory.curation.hour` | 3 | 0–23 | Brain | No |
 | `persona.memory.curation.quota_threshold` | 80 | 50–95 | Brain | No |
 | `persona.memory.curation.retention_days` | 180 | 30–720 | Brain | No |
+| `persona.cost.max_model_calls_per_turn` | 4 | 1–5 | Brain | No |
 
 Notas:
 
-- `context.max_messages` hoy está limitado a 500 en `aiContext.js`; subirlo a
-  1000 exige migración de contrato y prueba de rendimiento.
+- `context.max_messages` ya se aplica al contexto del archivo desde el Gateway
+  con límite máximo 1000 en `aiContext.js`, y el Brain también recorta el
+  contexto explícito. El límite efectivo nunca supera los 500 mensajes del
+  contrato de `GenerateReply`.
 - `context.max_tokens` tiene techo duro aprobado de **64.000 tokens**; nunca
   puede superar la ventana declarada del modelo activo menos la reserva de
   salida. La validación consulta el registro de proveedores y el límite efectivo
@@ -276,12 +290,15 @@ Notas:
 - `guard.events_retention_days` es la retención de `persona_guard_events`; su
   default aprobado es 90 días y el techo editable es 180. No afecta a la
   memoria ni al archivo operativo.
+- Los límites de entrega (tamaño de globo y ritmo) siguen en Ajustes
+  (`GATEWAY_BUBBLE_MAX_CHARS` y claves de `humanSim`). `max_bubbles` no forma
+  parte de P1.
 
-Con `BRAIN_PERSONA_ENABLED=0`, todas las claves de guardia y memoria general
-quedan inertes: la UI puede editarlas y auditar el cambio, pero el turno sigue
-exactamente el comportamiento actual. `persona.guard.enabled` se enciende en P3
-y `persona.memory.curation.enabled` en P4; hasta entonces sus defaults son
-`false`.
+En P1, con `persona.enabled=false` el bloque de identidad no se añade y el
+comportamiento de prompt es el actual; los límites de contexto/memoria siguen
+siendo editables y aplican al siguiente turno. `persona.guard.enabled` y
+`persona.memory.curation.enabled` se guardan y auditan ya, pero su ejecución
+efectiva llega en P2/P3 y P4 respectivamente.
 
 ### 6.3 Presets
 
@@ -299,19 +316,17 @@ mensual configurado.
 ### 6.4 Dónde vive la política
 
 - **Brain:** `brain/persona_policy.json` (runtime, no versionado) con versión,
-  límites, perfiles y política de guardia. El Brain lo lee en cada turno o lo
-  recarga por `mtime`; la política efectiva se incluye en la generación para
-  auditoría.
-- **Brain:** `brain/profiles/<key>.persona.json` (versionado) con la política
-  autoral del perfil.
-- **Gateway:** claves `PERSONA_*` en `configRegistry.js` para contexto de
-  archivo, burbujas y tiempos. Se suman a las claves existentes; no se mezclan
-  con secretos.
-- **Panel:** una página “Persona” que agrega ambas autoridades mediante
-  `/api/v1/persona/policy`. El PATCH se divide por autoridad; si una parte falla,
-  la UI muestra qué se aplicó y qué no. Para evitar estados parciales, la UI
-  guarda por secciones (contexto/entrega vs. memoria/guardia) con versiones
-  independientes.
+  valores y auditoría. La precedencia es runtime > semilla de
+  entorno/.env.tuning > default. El Brain lo aplica en cada turno; el archivo se
+  preserva en el reset de fábrica como configuración.
+- **Gateway:** no duplica la política. Expone `/v1/persona/*` con
+  `admin:write` y consume `/persona/policy/context` (caché de 30 s) para el
+  límite de mensajes del archivo. Los límites de entrega siguen en Ajustes.
+- **Panel:** una página “Persona” sobre `/api/v1/persona/*`: selector de modo,
+  activadores, límites, presets con vista previa, restauración y auditoría.
+- **Perfil:** el SOUL sigue siendo `brain/profiles/<key>.md`. El sidecar
+  `persona.json` por perfil queda para una fase posterior; P1 usa la política
+  runtime global y no cambia la asignación existente de perfiles.
 
 Esta división conserva ADR-002: el Gateway no escribe la memoria del Brain y el
 Brain no lee el archivo operativo.
@@ -700,7 +715,8 @@ Escenarios mínimos, en español e inglés:
    el panel y el siguiente turno usa el valor nuevo sin reiniciar el Brain.
 2. Un valor fuera de rango se rechaza atómicamente; no se aplica ninguna clave
    del lote.
-3. La UI muestra el origen efectivo y bloquea la edición si `process.env` manda.
+3. La UI muestra el origen efectivo y permite restaurar la semilla de entorno o
+   el predeterminado eliminando el override runtime.
 4. Con guardia en `enforce`, una respuesta “Soy una IA…” no llega al Gateway; se
    regenera o se usa fallback, y queda evento de auditoría.
 5. La pregunta directa sigue la política de divulgación configurada.
@@ -715,7 +731,7 @@ Escenarios mínimos, en español e inglés:
 | Fase | Entrega | Flag | Criterio de salida |
 |---|---|---|---|
 | P0 | Esta spec + ADR-011 + threat model | — | Revisión y aprobación. |
-| P1 | Política runtime, catálogo, presets, API y UI de límites | `BRAIN_PERSONA_ENABLED=0` | Límites editables sin cambio de comportamiento. |
+| P1 | Política runtime, catálogo, presets, API y UI de límites | Implementada; semilla `BRAIN_PERSONA_ENABLED=0` | Límites editables sin cambio de comportamiento; [evidencia](P1-PERSONA-POLITICA-RUNTIME.md). |
 | P2 | Guardia determinista + clasificador en shadow | `PERSONA_GUARD_MODE=shadow` | Evaluación y revisión de falsos positivos. |
 | P3 | Guardia enforce, fallback y handoff | `PERSONA_GUARD_MODE=enforce` | Aceptación de 13.4. |
 | P4 | Wiki general y curación | `PERSONA_GENERAL_MEMORY_ENABLED=0` | Spec de memoria general aprobada. |
@@ -723,10 +739,12 @@ Escenarios mínimos, en español e inglés:
 
 Rollback:
 
-- P1: borrar overrides runtime y volver a `.env.tuning`/defaults.
+- P1: usar «Restaurar» en la UI (o borrar los overrides runtime en
+  `brain/persona_policy.json`) para volver a `.env.tuning`/defaults.
 - P2/P3: `PERSONA_GUARD_MODE=shadow` o `off`; no se pierde la generación.
 - P4: desactivar memoria general; la memoria por contacto sigue.
-- Cualquier fase: `BRAIN_PERSONA_ENABLED=0` restaura el comportamiento actual.
+- Cualquier fase: `persona.enabled=false` desde la UI (o `BRAIN_PERSONA_ENABLED=0`
+  si no existe override runtime) restaura el comportamiento actual.
 
 ## 15. Riesgos y decisiones abiertas
 
@@ -772,6 +790,8 @@ Pendientes que no bloquean la aprobación de la spec:
 
 ## 16. Referencias
 
+- [P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md)
+- [ADR-011 — Persona virtual](adr/011-persona-virtual.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [ADR-002 — Procesos y planos](adr/002-procesos-y-planos.md)
 - [ADR-004 — Resiliencia de la interacción](adr/004-resiliencia-interaccion.md)

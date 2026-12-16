@@ -2858,6 +2858,151 @@
       "required": ["items"],
       "additionalProperties": false
     },
+    "PersonaPolicySource": {
+      "type": "string",
+      "enum": ["runtime", "env", "default", "derived"]
+    },
+    "PersonaPolicyValue": {
+      "anyOf": [
+        { "type": "number" },
+        { "type": "boolean" },
+        { "type": "string", "maxLength": 512 }
+      ]
+    },
+    "PersonaPolicyOption": {
+      "type": "object",
+      "properties": {
+        "value": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["value", "label"],
+      "additionalProperties": false
+    },
+    "PersonaPolicyItem": {
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "pattern": "^persona\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$", "maxLength": 128 },
+        "value": { "$ref": "#/$defs/PersonaPolicyValue" },
+        "defaultValue": { "$ref": "#/$defs/PersonaPolicyValue" },
+        "source": { "$ref": "#/$defs/PersonaPolicySource" },
+        "restartRequired": { "type": "boolean" },
+        "group": { "type": "string", "enum": ["activation", "identity", "context", "memory", "guard", "cost"] },
+        "kind": { "type": "string", "enum": ["boolean", "enum", "integer"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "hint": { "type": "string", "maxLength": 512 },
+        "unit": { "type": "string", "maxLength": 64 },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "integer": { "type": "boolean" },
+        "options": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/PersonaPolicyOption" }
+        },
+        "enum": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "maxLength": 128 }
+        }
+      },
+      "required": ["key", "value", "defaultValue", "source", "restartRequired", "group", "kind", "label", "description"],
+      "additionalProperties": false
+    },
+    "PersonaPolicyResponse": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "policyVersion": { "type": "integer", "minimum": 1 },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/PersonaPolicyItem" }, "maxItems": 100 }
+      },
+      "required": ["schemaVersion", "policyVersion", "items"],
+      "additionalProperties": false
+    },
+    "PersonaPolicyPatchRequest": {
+      "type": "object",
+      "properties": {
+        "expectedVersion": { "type": "integer", "minimum": 1 },
+        "updates": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": { "type": "string", "pattern": "^persona\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$", "maxLength": 128 },
+              "value": { "$ref": "#/$defs/PersonaPolicyValue" }
+            },
+            "required": ["key", "value"],
+            "additionalProperties": false
+          }
+        },
+        "resetKeys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": { "type": "string", "pattern": "^persona\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$", "maxLength": 128 }
+        }
+      },
+      "required": ["expectedVersion"],
+      "anyOf": [
+        { "required": ["updates"], "properties": { "updates": { "type": "array", "minItems": 1 } } },
+        { "required": ["resetKeys"], "properties": { "resetKeys": { "type": "array", "minItems": 1 } } }
+      ],
+      "additionalProperties": false
+    },
+    "PersonaPolicyAuditEntry": {
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 64 },
+        "key": { "type": "string", "maxLength": 128 },
+        "oldValue": { "$ref": "#/$defs/PersonaPolicyValue" },
+        "newValue": { "$ref": "#/$defs/PersonaPolicyValue" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "requestId": { "type": "string", "maxLength": 128 },
+        "version": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["actorId", "action", "key", "oldValue", "newValue", "timestamp", "requestId"],
+      "additionalProperties": false
+    },
+    "PersonaPolicyAuditResponse": {
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/PersonaPolicyAuditEntry" }, "maxItems": 500 }
+      },
+      "required": ["items"],
+      "additionalProperties": false
+    },
+    "PersonaPresetValue": {
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "pattern": "^persona\\.[a-z0-9_]+(\\.[a-z0-9_]+)*$", "maxLength": 128 },
+        "value": { "$ref": "#/$defs/PersonaPolicyValue" }
+      },
+      "required": ["key", "value"],
+      "additionalProperties": false
+    },
+    "PersonaPreset": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64 },
+        "label": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "values": { "type": "array", "items": { "$ref": "#/$defs/PersonaPresetValue" }, "minItems": 1, "maxItems": 100 }
+      },
+      "required": ["id", "label", "description", "values"],
+      "additionalProperties": false
+    },
+    "PersonaPresetsResponse": {
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/PersonaPreset" }, "maxItems": 20 }
+      },
+      "required": ["items"],
+      "additionalProperties": false
+    },
     "AIProviderKind": {
       "type": "string",
       "enum": ["groq", "openrouter", "gemini", "openai", "anthropic", "openai_compatible"]

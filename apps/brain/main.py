@@ -23,8 +23,6 @@ from config import (
 from context_memory import ContextMemoryError
 from memory import (
     CHARS_PER_TOKEN,
-    MAX_HISTORY_MESSAGES,
-    MAX_HISTORY_TOKENS,
     ResetEpochChanged,
     append_exchange,
     clear_history,
@@ -37,6 +35,7 @@ from memory import (
     context_snapshot,
     context_stats,
     current_reset_epoch,
+    effective_history_limits,
     ensure_generation_capacity,
     get_db_stats,
     get_generation,
@@ -61,6 +60,16 @@ from models import (
     ResetMemoryRequest,
     ResetStateRequest,
 )
+from persona import (
+    PersonaPolicyError,
+    persona_prompt_instructions,
+)
+from persona import (
+    default_store as default_persona_store,
+)
+from persona import (
+    memory_enabled as persona_memory_enabled,
+)
 from profiles import (
     build_system_prompt,
     delete_profile,
@@ -81,6 +90,7 @@ from provider_store import (
 )
 from providers import generate_ai_response, safe_log
 from routes_ai import create_ai_router
+from routes_persona import create_persona_router
 from singleton import (
     BRAIN_LOCK_FILE,
     BRAIN_PORT,
@@ -129,6 +139,7 @@ async def _lifespan(_app):
 
 app = FastAPI(title="SDK-Bot Brain API (Modular Multi-Provider Router)", lifespan=_lifespan)
 app.include_router(create_ai_router(lambda: AI_STORE, lambda: AUDIO_STORE))
+app.include_router(create_persona_router(default_persona_store))
 
 
 @app.exception_handler(ResetEpochChanged)
@@ -265,6 +276,7 @@ async def chat_endpoint(request: ChatRequest):
         system_instruction = f"{base_instruction}\n[Contexto de la Persona en WhatsApp: {', '.join(user_info_parts)}]"
     else:
         system_instruction = base_instruction
+    system_instruction = _apply_persona_instruction(system_instruction)
 
     bot_id = request.bot_id or "single"
     # /chat SIEMPRE usa el contexto completo (ventana global 7d / 5000 tok) para
@@ -318,8 +330,23 @@ def _system_instruction(request: ChatRequest) -> str:
     if request.is_business:
         user_info_parts.append("Tipo de Cuenta: Empresa/Business")
     if user_info_parts:
-        return f"{base_instruction}\n[Contexto de la Persona en WhatsApp: {', '.join(user_info_parts)}]"
-    return base_instruction
+        system_instruction = f"{base_instruction}\n[Contexto de la Persona en WhatsApp: {', '.join(user_info_parts)}]"
+    else:
+        system_instruction = base_instruction
+    return _apply_persona_instruction(system_instruction)
+
+
+def _apply_persona_instruction(system_instruction: str) -> str:
+    try:
+        block = persona_prompt_instructions(default_persona_store().effective_values())
+    except PersonaPolicyError as err:
+        safe_log(f"⚠️ Política de persona inválida ({type(err).__name__}); se usa solo el perfil.")
+        return system_instruction
+    return f"{system_instruction}\n\n{block}" if block else system_instruction
+
+
+def _context_memory_enabled() -> bool:
+    return persona_memory_enabled(bool(BRAIN_CONTEXT_ENABLED))
 
 
 def _explicit_history(context: list[ContextMessage]) -> list[dict[str, str]]:
@@ -333,10 +360,11 @@ def _explicit_history(context: list[ContextMessage]) -> list[dict[str, str]]:
     }
     history = [{"role": item.role, "content": f"[{labels[item.author_kind]}] {item.content}"}
                for item in context]
-    if MAX_HISTORY_MESSAGES > 0:
-        history = history[-MAX_HISTORY_MESSAGES:]
-    max_chars = MAX_HISTORY_TOKENS * CHARS_PER_TOKEN
-    while MAX_HISTORY_TOKENS > 0 and len(history) > 1 and sum(len(item["content"]) for item in history) > max_chars:
+    max_messages, max_tokens, _window_seconds = effective_history_limits()
+    if max_messages > 0:
+        history = history[-max_messages:]
+    max_chars = max_tokens * CHARS_PER_TOKEN
+    while max_tokens > 0 and len(history) > 1 and sum(len(item["content"]) for item in history) > max_chars:
         history.pop(0)
     return history
 
@@ -376,7 +404,7 @@ _MEMORY_BOT_RE = re.compile(r"^[A-Za-z0-9_.:-]+$")
 
 def _memory_scope_for(request: GenerateReplyRequest):
     """Alcance (bot, contacto) válido para memoria, o None si no aplica."""
-    if not BRAIN_CONTEXT_ENABLED:
+    if not _context_memory_enabled():
         return None
     contact_id = request.memory_contact_id or ""
     bot_id = request.memory_bot_id or request.bot_id or "single"
@@ -716,7 +744,7 @@ async def invalidate_generation_endpoint(request: InvalidateGenerationRequest):
 
 
 def _require_context_enabled():
-    if not BRAIN_CONTEXT_ENABLED:
+    if not _context_memory_enabled():
         raise HTTPException(status_code=503, detail="CONTEXT_MEMORY_DISABLED")
 
 
@@ -844,7 +872,7 @@ def memory_scope_endpoint(botId: str, contactId: str, epoch: int | None = None):
 @app.get("/memory/stats")
 def memory_stats_endpoint():
     """Inspección mínima + métricas de proceso (F11.5)."""
-    return {"enabled": BRAIN_CONTEXT_ENABLED, "counts": context_stats(),
+    return {"enabled": _context_memory_enabled(), "counts": context_stats(),
             "metrics": dict(_context_metrics)}
 
 

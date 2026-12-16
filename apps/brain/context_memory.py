@@ -467,6 +467,16 @@ def _validate_mutation_scope(
         raise ContextMemoryError("MEMORY_FACT_EPOCH_MISMATCH")
 
 
+def _policy_override(key: str, fallback: int) -> int:
+    try:
+        from persona import runtime_int
+
+        override = runtime_int(key)
+    except Exception:
+        override = None
+    return fallback if override is None else override
+
+
 def _enforce_quotas(
     conn,
     bot_id: str,
@@ -485,7 +495,13 @@ def _enforce_quotas(
         _scope_key(bot_id, contact_id, memory_epoch),
     ).fetchone()[0]
     incoming = [mutation for mutation in mutations if mutation.action in ("upsert", "supersede")]
-    if total + len(incoming) > BRAIN_CONTEXT_MAX_FACTS_PER_CONTACT:
+    max_per_contact = _policy_override(
+        "persona.memory.facts_per_contact", BRAIN_CONTEXT_MAX_FACTS_PER_CONTACT
+    )
+    max_per_category = _policy_override(
+        "persona.memory.facts_per_category", BRAIN_CONTEXT_MAX_FACTS_PER_CATEGORY
+    )
+    if total + len(incoming) > max_per_contact:
         raise ContextMemoryError("MEMORY_FACT_QUOTA_EXCEEDED")
     per_category: dict[str, int] = {
         row["category"]: row["total"]
@@ -498,13 +514,15 @@ def _enforce_quotas(
     for mutation in incoming:
         category = mutation.fact.category
         per_category[category] = per_category.get(category, 0) + 1
-        if per_category[category] > BRAIN_CONTEXT_MAX_FACTS_PER_CATEGORY:
+        if per_category[category] > max_per_category:
             raise ContextMemoryError("MEMORY_CATEGORY_QUOTA_EXCEEDED")
 
 
 def _prune_live_revisions(conn, bot_id: str, contact_id: str, memory_epoch: int) -> None:
     """Solo se conserva la revisión vigente y las fijadas por generaciones."""
-    keep = BRAIN_CONTEXT_LIVE_REVISIONS_KEPT
+    keep = _policy_override(
+        "persona.memory.revisions_kept", BRAIN_CONTEXT_LIVE_REVISIONS_KEPT
+    )
     revisions = [
         row["revision"]
         for row in conn.execute(

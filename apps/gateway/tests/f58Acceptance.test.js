@@ -136,6 +136,9 @@ test('F5.8 integrated acceptance: human context reaches GenerateReply and an acc
             requests.push(JSON.parse(options.body));
             return { ok: true, async json() { return { response: 'respuesta IA confirmada' }; } };
         }
+        if (String(url).endsWith('/persona/policy/context')) {
+            return { ok: true, async json() { return { context: { maxMessages: 300 } }; } };
+        }
         if (String(url).endsWith('/invalidate-generation')) return { ok: true };
         throw new Error(`Unexpected fake transport URL: ${url}`);
     };

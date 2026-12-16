@@ -25,7 +25,7 @@ workspace raíz no tiene versión de producto.
 
 ## Fuente y consumo
 
-- [schema.json](schema.json): JSON Schema 2020-12 canónico, 54 definiciones,
+- [schema.json](schema.json): JSON Schema 2020-12 canónico, 146 definiciones,
   objetos cerrados, null explícito y formatos. No editar tipos para cambiar DTOs.
 - [openapi.json](openapi.json): OpenAPI 3.1 público `/api/v1`, referencias locales
   a esos schemas incluso para propiedades de query; no duplica campos de DTO.

@@ -484,6 +484,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/persona/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Historial de cambios de la política de persona; requiere admin:write. */
+        get: operations["getPersonaPolicyAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Política runtime de persona con valores efectivos, origen y versión; requiere admin:write. */
+        get: operations["getPersonaPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Actualiza activadores, modo, límites y guardia en runtime con expectedVersion y validación atómica. */
+        patch: operations["patchPersonaPolicy"];
+        trace?: never;
+    };
+    "/persona/presets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Presets de persona con valores propuestos; requiere admin:write. */
+        get: operations["getPersonaPresets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/profiles": {
         parameters: {
             query?: never;
@@ -1455,6 +1507,77 @@ export interface components {
             selectionVersion: string;
             truncated: boolean;
             uncertainOutboundCount: number;
+        };
+        PersonaPolicyAuditEntry: {
+            action: string;
+            actorId: string;
+            key: string;
+            newValue: components["schemas"]["PersonaPolicyValue"];
+            oldValue: components["schemas"]["PersonaPolicyValue"];
+            requestId: string;
+            /** Format: date-time */
+            timestamp: string;
+            version?: number;
+        };
+        PersonaPolicyAuditResponse: {
+            items: components["schemas"]["PersonaPolicyAuditEntry"][];
+        };
+        PersonaPolicyItem: {
+            defaultValue: components["schemas"]["PersonaPolicyValue"];
+            description: string;
+            enum?: string[];
+            /** @enum {string} */
+            group: "activation" | "identity" | "context" | "memory" | "guard" | "cost";
+            hint?: string;
+            integer?: boolean;
+            key: string;
+            /** @enum {string} */
+            kind: "boolean" | "enum" | "integer";
+            label: string;
+            max?: number;
+            min?: number;
+            options?: components["schemas"]["PersonaPolicyOption"][];
+            restartRequired: boolean;
+            source: components["schemas"]["PersonaPolicySource"];
+            unit?: string;
+            value: components["schemas"]["PersonaPolicyValue"];
+        };
+        PersonaPolicyOption: {
+            label: string;
+            value: string;
+        };
+        PersonaPolicyPatchRequest: {
+            expectedVersion: number;
+            resetKeys?: string[];
+            updates?: {
+                key: string;
+                value: components["schemas"]["PersonaPolicyValue"];
+            }[];
+        } | {
+            updates: unknown[];
+        } | {
+            resetKeys: unknown[];
+        };
+        PersonaPolicyResponse: {
+            items: components["schemas"]["PersonaPolicyItem"][];
+            policyVersion: number;
+            schemaVersion: number;
+        };
+        /** @enum {string} */
+        PersonaPolicySource: "runtime" | "env" | "default" | "derived";
+        PersonaPolicyValue: number | boolean | string;
+        PersonaPreset: {
+            description: string;
+            id: string;
+            label: string;
+            values: components["schemas"]["PersonaPresetValue"][];
+        };
+        PersonaPresetsResponse: {
+            items: components["schemas"]["PersonaPreset"][];
+        };
+        PersonaPresetValue: {
+            key: string;
+            value: components["schemas"]["PersonaPolicyValue"];
         };
         ProfileInheritanceItem: {
             conversationId: components["schemas"]["Id"];
@@ -2716,6 +2839,104 @@ export interface operations {
             409: components["responses"]["409"];
             410: components["responses"]["410"];
             422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    getPersonaPolicyAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Entradas de auditoría de persona. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaPolicyAuditResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    getPersonaPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Política de persona efectiva y versión. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaPolicyResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    patchPersonaPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaPolicyPatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Política efectiva tras el cambio. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaPolicyResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    getPersonaPresets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Presets de persona disponibles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaPresetsResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
             503: components["responses"]["503"];
         };
     };

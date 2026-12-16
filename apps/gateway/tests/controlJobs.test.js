@@ -47,10 +47,11 @@ test('F5.5 stops before sending another bubble when takeover aborts a running re
             sourceMessageIds: ['source-1'], controlSnapshot: { conversationId: 'conversation', contextVersion: '1' },
             isCurrent: async () => true });
         assert.equal(sent.length, 1);
-        assert.match(requests[0].url, /\/generate-reply$/);
-        assert.equal(requests[0].body.context_version, '1');
-        assert.equal(requests[0].body.through_message_id, 'source-1');
-        assert.ok(requests[0].body.generation_id.startsWith('gen_'));
+        const generationRequest = requests.find(request => /\/generate-reply$/.test(request.url));
+        assert.ok(generationRequest);
+        assert.equal(generationRequest.body.context_version, '1');
+        assert.equal(generationRequest.body.through_message_id, 'source-1');
+        assert.ok(generationRequest.body.generation_id.startsWith('gen_'));
         assert.equal(requests.some(request => /\/invalidate-generation$/.test(request.url)), true);
         assert.equal(presence.includes('composing'), true);
         assert.equal(presence.at(-1), 'paused');

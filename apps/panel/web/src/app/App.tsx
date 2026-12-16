@@ -10,6 +10,7 @@ const SummaryPage = lazy(() => import('../features/summary/SummaryPage').then(m 
 const ContactsPage = lazy(() => import('../features/contacts/ContactsPage').then(m => ({ default: m.ContactsPage })));
 const ChannelsPage = lazy(() => import('../features/channels/ChannelsPage').then(m => ({ default: m.ChannelsPage })));
 const AssistantPage = lazy(() => import('../features/assistant/AssistantPage').then(m => ({ default: m.AssistantPage })));
+const PersonaPage = lazy(() => import('../features/persona/PersonaPage').then(m => ({ default: m.PersonaPage })));
 const SystemPage = lazy(() => import('../features/system/SystemPage').then(m => ({ default: m.SystemPage })));
 const SettingsPage = lazy(() => import('../features/settings/SettingsPage').then(m => ({ default: m.SettingsPage })));
 const ProvidersPage = lazy(() => import('../features/providers/ProvidersPage').then(m => ({ default: m.ProvidersPage })));
@@ -60,6 +61,7 @@ function PanelRoutes() {
           <Route path="/contacts" element={<ContactsPage />} />
           <Route path="/channels" element={<ChannelsPage />} />
           <Route path="/assistant" element={<AssistantPage />} />
+          <Route path="/persona" element={<PersonaPage />} />
           <Route path="/assistant/providers" element={<ProvidersPage />} />
           <Route path="/assistant/routing" element={<RoutingPage />} />
           <Route path="/system" element={<SystemPage />} />

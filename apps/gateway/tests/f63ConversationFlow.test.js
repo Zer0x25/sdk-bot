@@ -130,6 +130,9 @@ test('F6.3 integrated flow: inbox, human takeover/reply, pending customer entry,
             const response = brainRequests.length === 1 ? 'respuesta IA inicial' : 'respuesta IA tras el operador';
             return { ok: true, async json() { return { response }; } };
         }
+        if (String(url).endsWith('/persona/policy/context')) {
+            return { ok: true, async json() { return { context: { maxMessages: 300 } }; } };
+        }
         if (String(url).endsWith('/invalidate-generation')) return { ok: true };
         throw new Error(`Unexpected fake transport URL: ${url}`);
     };

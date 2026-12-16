@@ -17,7 +17,7 @@ function createAiContext(deps) {
         if (!conversation) return null;
         if (input.expectedContextVersion && input.expectedContextVersion !== conversation.context_version) fail('AI_CONTEXT_VERSION_STALE');
         const limit = input.limit ?? 300;
-        if (!Number.isInteger(limit) || limit < 1 || limit > 500) fail('INVALID_LIMIT');
+        if (!Number.isInteger(limit) || limit < 1 || limit > 1000) fail('INVALID_LIMIT');
         const exclusions = input.excludeMessageIds ?? [];
         if (!Array.isArray(exclusions) || exclusions.length > 200) fail('INVALID_AI_CONTEXT_EXCLUSIONS');
         exclusions.forEach(id => assertValid('Id', id));

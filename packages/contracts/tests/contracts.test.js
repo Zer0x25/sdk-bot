@@ -372,6 +372,37 @@ test('AI provider DTO exposes per-model verification without secrets', () => {
   reject('AIProvider', withoutModels);
 });
 
+test('persona policy contracts validate activations, presets and audit without arbitrary payloads', () => {
+  const enabled = {
+    key: 'persona.enabled', value: true, defaultValue: false, source: 'runtime',
+    restartRequired: false, group: 'activation', kind: 'boolean',
+    label: 'Activar persona virtual', description: 'Activa la persona.'
+  };
+  const mode = {
+    key: 'persona.mode', value: 'double', defaultValue: 'assistant', source: 'runtime',
+    restartRequired: false, group: 'identity', kind: 'enum',
+    label: 'Modo de persona', description: 'Elige el modo.',
+    enum: ['assistant', 'persona', 'double', 'hybrid'],
+    options: [{ value: 'double', label: 'Doble digital del dueño' }]
+  };
+  accept('PersonaPolicyResponse', { schemaVersion: 1, policyVersion: 2, items: [enabled, mode] });
+  reject('PersonaPolicyResponse', { schemaVersion: 1, policyVersion: 2, items: [{ ...enabled, key: 'BRAIN_PERSONA_ENABLED' }] });
+  reject('PersonaPolicyResponse', { schemaVersion: 1, policyVersion: 2, items: [{ ...enabled, secret: 'x' }] });
+  accept('PersonaPolicyPatchRequest', { expectedVersion: 2, updates: [{ key: 'persona.mode', value: 'persona' }] });
+  accept('PersonaPolicyPatchRequest', { expectedVersion: 2, resetKeys: ['persona.enabled'] });
+  reject('PersonaPolicyPatchRequest', { expectedVersion: 2 });
+  reject('PersonaPolicyPatchRequest', { expectedVersion: 2, updates: [{ key: 'persona.enabled', value: { nested: true } }] });
+  accept('PersonaPresetsResponse', { items: [{
+    id: 'conversacional', label: 'Conversacional', description: 'Más contexto.',
+    values: [{ key: 'persona.context.max_tokens', value: 12000 }]
+  }] });
+  reject('PersonaPresetsResponse', { items: [{ id: 'Bad ID', label: 'X', description: 'X', values: [{ key: 'persona.enabled', value: true }] }] });
+  accept('PersonaPolicyAuditResponse', { items: [{
+    actorId: id(1), action: 'update', key: 'persona.enabled', oldValue: false, newValue: true,
+    timestamp: now, requestId: 'req-1', version: 2
+  }] });
+});
+
 test('memory scope is keyed by bot, verified contact and epoch', () => {
   accept('MemoryBotId', 'single');
   accept('MemoryBotId', 'acct:eu-1');

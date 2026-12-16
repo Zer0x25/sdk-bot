@@ -4578,3 +4578,47 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   aprueban, abrir P1 (política runtime + UI de límites) con
   `BRAIN_PERSONA_ENABLED=0`, defaults equivalentes a los actuales y sin tocar
   `GenerateReply` todavía.
+
+## P1 persona virtual: política runtime y página «Persona» (2026-12-16)
+
+- **Unidad**: P1 implementada y documentada en
+  `docs/P1-PERSONA-POLITICA-RUNTIME.md`; spec y ADR actualizados.
+- **Qué se implementó**:
+  - Brain: `apps/brain/persona.py` con catálogo de 28 claves, persistencia
+    atómica 0600 en `brain/persona_policy.json` (override
+    `BRAIN_PERSONA_CONFIG_PATH`), versión, auditoría de 500 entradas,
+    validación atómica, cross-field `facts_per_category <= facts_per_contact`,
+    consentimiento obligatorio en `double` y revisión legal para
+    `never_except_safety` en `double`; `apps/brain/routes_persona.py` expone
+    `/persona/policy`, `/persona/policy/context`, `/persona/presets` y
+    `/persona/audit`.
+  - Activadores editables desde UI: `persona.enabled`, `persona.mode`,
+    `persona.disclosure`, `persona.memory.enabled`,
+    `persona.memory.general.enabled`, `persona.memory.curation.enabled`,
+    `persona.guard.enabled`, `persona.double.consent/legal_review`. Las
+    variables de entorno son semilla; el override runtime gana y persiste.
+  - Efecto real en el siguiente turno: prompt de modo/divulgación cuando la
+    persona está activa, `memory.enabled` para `/memory/*` y `memory.search`,
+    límites de contexto (`max_tokens`, `max_messages`, `window_hours`) en Brain
+    y Gateway (`aiContext` ahora acepta hasta 1000 y recibe el valor por
+    `/persona/policy/context` con caché de 30 s), cuotas de memoria dinámicas.
+  - Gateway/panel: `sessionApiPersona.js` con RBAC `admin:write`, proxy con
+    contratos nuevos, `brainService` con cliente y presets; página
+    `/inbox/persona` con selector de modo, switches, límites, presets con vista
+    previa, restauración, auditoría, conflictos 409 y errores 422 por campo.
+  - Reset: `persona_policy.json` protegido/preservado por el wipe de runtime y
+    el inventario de reset.
+  - Contratos: nuevos `PersonaPolicy*` y `PersonaPreset*` en
+    `packages/contracts` + generación y `npm ci` en gateway/panel.
+- **Verificación**: `ruff check`, `pytest tests/ -q` (164 passed),
+  `npm run check --workspace=@sdk-bot/contracts`, gateway typecheck/lint y
+  pruebas nuevas `tests/personaPolicy.test.js` + integraciones f58/f63/
+  controlJobs, panel typecheck y 7 tests de `PersonaPage`.
+- **Pendiente honesto**: la guardia OOC no bloquea todavía (P2/P3); wiki general
+  y curación son P4; sidecar por perfil y límites de entrega unificados quedan
+  fuera de P1. La UI avisa que los parámetros de guardia se guardan sin ejecutar
+  aún.
+- **Siguiente paso exacto**: P2 — guardia determinista multilingüe en modo
+  sombra sobre `generate-reply`, con eventos `persona_guard_events` usando la
+  retención de 90 días ya editable, métricas `/persona/stats` y consola de
+  prueba, sin bloquear todavía.

@@ -6,6 +6,7 @@ const { isHandoffActive } = require('./contactsRepository');
 const { createStreamHelpers } = require('./sessionApiStream');
 const { createAiRouter } = require('./sessionApiAi');
 const { createProfilesRouter } = require('./sessionApiProfiles');
+const { createPersonaRouter } = require('./sessionApiPersona');
 const { createEventStream } = require('./sessionApiEvents');
 const { createConversationsRouter } = require('./sessionApiConversations');
 const { createContactsRouter } = require('./sessionApiContacts');
@@ -30,6 +31,10 @@ function capabilityFor(method, pathname) {
     if (method === 'GET' && pathname === '/v1/config') return 'admin:write';
     if (method === 'PATCH' && pathname === '/v1/config') return 'admin:write';
     if (method === 'GET' && pathname === '/v1/config/audit') return 'admin:write';
+    if (method === 'GET' && pathname === '/v1/persona/policy') return 'admin:write';
+    if (method === 'PATCH' && pathname === '/v1/persona/policy') return 'admin:write';
+    if (method === 'GET' && pathname === '/v1/persona/presets') return 'admin:write';
+    if (method === 'GET' && pathname === '/v1/persona/audit') return 'admin:write';
     if (pathname.startsWith('/v1/ai/')) return 'admin:write';
     return null;
 }
@@ -437,8 +442,8 @@ function archiveBoundary(error) {
     return new BoundaryError(503, 'SERVICE_UNAVAILABLE', 'Archivo de conversaciones no disponible.');
 }
 
-/** @param {() => any} getPolicy @param {any} archive @param {() => any} [getContacts] @param {(channel:string,accountId:string) => any} [getChannelStatus] @param {any} [controlService] @param {(channel:string,accountId:string) => any} [getAdapter] @param {() => Promise<any[]>} [getProfiles] @param {any} [attachmentStore] @param {((input:any) => Promise<any>) | null} [assistConversation] @param {any} [aiService] */
-function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChannelStatus = (_channel, _accountId) => 'disconnected', controlService = null, getAdapter = () => null, getProfiles = async () => [], attachmentStore = null, assistConversation = null, aiService = null) {
+/** @param {() => any} getPolicy @param {any} archive @param {() => any} [getContacts] @param {(channel:string,accountId:string) => any} [getChannelStatus] @param {any} [controlService] @param {(channel:string,accountId:string) => any} [getAdapter] @param {() => Promise<any[]>} [getProfiles] @param {any} [attachmentStore] @param {((input:any) => Promise<any>) | null} [assistConversation] @param {any} [aiService] @param {any} [personaService] */
+function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChannelStatus = (_channel, _accountId) => 'disconnected', controlService = null, getAdapter = () => null, getProfiles = async () => [], attachmentStore = null, assistConversation = null, aiService = null, personaService = null) {
     const readRevisions = new Map();
     const routeProfiles = createProfilesRouter({
         getProfiles, getPolicy, archive, send, invalid, parseQuery, safeString, rejectQuery,
@@ -457,6 +462,7 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
         accountStatus, matchesConversation, searchExpression, contentDisposition,
         archiveBoundary, streamEvents, CAPABILITIES, PAGE_SCAN, PAGE_SCAN_MAX
     });
+    const routePersona = createPersonaRouter({ send, invalid, rejectQuery, personaService });
     return async function route(req, res, context, pathname, requestBody = Buffer.alloc(0)) {
         const capability = capabilityFor(req.method, pathname);
         if (!capability) throw new BoundaryError(404, 'NOT_FOUND', 'Ruta no disponible.');
@@ -511,6 +517,7 @@ function createSessionApi(getPolicy, archive, getContacts = () => ({}), getChann
                 return send(res, 200, getAuditLog(), context.requestId);
             }
             if (pathname.startsWith('/v1/ai/')) return routeAi(req, res, context, pathname, requestBody, aiService);
+            if (pathname.startsWith('/v1/persona/')) return routePersona(req, res, context, pathname, requestBody);
             if (req.method === 'GET' && pathname === '/v1/session') {
                 rejectQuery(req);
                 const snapshot = await archive.snapshot();

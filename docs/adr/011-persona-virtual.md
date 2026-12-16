@@ -1,9 +1,11 @@
 # ADR-011 — Persona virtual, política runtime y guardia de salida
 
-Estado: **propuesta** (2026-12-16). No implementada. Esta ADR fija las decisiones
-de arquitectura necesarias para [SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md);
-no declara ninguna capacidad visible al usuario. Mantiene ADR-001, ADR-002,
-ADR-003, ADR-004, ADR-005 y ADR-010.
+Estado: **parcialmente implementada** (2026-12-16). P1 (política runtime,
+activadores, presets, API y página «Persona») está implementada con evidencia en
+[P1-PERSONA-POLITICA-RUNTIME.md](../P1-PERSONA-POLITICA-RUNTIME.md); P2-P5
+siguen como propuesta. Esta ADR fija las decisiones de arquitectura necesarias
+para [SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md). Mantiene
+ADR-001, ADR-002, ADR-003, ADR-004, ADR-005 y ADR-010.
 
 ## Contexto
 
@@ -37,11 +39,13 @@ guardia de salida.
    no se crea una tercera autoridad.
 
 2. **Política runtime versionada.** La política vive en el Brain como documento
-   versionado y auditado, no solo en variables de entorno. Precedencia:
-   `process.env` > política runtime > `.env.tuning` > default. Los cambios de
-   contexto, memoria, guardia y salida aplican al siguiente turno; solo los
-   límites de transporte/proveedor pueden exigir reinicio. La UI muestra el
-   origen efectivo y no permite fingir un cambio anulado por el entorno.
+   versionado y auditado (`brain/persona_policy.json`), no solo en variables de
+   entorno. Precedencia: política runtime > semilla de entorno/.env.tuning >
+   default. Las variables como `BRAIN_PERSONA_ENABLED=0` solo aportan el valor
+   inicial; la UI puede encender o apagar la persona y «Restaurar» vuelve a la
+   semilla. Los cambios de contexto, memoria, guardia y salida aplican al
+   siguiente turno; solo los límites de transporte/proveedor pueden exigir
+   reinicio. La UI muestra el origen efectivo.
 
 3. **Límites suaves y techos duros.** Los límites de contexto, memoria, salida,
    guardia y costo son editables dentro de rangos seguros. El techo duro de
@@ -81,10 +85,11 @@ guardia de salida.
    nocturna/por tamaño es idempotente, auditable y con dry-run; no sobrescribe en
    silencio.
 
-7. **Activación gradual.** `BRAIN_PERSONA_ENABLED=0` por defecto. La guardia
-   arranca en `shadow` (solo registra), luego `enforce`. La memoria general tiene
-   su propio flag. El kill switch (`persona.guard.enabled=false` o
-   `BRAIN_PERSONA_ENABLED=0`) restaura el comportamiento actual sin migración.
+7. **Activación gradual.** `persona.enabled=false` por defecto (semilla
+   `BRAIN_PERSONA_ENABLED=0`). La guardia arranca en `shadow` (solo registra),
+   luego `enforce`. La memoria general tiene su propio activador. El kill switch
+   (`persona.enabled=false` o `BRAIN_PERSONA_ENABLED=0` sin override runtime)
+   restaura el comportamiento actual sin migración.
 
 ## Consecuencias
 
@@ -120,6 +125,7 @@ guardia de salida.
 
 ## Referencias
 
+- [P1-PERSONA-POLITICA-RUNTIME.md](../P1-PERSONA-POLITICA-RUNTIME.md)
 - [SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md)
 - [ADR-002 — Procesos y planos](002-procesos-y-planos.md)
 - [ADR-004 — Resiliencia de la interacción](004-resiliencia-interaccion.md)

@@ -32,6 +32,10 @@ function responseContract(method, pathname, status) {
     if (method === 'GET' && pathname === '/v1/config') return 'ConfigResponse';
     if (method === 'PATCH' && pathname === '/v1/config') return 'ConfigResponse';
     if (method === 'GET' && pathname === '/v1/config/audit') return 'ConfigAuditResponse';
+    if (method === 'GET' && pathname === '/v1/persona/policy') return 'PersonaPolicyResponse';
+    if (method === 'PATCH' && pathname === '/v1/persona/policy') return 'PersonaPolicyResponse';
+    if (method === 'GET' && pathname === '/v1/persona/presets') return 'PersonaPresetsResponse';
+    if (method === 'GET' && pathname === '/v1/persona/audit') return 'PersonaPolicyAuditResponse';
     if (method === 'GET' && pathname === '/v1/ai/config') return 'AIConfigResponse';
     if (method === 'POST' && pathname === '/v1/ai/providers') return 'AIConfigResponse';
     if ((method === 'PATCH' || method === 'DELETE') && /^\/v1\/ai\/providers\/[^/]+$/.test(pathname)) return 'AIConfigResponse';

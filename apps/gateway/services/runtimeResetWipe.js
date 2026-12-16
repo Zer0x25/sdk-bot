@@ -58,6 +58,7 @@ function resolveRuntimeResetWipeConfig({
         brainRoot,
         brainMemory: env.BRAIN_MEMORY_DB || path.join(brainRoot, 'memory.db'),
         brainProviders: env.BRAIN_PROVIDERS_CONFIG_PATH || path.join(brainRoot, 'ai_providers.json'),
+        brainPersona: env.BRAIN_PERSONA_CONFIG_PATH || path.join(brainRoot, 'persona_policy.json'),
         brainLock: env.SDK_BRAIN_LOCK_PATH || path.join(brainRoot, '.brain.lock'),
         brainProfiles: env.SDK_BRAIN_PROFILES_DIR || path.join(brainRoot, 'profiles'),
         brainLogs: env.SDK_ADMIN_WEB_LOG_BRAIN || path.join(brainRoot, 'logs')

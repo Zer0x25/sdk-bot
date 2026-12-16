@@ -19,6 +19,7 @@ function withTempDbPaths() {
     process.env.SDK_CONTACTS_DB_PATH = contactsPath;
     process.env.SDK_SETTINGS_DB_PATH = settingsPath;
     process.env.BRAIN_PROVIDERS_CONFIG_PATH = path.join(tmpDir, 'ai_providers.json');
+    process.env.BRAIN_PERSONA_CONFIG_PATH = path.join(tmpDir, 'persona_policy.json');
 
     return {
         tmpDir,
@@ -28,6 +29,7 @@ function withTempDbPaths() {
             delete process.env.SDK_CONTACTS_DB_PATH;
             delete process.env.SDK_SETTINGS_DB_PATH;
             delete process.env.BRAIN_PROVIDERS_CONFIG_PATH;
+            delete process.env.BRAIN_PERSONA_CONFIG_PATH;
             // Un guardado diferido de db.js (timer + writeFile/rename asincrono)
             // puede seguir en vuelo al terminar el test: rmSync reintenta
             // ENOTEMPTY/EPERM en vez de fallar el teardown (BUG-104).

@@ -18,6 +18,7 @@ import {
   RadioTower,
   Settings2,
   SlidersHorizontal,
+  UserRoundCog,
   UsersRound
 } from 'lucide-react';
 import { ThemeToggle } from '../shared/ThemeToggle';
@@ -34,6 +35,7 @@ const navigation = [
   { to: '/contacts', label: 'Contactos', icon: UsersRound },
   { to: '/channels', label: 'Canales', icon: RadioTower },
   { to: '/assistant', label: 'Asistente', icon: Bot },
+  { to: '/persona', label: 'Persona', icon: UserRoundCog },
   { to: '/settings', label: 'Ajustes', icon: SlidersHorizontal }
 ];
 

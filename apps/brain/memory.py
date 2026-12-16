@@ -43,6 +43,20 @@ _writes_since_global_sweep = 0
 _last_generation_compaction_at = 0.0
 _generation_checkpoint_pending = False
 
+
+def effective_history_limits():
+    """Límites efectivos de capa 1: override runtime de persona o legacy."""
+    from persona import runtime_int
+
+    max_messages = runtime_int("persona.context.max_messages")
+    max_tokens = runtime_int("persona.context.max_tokens")
+    window_hours = runtime_int("persona.context.window_hours")
+    return (
+        MAX_HISTORY_MESSAGES if max_messages is None else max_messages,
+        MAX_HISTORY_TOKENS if max_tokens is None else max_tokens,
+        WINDOW_SECONDS if window_hours is None else window_hours * 3600,
+    )
+
 GENERATION_RESPONSE_TTL_SECONDS = BRAIN_GENERATION_RESPONSE_TTL_SECONDS
 GENERATION_TOMBSTONE_TTL_SECONDS = BRAIN_GENERATION_TOMBSTONE_TTL_SECONDS
 GENERATION_MAX_RESPONSE_BYTES = BRAIN_GENERATION_MAX_RESPONSE_BYTES
@@ -195,7 +209,8 @@ def sweep_generation_retention(now=None):
 
 def _sweep_chat(conn, bot_id, user_id):
     # Limpiar mensajes de este chat fuera de la ventana temporal
-    cutoff = time.time() - WINDOW_SECONDS
+    _max_messages, _max_tokens, window_seconds = effective_history_limits()
+    cutoff = time.time() - window_seconds
     conn.execute(
         "DELETE FROM messages WHERE bot_id = ? AND user_id = ? AND created_at < ?",
         (bot_id, user_id, cutoff),
@@ -205,7 +220,8 @@ def _sweep_chat(conn, bot_id, user_id):
 def _sweep_global(conn):
     # Barrido global (todos los bots/usuarios): evita que la DB crezca sin límite
     # con chats abandonados. Va throttled por contador de escrituras.
-    cutoff = time.time() - WINDOW_SECONDS
+    _max_messages, _max_tokens, window_seconds = effective_history_limits()
+    cutoff = time.time() - window_seconds
     conn.execute("DELETE FROM messages WHERE created_at < ?", (cutoff,))
 
 
@@ -304,7 +320,8 @@ def get_history(bot_id: str, user_id: str, max_messages: int = 0, max_tokens: in
     que es lo que usa /chat al generar la respuesta.
     """
     conn = _connect()
-    cutoff = time.time() - WINDOW_SECONDS
+    max_messages_effective, max_tokens_effective, window_seconds = effective_history_limits()
+    cutoff = time.time() - window_seconds
     with _lock, _memory_transaction(conn, epoch, read_only=True):
         rows = conn.execute(
             "SELECT role, content FROM messages WHERE bot_id = ? AND user_id = ? AND created_at >= ? "
@@ -314,12 +331,12 @@ def get_history(bot_id: str, user_id: str, max_messages: int = 0, max_tokens: in
     msgs = [{"role": r["role"], "content": r["content"]} for r in rows]
 
     # 1) Truncado por cantidad de mensajes (0 = sin límite)
-    cap_messages = max_messages if max_messages and max_messages > 0 else MAX_HISTORY_MESSAGES
+    cap_messages = max_messages if max_messages and max_messages > 0 else max_messages_effective
     if cap_messages > 0 and len(msgs) > cap_messages:
         msgs = msgs[-cap_messages:]
 
     # 2) Truncado por tokens aproximados (chars/4), conservando el último intercambio
-    cap_tokens = max_tokens if max_tokens and max_tokens > 0 else MAX_HISTORY_TOKENS
+    cap_tokens = max_tokens if max_tokens and max_tokens > 0 else max_tokens_effective
     max_chars = cap_tokens * CHARS_PER_TOKEN
     total_chars = sum(len(m["content"]) for m in msgs)
     while total_chars > max_chars and len(msgs) > 2:
@@ -446,14 +463,15 @@ def get_db_stats():
         size_bytes = os.path.getsize(DB_PATH)
     except OSError:
         size_bytes = 0
+    max_messages_effective, max_tokens_effective, window_seconds = effective_history_limits()
     return {
         "db_path": DB_PATH,
         "size_bytes": size_bytes,
         "messages": message_count,
         "chats": user_count,
-        "window_hours": WINDOW_SECONDS // 3600,
-        "max_messages": MAX_HISTORY_MESSAGES,
-        "max_tokens": MAX_HISTORY_TOKENS,
+        "window_hours": window_seconds // 3600,
+        "max_messages": max_messages_effective,
+        "max_tokens": max_tokens_effective,
     }
 
 
