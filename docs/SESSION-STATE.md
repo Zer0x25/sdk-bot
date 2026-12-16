@@ -4539,3 +4539,32 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   commit, pero es un bump regenerable: Dependabot lo recreará en su
   próximo run semanal si la actualización sigue disponible. Nada
   aplicado se pierde.
+
+## Spec de persona virtual y guardia OOC (2026-12-16)
+
+- **Unidad**: documentación de diseño, sin código, migraciones ni canales
+  reales. Se añaden `docs/SPEC-PERSONA-VIRTUAL-V1.md` y
+  `docs/adr/011-persona-virtual.md` (propuesta).
+- **Alcance**: modos `assistant`/`persona`/`double`/`hybrid`; política runtime
+  de persona y límites editables desde el panel con versión, auditoría y
+  rollback; guardia de salida OOC en el Brain antes de guardar/enviar, con
+  regeneración, fallback y handoff; presets recepcionista/conversacional/doble;
+  memoria general de cuenta separada de la memoria por contacto; evaluación
+  sintética `persona-eval-v1`.
+- **Decisiones fijadas en la propuesta**: el Brain es autoridad de persona,
+  guardia y memoria; el Gateway conserva contexto de archivo, entrega y
+  transporte; los límites suaves son editables dentro de techos duros; la
+  divulgación de `double` requiere consentimiento y revisión legal; la guardia
+  arranca en `shadow` y luego `enforce`; `BRAIN_PERSONA_ENABLED=0` mantiene el
+  comportamiento actual.
+- **Límites abiertos**: la spec no implementa la memoria general ni el guard;
+  antes de P3 hay que decidir divulgación por defecto en `double`, techo de
+  tokens, clasificador y retención de eventos. La cuota actual de wiki cuenta
+  filas históricas, así que la curación necesita poda/archivo real.
+- **Verificación**: revisión documental y enlaces internos; no se ejecutaron
+  pruebas de runtime porque no hay código nuevo. `git diff --check` y
+  verificación de enlaces se hacen antes del commit.
+- **Siguiente paso exacto**: revisar y aprobar la spec y ADR-011; si se
+  aprueban, abrir P1 (política runtime + UI de límites) con
+  `BRAIN_PERSONA_ENABLED=0`, defaults equivalentes a los actuales y sin tocar
+  `GenerateReply` todavía.

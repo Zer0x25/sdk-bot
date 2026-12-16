@@ -1,0 +1,119 @@
+# ADR-011 — Persona virtual, política runtime y guardia de salida
+
+Estado: **propuesta** (2026-12-16). No implementada. Esta ADR fija las decisiones
+de arquitectura necesarias para [SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md);
+no declara ninguna capacidad visible al usuario. Mantiene ADR-001, ADR-002,
+ADR-003, ADR-004, ADR-005 y ADR-010.
+
+## Contexto
+
+El bot actual usa perfiles SOUL en Markdown, un prompt de sistema y una ventana
+de contexto construida desde el archivo del Gateway. La humanización de entrega
+(tiempos de lectura/escritura, burbujas, presencia) ya existe en el Gateway, pero
+no hay una política de persona que:
+
+1. Sostenga un personaje o un doble digital durante conversaciones largas.
+2. Permita editar límites de contexto, memoria, salida y guardia desde el panel
+   sin reiniciar el Brain.
+3. Detecte respuestas que rompen la persona (autorrevelación de IA, meta,
+   errores de herramientas, contradicción de identidad) antes de enviarlas.
+4. Distinga memoria general de la cuenta, memoria privada de cada contacto y
+   ventana reciente, sin filtrar datos entre contactos.
+5. Tenga una política de divulgación explícita para un doble que representa a
+   una persona real.
+
+Los límites actuales son rígidos: la capa 1 usa `BRAIN_MEMORY_*` y un tope de
+300/500 mensajes en el Gateway; la capa 2 está fijada en el modelo Pydantic; la
+wiki tiene cuotas por contacto pero no límite global ni curación; la
+configuración runtime del panel solo cubre claves `GATEWAY_*`/`STT_*`. No existe
+guardia de salida.
+
+## Decisión
+
+1. **Autoridad de persona en el Brain.** El Brain es dueño de la política de
+   persona, la guardia y los límites de memoria. El Gateway sigue siendo dueño
+   del contexto de archivo, la entrega y el transporte. El panel ofrece una
+   vista agregada “Persona” y escribe en cada autoridad mediante una fachada;
+   no se crea una tercera autoridad.
+
+2. **Política runtime versionada.** La política vive en el Brain como documento
+   versionado y auditado, no solo en variables de entorno. Precedencia:
+   `process.env` > política runtime > `.env.tuning` > default. Los cambios de
+   contexto, memoria, guardia y salida aplican al siguiente turno; solo los
+   límites de transporte/proveedor pueden exigir reinicio. La UI muestra el
+   origen efectivo y no permite fingir un cambio anulado por el entorno.
+
+3. **Límites suaves y techos duros.** Los límites de contexto, memoria, salida,
+   guardia y costo son editables dentro de rangos seguros. No son editables la
+   ventana del proveedor, la retención del archivo, las reglas de seguridad ni
+   el presupuesto global. Los presets (`recepcionista`, `conversacional`,
+   `doble_virtual`) son puntos de partida, no cuotas.
+
+4. **Guardia antes de guardar y antes de enviar.** El Brain evalúa el texto
+   candidato antes de persistir la generación y antes de devolverlo al Gateway.
+   La guardia combina reglas deterministas multilingües y, solo si hace falta,
+   un clasificador acotado. Decide permitir, reescribir, regenerar, usar
+   fallback, derivar a humano o bloquear. El Gateway nunca recibe texto OOC
+   enviable. Un bloqueo es idempotente por `generation_id`; no se reintenta con
+   otra generación.
+
+5. **Modos y divulgación.** Se separan `assistant`, `persona`, `double` y
+   `hybrid`. La divulgación es una política explícita (`always`,
+   `on_direct_question`, `never_except_safety`). `double` requiere verificación
+   y consentimiento del dueño; `never_except_safety` en `double` exige revisión
+   legal y no es el preset recomendado. Las excepciones de seguridad (crisis,
+   menores, alto riesgo) pueden romper la persona y derivar a humano.
+
+6. **Memoria por alcances.** Se mantiene la memoria por contacto de ADR-010 y se
+   añade un alcance general de cuenta (`persona`) para hechos del dueño/negocio.
+   La experiencia de un contacto no se comparte con otro; solo se comparte lo
+   explícitamente general. La promoción de un hecho de contacto a general es una
+   acción humana auditada, nunca automática. La curación nocturna/por tamaño es
+   idempotente, auditable y con dry-run; no sobrescribe en silencio.
+
+7. **Activación gradual.** `BRAIN_PERSONA_ENABLED=0` por defecto. La guardia
+   arranca en `shadow` (solo registra), luego `enforce`. La memoria general tiene
+   su propio flag. El kill switch (`persona.guard.enabled=false` o
+   `BRAIN_PERSONA_ENABLED=0`) restaura el comportamiento actual sin migración.
+
+## Consecuencias
+
+- Nuevos contratos en `packages/contracts`: `PersonaPolicy`, `PersonaGuardInfo`,
+  `PersonaGuardEvent`, `PersonaPreset`, `PersonaGuardTest`, y metadata opcional
+  en `GenerateReply`.
+- Nuevas tablas/estado en el Brain para política, eventos de guardia y auditoría;
+  no se toca el archivo operativo del Gateway.
+- Nuevas claves `PERSONA_*` en `configRegistry.js` para contexto de archivo,
+  burbujas y tiempos; el resto de límites queda en el Brain.
+- Nueva página “Persona” en el panel con RBAC, versiones, auditoría y consola de
+  prueba.
+- Una llamada adicional al modelo solo cuando la guardia lo necesita; el
+  presupuesto por turno queda limitado y visible.
+- Riesgo de falsos positivos y de latencia; se mitiga con shadow mode,
+  evaluación sintética y fallback/handoff.
+- Riesgo legal/ético en `double`; se mitiga con consentimiento, divulgación
+  configurable, revisión legal y excepciones de seguridad.
+
+## Alternativas consideradas
+
+- **Guardia en el Gateway:** se descarta. El Gateway ya tiene el transporte y el
+  control; duplicar la autoridad de persona haría que un replay o una ruta
+  legacy pudiera enviar texto no validado. La guardia pertenece al Brain, que es
+  quien genera y persiste el borrador.
+- **Límites solo en `.env.tuning`:** se descarta. Exige reinicio, no tiene
+  versión/auditoría y el panel no puede mostrar el valor efectivo ni el costo.
+- **Una wiki por conversación:** se descarta en v1. Los hechos ya guardan
+  `conversationId`; multiplicar wikis fragmenta la memoria y las cuotas.
+- **Un solo alcance de memoria con etiquetas de visibilidad:** se descarta por
+  ahora. Añade un modelo de audiencias y riesgo de fuga; v1 usa general vs
+  contacto, con promoción explícita.
+
+## Referencias
+
+- [SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md)
+- [ADR-002 — Procesos y planos](002-procesos-y-planos.md)
+- [ADR-004 — Resiliencia de la interacción](004-resiliencia-interaccion.md)
+- [ADR-005 — Plataforma de conversaciones](005-plataforma-conversaciones.md)
+- [ADR-010 — Memoria contextual en tres capas](010-memoria-contextual-tres-capas.md)
+- [SPEC-MEMORIA-CONTEXTUAL-V1.md](../SPEC-MEMORIA-CONTEXTUAL-V1.md)
+- [U4-CONFIGURACION-API.md](../U4-CONFIGURACION-API.md)
