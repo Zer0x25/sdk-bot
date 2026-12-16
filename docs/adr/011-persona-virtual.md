@@ -44,7 +44,9 @@ guardia de salida.
    origen efectivo y no permite fingir un cambio anulado por el entorno.
 
 3. **Límites suaves y techos duros.** Los límites de contexto, memoria, salida,
-   guardia y costo son editables dentro de rangos seguros. No son editables la
+   guardia y costo son editables dentro de rangos seguros. El techo duro de
+   contexto es 64.000 tokens y el límite efectivo es el menor entre ese techo y
+   la ventana del modelo activo menos la reserva de salida. No son editables la
    ventana del proveedor, la retención del archivo, las reglas de seguridad ni
    el presupuesto global. Los presets (`recepcionista`, `conversacional`,
    `doble_virtual`) son puntos de partida, no cuotas.
@@ -52,24 +54,32 @@ guardia de salida.
 4. **Guardia antes de guardar y antes de enviar.** El Brain evalúa el texto
    candidato antes de persistir la generación y antes de devolverlo al Gateway.
    La guardia combina reglas deterministas multilingües y, solo si hace falta,
-   un clasificador acotado. Decide permitir, reescribir, regenerar, usar
-   fallback, derivar a humano o bloquear. El Gateway nunca recibe texto OOC
-   enviable. Un bloqueo es idempotente por `generation_id`; no se reintenta con
-   otra generación.
+   un clasificador acotado que usa el mismo modelo y proveedor que la generación
+   principal. Decide permitir, reescribir, regenerar, usar fallback, derivar a
+   humano o bloquear. El Gateway nunca recibe texto OOC enviable. Un bloqueo es
+   idempotente por `generation_id`; no se reintenta con otra generación. Los
+   eventos de guardia se retienen 90 días por defecto (configurable 7–180) y no
+   guardan el texto completo.
 
 5. **Modos y divulgación.** Se separan `assistant`, `persona`, `double` y
    `hybrid`. La divulgación es una política explícita (`always`,
-   `on_direct_question`, `never_except_safety`). `double` requiere verificación
-   y consentimiento del dueño; `never_except_safety` en `double` exige revisión
-   legal y no es el preset recomendado. Las excepciones de seguridad (crisis,
-   menores, alto riesgo) pueden romper la persona y derivar a humano.
+   `on_direct_question`, `never_except_safety`). Para `double` el default es
+   `on_direct_question` y no hay aviso en el primer contacto: el doble arranca
+   en personaje y divulga si el contacto pregunta directamente o si se activa
+   una excepción de seguridad. `double` requiere verificación y consentimiento
+   del dueño; `never_except_safety` en `double` exige revisión legal y no es el
+   preset recomendado. Las excepciones de seguridad (crisis, menores, alto
+   riesgo) pueden romper la persona y derivar a humano.
 
 6. **Memoria por alcances.** Se mantiene la memoria por contacto de ADR-010 y se
    añade un alcance general de cuenta (`persona`) para hechos del dueño/negocio.
-   La experiencia de un contacto no se comparte con otro; solo se comparte lo
-   explícitamente general. La promoción de un hecho de contacto a general es una
-   acción humana auditada, nunca automática. La curación nocturna/por tamaño es
-   idempotente, auditable y con dry-run; no sobrescribe en silencio.
+   El alcance general se puede poblar manualmente desde el panel o mediante
+   propuestas automáticas que quedan en `pending_review`; ninguna propuesta se
+   publica ni se inyecta hasta revisión y autorización del dueño/admin, con
+   saneamiento y auditoría. La experiencia de un contacto no se comparte con
+   otro; solo se comparte lo explícitamente general y aprobado. La curación
+   nocturna/por tamaño es idempotente, auditable y con dry-run; no sobrescribe en
+   silencio.
 
 7. **Activación gradual.** `BRAIN_PERSONA_ENABLED=0` por defecto. La guardia
    arranca en `shadow` (solo registra), luego `enforce`. La memoria general tiene

@@ -4557,13 +4557,23 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   divulgación de `double` requiere consentimiento y revisión legal; la guardia
   arranca en `shadow` y luego `enforce`; `BRAIN_PERSONA_ENABLED=0` mantiene el
   comportamiento actual.
-- **Límites abiertos**: la spec no implementa la memoria general ni el guard;
-  antes de P3 hay que decidir divulgación por defecto en `double`, techo de
-  tokens, clasificador y retención de eventos. La cuota actual de wiki cuenta
-  filas históricas, así que la curación necesita poda/archivo real.
-- **Verificación**: revisión documental y enlaces internos; no se ejecutaron
-  pruebas de runtime porque no hay código nuevo. `git diff --check` y
-  verificación de enlaces se hacen antes del commit.
+- **Decisiones de producto respondidas (2026-12-16)**:
+  - `double` usa `on_direct_question` por defecto y no avisa en el primer
+    contacto; `never_except_safety` exige confirmación y revisión legal.
+  - Techo duro de contexto: 64.000 tokens, acotado además por la ventana del
+    modelo activo.
+  - Clasificador de guardia: mismo modelo y proveedor que la generación
+    principal.
+  - Retención de eventos de guardia: 90 días por defecto, configurable 7–180.
+  - Wiki general: carga manual desde el panel más propuestas automáticas en
+    `pending_review`; ninguna se publica sin revisión y autorización del
+    dueño/admin, con saneamiento y auditoría.
+- **Límites abiertos**: la spec no implementa la memoria general ni el guard; la
+  cuota actual de wiki cuenta filas históricas, así que la curación necesita
+  poda/archivo real. Queda pendiente `SPEC-MEMORIA-GENERAL-V1` para tablas,
+  fuentes de propuestas y endpoints de olvido.
+- **Verificación**: revisión documental, `git diff --check` y enlaces internos;
+  no se ejecutaron pruebas de runtime porque no hay código nuevo.
 - **Siguiente paso exacto**: revisar y aprobar la spec y ADR-011; si se
   aprueban, abrir P1 (política runtime + UI de límites) con
   `BRAIN_PERSONA_ENABLED=0`, defaults equivalentes a los actuales y sin tocar

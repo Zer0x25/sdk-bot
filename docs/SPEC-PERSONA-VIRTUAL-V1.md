@@ -108,6 +108,14 @@ debe mostrar una advertencia legal y exigir una confirmación adicional. La spec
 no resuelve por sí sola el cumplimiento legal de cada país; obliga a revisarlo
 antes de producción.
 
+**Decisión de producto (2026-12-16):** para `double`, el default es
+`on_direct_question` y **no** hay aviso en el primer contacto. El bot arranca en
+personaje y solo divulga si el contacto pregunta directamente o si se activa una
+excepción de seguridad. Esto reduce la fricción de la fantasía, pero aumenta el
+riesgo legal: el despliegue debe revisar la normativa local, la UI debe mostrar
+la advertencia y no se recomienda para menores ni para conversaciones de alto
+riesgo.
+
 ### 4.2 Pregunta directa: comportamiento esperado
 
 | Política | “¿Eres un bot?” | “¿Eres <nombre del dueño>?” | Crisis o petición de humano |
@@ -227,7 +235,7 @@ calibran con la evaluación de la fase.
 | Clave lógica | Default | Rango editable | Autoridad | Reinicio |
 |---|---:|---:|---|---|
 | `persona.context.max_messages` | 300 | 20–1000 | Gateway | No |
-| `persona.context.max_tokens` | 5000 | 1000–32000 | Brain | No |
+| `persona.context.max_tokens` | 5000 | 1000–64000 | Brain | No |
 | `persona.context.window_hours` | 168 | 1–2160 | Gateway | No |
 | `persona.memory.live_tokens` | 500 | 200–2000 | Brain | No |
 | `persona.memory.facts_per_contact` | 500 | 50–5000 | Brain | No |
@@ -244,6 +252,7 @@ calibran con la evaluación de la fase.
 | `persona.guard.fallback` | `in_character` | `in_character\|handoff\|silence` | Brain | No |
 | `persona.guard.disclosure` | por perfil | `always\|on_direct_question\|never_except_safety` | Brain | No |
 | `persona.guard.timeout_ms` | 2500 | 500–5000 | Brain | No |
+| `persona.guard.events_retention_days` | 90 | 7–180 | Brain | No |
 | `persona.cost.max_model_calls_per_turn` | 4 | 1–5 | Brain | No |
 | `persona.memory.curation.enabled` | false | bool | Brain | No |
 | `persona.memory.curation.hour` | 3 | 0–23 | Brain | No |
@@ -254,15 +263,19 @@ Notas:
 
 - `context.max_messages` hoy está limitado a 500 en `aiContext.js`; subirlo a
   1000 exige migración de contrato y prueba de rendimiento.
-- `context.max_tokens` nunca puede superar la ventana declarada del modelo
-  activo menos la reserva de salida. La validación consulta el registro de
-  proveedores.
+- `context.max_tokens` tiene techo duro aprobado de **64.000 tokens**; nunca
+  puede superar la ventana declarada del modelo activo menos la reserva de
+  salida. La validación consulta el registro de proveedores y el límite efectivo
+  es el menor de ambos.
 - `facts_per_category` no puede superar `facts_per_contact`.
 - `max_model_calls_per_turn` debe contar generación, búsqueda de memoria,
   clasificador de guardia y regeneración. Si se supera, la guardia usa reglas
   deterministas y fallback; no se salta el límite.
 - `curation.retention_days` aplica a hechos `superseded`/`retracted`; los hechos
   activos no se borran por antigüedad sin revisión.
+- `guard.events_retention_days` es la retención de `persona_guard_events`; su
+  default aprobado es 90 días y el techo editable es 180. No afecta a la
+  memoria ni al archivo operativo.
 
 Con `BRAIN_PERSONA_ENABLED=0`, todas las claves de guardia y memoria general
 quedan inertes: la UI puede editarlas y auditar el cambio, pero el turno sigue
@@ -367,6 +380,11 @@ o de sistema.
 
 - Se activa solo si la regla determinista es ambigua o si
   `guard.classifier=always`.
+- Decisión de producto (2026-12-16): el clasificador usa el **mismo modelo y
+  proveedor** que la generación principal. No se añade una cuenta ni un
+  proveedor de guardia en v1; el costo se controla con `on_suspicion`, timeout y
+  el presupuesto de llamadas por turno. Si el presupuesto se agota, se usan las
+  reglas deterministas y el fallback.
 - Entrada: texto candidato + categorías + política de persona. **No** se envía el
   archivo completo ni datos de otros contactos.
 - Salida JSON estricta:
@@ -438,7 +456,7 @@ Tabla `persona_guard_events` en `brain/memory.db` (o base derivada equivalente):
 | `excerpt` | Extracto redactado, máximo 200 caracteres |
 | `created_at` | UTC |
 
-- Retención por defecto: 30 días; configurable hasta 180.
+- Retención decidida: **90 días** por defecto; configurable entre 7 y 180.
 - No se guarda el texto completo por defecto. Si se habilita depuración, se
   guarda cifrado/redactado y con retención corta (7 días).
 - `GET /persona/stats` devuelve: total, allow, regenerated, fallback, handoff,
@@ -460,12 +478,22 @@ de tres capas de ADR-010 y se añade un alcance general de cuenta:
 Reglas:
 
 - La wiki general solo contiene hechos del dueño/negocio, no datos privados de
-  contactos. Se escribe desde el panel o desde contenido autoral del dueño; no se
-  infiere automáticamente de conversaciones con contactos.
+  contactos.
+- Se puede poblar de dos formas:
+  1. **Manual:** el dueño/admin crea o edita hechos desde el panel.
+  2. **Automática con revisión:** el sistema propone candidatos desde contenido
+     autoral del dueño o desde conversaciones; la propuesta queda en
+     `pending_review` y no se inyecta ni se publica hasta que el dueño/admin la
+     autoriza.
+- Ninguna propuesta se publica automáticamente. La aprobación registra actor,
+  fecha, fuente y saneamiento; el rechazo deja el hecho fuera de la wiki activa.
+- Las propuestas derivadas de contactos requieren saneamiento: no pueden incluir
+  datos privados de otros contactos ni secretos. El panel muestra la fuente y
+  exige confirmación explícita.
 - La experiencia de un contacto **no** se comparte con otro. Solo se comparte lo
-  que es explícitamente general.
-- Promover un hecho de contacto a general es una acción explícita del
-  dueño/admin, con saneamiento, fuente y auditoría; nunca automática.
+  que es explícitamente general y aprobado.
+- Promover un hecho de contacto a general es una propuesta revisada, nunca
+  automática.
 - La wiki general y la de contacto tienen cuotas separadas y un presupuesto de
   inyección: perfil fijo, general pequeño (300–500 tokens), capa 2 (~500),
   búsqueda de contacto bajo demanda (máx. 5 hechos) y capa 1 con el resto.
@@ -507,6 +535,10 @@ Nueva página “Persona” en el panel, accesible solo con `admin:write`:
 - Los presets no se aplican sin confirmación; muestran un diff.
 - `double` exige verificación del dueño y un checkbox de consentimiento; la
   pantalla muestra la política de divulgación elegida.
+- La UI indica explícitamente que el default de `double` (`on_direct_question`)
+  no avisa en el primer contacto y exige una confirmación de revisión legal
+  antes de habilitarlo. Quien quiera aviso inicial puede activarlo como
+  override del perfil.
 - `never_except_safety` en `double` exige confirmación adicional y una nota
   legal; el botón de guardar se deshabilita si falta la revisión.
 - La consola de prueba no envía a WhatsApp ni llama al transporte; usa el mismo
@@ -703,25 +735,40 @@ Rollback:
 | La guardia bloquea respuestas legítimas | Shadow mode, set benigno, revisión de falsos positivos. |
 | El clasificador añade latencia/costo | Solo `on_suspicion`, timeout, presupuesto de llamadas. |
 | El modelo revela IA de forma creativa | Reglas + regeneración + fallback; no garantía absoluta. |
-| Fuga de datos entre contactos | Wiki general solo autoral; promoción explícita; cuotas y revisión. |
+| Fuga de datos entre contactos | Propuestas generales con revisión/autorización; saneamiento; cuotas y auditoría. |
 | `double` engaña a contactos | Consentimiento, divulgación configurable, revisión legal, handoff. |
 | Menores o personas vulnerables | Divulgación conservadora, prohibición de manipulación, handoff. |
 | Prompt injection en wiki/perfil | Validación, revisión, contexto como evidencia no confiable. |
 | Costo alto con límites grandes | Presupuesto, estimación en UI, límite de llamadas por turno. |
-| Dependencia del proveedor | Clasificador configurable; reglas deterministas como base. |
+| Dependencia del proveedor | Clasificador con el mismo modelo principal; reglas deterministas como base. |
 
-Decisiones que requieren respuesta del usuario antes de P3:
+Decisiones de producto respondidas por el dueño (2026-12-16):
 
-1. **Divulgación por defecto en `double`:** `on_direct_question` (recomendado) o
-   `never_except_safety` con revisión legal.
-2. **Aviso en el primer contacto:** ¿el doble se presenta como asistente en el
-   primer mensaje o solo si preguntan?
-3. **Techo duro de tokens:** ¿32k es suficiente o se permite el máximo del
-   proveedor?
-4. **Clasificador:** ¿mismo proveedor del modelo principal o uno más barato?
-5. **Retención de eventos:** 30 días por defecto, ¿hasta 180?
-6. **Wiki general:** ¿solo autoral desde el panel o también puede inferirse de
-   mensajes del dueño? La recomendación es solo autoral en v1.
+1. **Divulgación por defecto en `double`:** `on_direct_question`. Mantiene la
+   persona en conversación normal y divulga si el contacto pregunta directamente
+   si es un bot/IA o si es el dueño. `never_except_safety` queda como opción
+   explícita con revisión legal.
+2. **Aviso en el primer contacto:** no hay aviso inicial. El doble arranca en
+   personaje; la divulgación es solo por pregunta directa o excepción de
+   seguridad. La UI debe advertir del riesgo legal de esta combinación.
+3. **Techo duro de tokens:** 64.000 tokens editables como máximo; el límite
+   efectivo es el menor entre ese techo y la ventana del modelo activo menos la
+   reserva de salida.
+4. **Clasificador de guardia:** mismo modelo y proveedor que la generación
+   principal. El costo se controla con `on_suspicion`, timeout y presupuesto de
+   llamadas por turno.
+5. **Retención de eventos:** 90 días por defecto, configurable entre 7 y 180.
+6. **Wiki general:** poblado manual desde el panel más propuestas automáticas
+   que quedan en `pending_review` y requieren revisión y autorización del
+   dueño/admin antes de publicarse o inyectarse. Nunca publicación automática;
+   toda promoción desde un contacto pasa por saneamiento y auditoría.
+
+Pendientes que no bloquean la aprobación de la spec:
+
+- Definir en `SPEC-MEMORIA-GENERAL-V1` las tablas, fuentes exactas de las
+  propuestas automáticas, el flujo de revisión y los endpoints de olvido.
+- Calibrar los umbrales de la evaluación con el set real y decidir si el
+  presupuesto por turno necesita un costo monetario configurable.
 
 ## 16. Referencias
 
