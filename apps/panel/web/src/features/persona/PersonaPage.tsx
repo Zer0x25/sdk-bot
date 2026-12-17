@@ -33,6 +33,7 @@ import {
   type PersonaPolicyValue,
   type PersonaPreset
 } from './api';
+import { PersonaMemorySection } from './PersonaMemorySection';
 import {
   formatPersonaValue,
   groupPersonaItems,
@@ -753,6 +754,12 @@ export function PersonaPage() {
               )}
             </div>
           </section>
+
+          <PersonaMemorySection
+            canManage={canManage}
+            generalEnabled={projected.get('persona.memory.general.enabled') === true}
+            curationEnabled={projected.get('persona.memory.curation.enabled') === true}
+          />
 
           <section className="system-section" aria-labelledby="persona-audit-title">
             <div className="system-section-heading">

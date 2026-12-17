@@ -4721,3 +4721,55 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Siguiente paso exacto**: P4 — wiki general con carga manual/propuestas
   `pending_review` y curación nocturna con poda de `superseded`/`retracted` y
   liberación de cuota.
+
+## P4 persona virtual: wiki general y curación de memoria (2026-12-17)
+
+- **Unidad**: P4 implementada y documentada en
+  `docs/P4-MEMORIA-GENERAL-CURACION.md`; spec, ADR-011, roadmap y P3
+  actualizados.
+- **Qué se implementó**:
+  - Brain `apps/brain/persona_memory.py` con tablas `persona_wiki_facts`,
+    `persona_wiki_proposals` y `persona_curation_runs` en `memory.db`; hechos
+    generales por `account_id` con unicidad activa por categoría/clave, estados
+    `active/superseded/retracted`, actor/fecha/fuente, cuota separada
+    `persona.memory.general_facts` y reemplazo explícito con `supersedeFactId`.
+  - Propuestas `pending_review` con origen `owner_content|conversation|
+    contact_promotion`, extracto redactado (≤200), issues de saneamiento y
+    rechazo duro de secretos; aprobación con `confirmSanitized: true` obligatoria
+    (contrato + backend), auditoría de actor/fecha/nota y conflicto 409 si ya hay
+    hecho activo sin reemplazo; rechazo sin publicar.
+  - Inyección de solo hechos `active` al prompt de `/chat` y `/generate-reply`
+    cuando `persona.memory.general.enabled` (cuenta por `memory_bot_id`/`bot_id`,
+    bloque como evidencia no confiable, presupuesto ~1400 caracteres/~350
+    tokens). Propuestas pendientes e historial no se inyectan.
+  - Curación determinista en `persona_memory.py`: poda `superseded/retracted`
+    de contacto (con fuentes) y generales, y propuestas rechazadas vencidas
+    según `retention_days`; dry-run sin cambios; apply transaccional y
+    idempotente; recibo en `persona_curation_runs` con trigger/modo/actor/
+    ventana/contadores/scopes (≤100). Libera cuota real.
+  - Disparos: umbral de cuota (`quota_threshold`) antes del techo en
+    `context_memory._enforce_quotas` y al crear hechos generales (registra run
+    `threshold`), y bucle nocturno del Brain (`curation.hour` UTC, una vez al
+    día por fecha registrada en DB, sobrevive reinicios). `CURATION_DISABLED`
+    si está apagada; `BRAIN_PERSONA_CURATION_TICK_SECONDS` configurable.
+  - API Brain + Gateway firmada `admin:write`: `GET/POST /persona/wiki/general`,
+    retract, `GET/POST /persona/wiki/general/proposals`, approve/reject,
+    `POST /persona/curation/run`, `GET /persona/curation/runs`; `sessionApiPersona`
+    y `brainService`/`internalBus` conectados con conflictos wiki preservados.
+  - Contratos `PersonaWiki*` y `PersonaCuration*` (177 definiciones) + ErrorCode
+    (`WIKI_FACT_ACTIVE_EXISTS`, `WIKI_FACT_NOT_ACTIVE`,
+    `WIKI_PROPOSAL_CONFLICT`), OpenAPI, tipos generados y `npm ci`.
+  - Panel «Persona»: sección «Memoria de la cuenta» con selector de cuenta,
+    alta/reemplazo explícito/retiro de hechos, activos+historial, propuestas
+    pendientes con confirmación de revisión/saneamiento y aprobar/rechazar,
+    alta de propuestas por origen y curación dry-run/aplicar con historial.
+- **Verificación**: contratos 27 tests; Brain `ruff check` + `pytest tests/ -q`
+  (212 passed, 7 nuevos de `test_persona_wiki.py`); Gateway `npm run check`
+  (lint/typecheck/panel check y 720 tests, 5 nuevos de `personaWiki.test.js`);
+  Panel 169 tests/build (11 de `PersonaPage`); `dev-smoke.sh` OK.
+- **Pendiente honesto**: no hay consolidación semántica LLM (opcional); la UI de
+  uso por contacto/olvidar y promoción directa desde contacto no se añadió (la
+  API sí acepta `contact_promotion`); la wiki general se conserva en reset de
+  fábrica como configuración aprobada; sidecar por perfil/overrides/voz son P5.
+- **Siguiente paso exacto**: P5 — overrides por contacto, sidecar
+  `persona.json` por perfil, voz/TTS y analítica avanzada según nueva spec.

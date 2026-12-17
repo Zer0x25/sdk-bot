@@ -1,17 +1,19 @@
 # SPEC-PERSONA-VIRTUAL-V1 — Persona conversacional, doble digital y guardia de fantasía
 
-Fecha: 2026-12-16. Estado: **P1, P2 y P3 implementadas; P4-P5 propuestas**. La
+Fecha: 2026-12-16. Estado: **P1, P2, P3 y P4 implementadas; P5 propuesta**. La
 política runtime, los activadores, presets y la página «Persona» están
 implementados y probados; ver
 [P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md). La guardia
 OOC determinista y su clasificador se ejecutan en sombra y, en modo enforce,
 regeneran/fallback/derivan antes de guardar o enviar; ver
 [P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md) y
-[P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md). La wiki general y la curación
-(P4) siguen como propuesta. Requiere la decisión de arquitectura
-[ADR-011](adr/011-persona-virtual.md) porque amplía el contrato de
-`GenerateReply`, introduce política runtime en el Brain y añade un filtro de
-salida antes del envío.
+[P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md). La wiki general por cuenta, las
+propuestas en revisión y la curación determinista están implementadas; ver
+[P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md). Overrides por
+contacto, sidecar por perfil y voz/TTS (P5) siguen como propuesta. Requiere la
+decisión de arquitectura [ADR-011](adr/011-persona-virtual.md) porque amplía el
+contrato de `GenerateReply`, introduce política runtime en el Brain y añade un
+filtro de salida antes del envío.
 
 Complementa [ARCHITECTURE.md](ARCHITECTURE.md), [ADR-002](adr/002-procesos-y-planos.md),
 [ADR-004](adr/004-resiliencia-interaccion.md), [ADR-005](adr/005-plataforma-conversaciones.md),
@@ -303,7 +305,7 @@ En P1, con `persona.enabled=false` el bloque de identidad no se añade y el
 comportamiento de prompt es el actual; los límites de contexto/memoria siguen
 siendo editables y aplican al siguiente turno. `persona.guard.enabled` y
 `persona.memory.curation.enabled` se guardan y auditan; la guardia está activa
-en sombra/enforce desde P2/P3 y la curación llega en P4.
+en sombra/enforce desde P2/P3 y la wiki general/curación desde P4.
 
 ### 6.3 Presets
 
@@ -539,9 +541,15 @@ Reglas:
   idempotente, auditable, con dry-run y sin sobrescritura silenciosa. La primera
   pasada es determinista; la consolidación semántica con LLM es opcional y
   acotada.
-- El detalle de tablas, fuentes, migración y endpoints de olvido se especifica en
-  `SPEC-MEMORIA-GENERAL-V1` (pendiente). Esta spec fija las necesidades y los
-  límites; no declara implementada la memoria general.
+- **Implementado en P4:** tablas `persona_wiki_facts`, `persona_wiki_proposals`
+  y `persona_curation_runs`; API `/persona/wiki/general*` y
+  `/persona/curation/*`; inyección acotada de hechos activos aprobados;
+  propuestas `pending_review` con confirmación explícita y redacción; curación
+  determinista con dry-run, auditoría, disparo por hora UTC o umbral de cuota y
+  poda real de `superseded`/`retracted` que libera cuota. Ver
+  [P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md). El detalle
+  ampliado de memoria general queda cubierto por ese documento y la presente
+  spec.
 
 ## 9. UX/UI
 
@@ -760,7 +768,7 @@ Escenarios mínimos, en español e inglés:
 | P1 | Política runtime, catálogo, presets, API y UI de límites | Implementada; semilla `BRAIN_PERSONA_ENABLED=0` | Límites editables sin cambio de comportamiento; [evidencia](P1-PERSONA-POLITICA-RUNTIME.md). |
 | P2 | Guardia determinista + clasificador en shadow | Implementada; ejecución sombra | Eventos, métricas, consola y revisión de falsos positivos; [evidencia](P2-GUARDIA-SOMBRA.md). |
 | P3 | Guardia enforce, fallback y handoff | Implementada; `persona.guard.mode=enforce` | Regeneración acotada, fallback, handoff/silencio y bloqueo idempotente; [evidencia](P3-GUARDIA-ENFORCE.md). |
-| P4 | Wiki general y curación | `PERSONA_GENERAL_MEMORY_ENABLED=0` | Spec de memoria general aprobada. |
+| P4 | Wiki general y curación | Implementada; `persona.memory.general.enabled` y `persona.memory.curation.enabled` | Wiki por cuenta con propuestas revisadas, inyección acotada y curación determinista con dry-run/auditoría; [evidencia](P4-MEMORIA-GENERAL-CURACION.md). |
 | P5 | Overrides por contacto, voz/TTS y analítica avanzada | — | Nueva spec. |
 
 Rollback:
@@ -819,6 +827,7 @@ Pendientes que no bloquean la aprobación de la spec:
 - [P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md)
 - [P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md)
 - [P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md)
+- [P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md)
 - [ADR-011 — Persona virtual](adr/011-persona-virtual.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [ADR-002 — Procesos y planos](adr/002-procesos-y-planos.md)

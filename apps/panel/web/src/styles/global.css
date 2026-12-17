@@ -1188,3 +1188,13 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .guard-event-head button { min-height: 29px; margin-left: auto; padding: 0 8px; font-size: 9px; }
 .guard-event-meta { color: var(--muted); }
 .guard-event-excerpt { margin: 0; color: var(--ink-secondary); font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+
+/* Persona — memoria general y curación (P4) */
+.guard-console > h3 { margin: 0; color: var(--ink-secondary); font-size: 11px; }
+.guard-console > label { color: var(--ink-secondary); font-size: 10px; font-weight: 650; }
+.guard-console select { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; color: var(--ink); background: var(--surface-soft); font: inherit; font-size: 11px; }
+.guard-console select:focus { border-color: var(--accent-strong); outline: 2px solid var(--accent-ring); outline-offset: 1px; }
+.guard-console details { border-top: 1px solid var(--line); padding-top: 8px; }
+.guard-console details summary { color: var(--ink-secondary); font-size: 10px; font-weight: 650; cursor: pointer; }
+.guard-console .settings-check { display: flex; align-items: flex-start; gap: 7px; color: var(--ink-secondary); font-size: 10px; cursor: pointer; }
+.guard-console .settings-check input { flex: 0 0 auto; width: 15px; height: 15px; accent-color: var(--accent-strong); }

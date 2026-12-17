@@ -1357,6 +1357,191 @@
         }
       }
     },
+    "/persona/wiki/general": {
+      "get": {
+        "operationId": "listPersonaWikiFacts",
+        "description": "Wiki general aprobada e histórica de una cuenta; requiere admin:write.",
+        "parameters": [
+          { "name": "accountId", "in": "query", "required": true, "schema": { "$ref": "./schema.json#/$defs/PersonaWikiGeneralQuery/properties/accountId" } },
+          { "name": "status", "in": "query", "required": false, "schema": { "$ref": "./schema.json#/$defs/PersonaWikiGeneralQuery/properties/status" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hechos generales y uso de cuota.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiFactsResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      },
+      "post": {
+        "operationId": "createPersonaWikiFact",
+        "description": "Crea o reemplaza (con supersedeFactId explícito) un hecho general manual; requiere admin:write.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiFactCreateRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Hecho general creado.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiFact" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/wiki/general/{factId}/retract": {
+      "parameters": [{ "name": "factId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/Id" } }],
+      "post": {
+        "operationId": "retractPersonaWikiFact",
+        "description": "Retracta un hecho general activo sin borrarlo del historial; requiere admin:write.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiFactRetractRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Hecho general retractado.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiFact" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" },
+          "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/wiki/general/proposals": {
+      "get": {
+        "operationId": "listPersonaWikiProposals",
+        "description": "Propuestas de wiki general en revisión o historial; requiere admin:write.",
+        "parameters": [
+          { "name": "accountId", "in": "query", "required": true, "schema": { "$ref": "./schema.json#/$defs/PersonaWikiProposalsQuery/properties/accountId" } },
+          { "name": "status", "in": "query", "required": false, "schema": { "$ref": "./schema.json#/$defs/PersonaWikiProposalsQuery/properties/status" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Propuestas de wiki general.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiProposalsResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      },
+      "post": {
+        "operationId": "createPersonaWikiProposal",
+        "description": "Registra una propuesta pendiente de revisión; nunca la publica ni inyecta; requiere admin:write.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiProposalCreateRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Propuesta creada en pending_review.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiProposal" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/wiki/general/proposals/{proposalId}/approve": {
+      "parameters": [{ "name": "proposalId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/Id" } }],
+      "post": {
+        "operationId": "approvePersonaWikiProposal",
+        "description": "Aprueba una propuesta con confirmación explícita de saneamiento y auditoría; requiere admin:write.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiProposalApproveRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Propuesta aprobada y hecho creado.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiProposalReviewResult" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" },
+          "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/wiki/general/proposals/{proposalId}/reject": {
+      "parameters": [{ "name": "proposalId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/Id" } }],
+      "post": {
+        "operationId": "rejectPersonaWikiProposal",
+        "description": "Rechaza una propuesta pendiente sin publicarla; requiere admin:write.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiProposalRejectRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Propuesta rechazada.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaWikiProposal" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" },
+          "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/curation/run": {
+      "post": {
+        "operationId": "runPersonaCuration",
+        "description": "Ejecuta o simula (dry-run) la curación determinista de memoria; requiere admin:write y curación activada.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaCurationRunRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado auditado de la curación.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaCurationRun" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/curation/runs": {
+      "get": {
+        "operationId": "listPersonaCurationRuns",
+        "description": "Historial auditado de ejecuciones de curación; requiere admin:write.",
+        "parameters": [
+          { "name": "limit", "in": "query", "required": false, "schema": { "$ref": "./schema.json#/$defs/PersonaCurationRunsQuery/properties/limit" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ejecuciones recientes de curación.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaCurationRunsResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
     "/ai/config": {
       "get": {
         "operationId": "getAiConfig",
@@ -1886,6 +2071,24 @@
       "PersonaGuardEventsResponse": { "$ref": "./schema.json#/$defs/PersonaGuardEventsResponse" },
       "PersonaGuardEventPatchRequest": { "$ref": "./schema.json#/$defs/PersonaGuardEventPatchRequest" },
       "PersonaGuardStatsResponse": { "$ref": "./schema.json#/$defs/PersonaGuardStatsResponse" },
+      "PersonaWikiFact": { "$ref": "./schema.json#/$defs/PersonaWikiFact" },
+      "PersonaWikiUsage": { "$ref": "./schema.json#/$defs/PersonaWikiUsage" },
+      "PersonaWikiFactsResponse": { "$ref": "./schema.json#/$defs/PersonaWikiFactsResponse" },
+      "PersonaWikiFactCreateRequest": { "$ref": "./schema.json#/$defs/PersonaWikiFactCreateRequest" },
+      "PersonaWikiFactRetractRequest": { "$ref": "./schema.json#/$defs/PersonaWikiFactRetractRequest" },
+      "PersonaWikiGeneralQuery": { "$ref": "./schema.json#/$defs/PersonaWikiGeneralQuery" },
+      "PersonaWikiProposal": { "$ref": "./schema.json#/$defs/PersonaWikiProposal" },
+      "PersonaWikiProposalsResponse": { "$ref": "./schema.json#/$defs/PersonaWikiProposalsResponse" },
+      "PersonaWikiProposalsQuery": { "$ref": "./schema.json#/$defs/PersonaWikiProposalsQuery" },
+      "PersonaWikiProposalCreateRequest": { "$ref": "./schema.json#/$defs/PersonaWikiProposalCreateRequest" },
+      "PersonaWikiProposalApproveRequest": { "$ref": "./schema.json#/$defs/PersonaWikiProposalApproveRequest" },
+      "PersonaWikiProposalRejectRequest": { "$ref": "./schema.json#/$defs/PersonaWikiProposalRejectRequest" },
+      "PersonaWikiProposalReviewResult": { "$ref": "./schema.json#/$defs/PersonaWikiProposalReviewResult" },
+      "PersonaCurationRunScope": { "$ref": "./schema.json#/$defs/PersonaCurationRunScope" },
+      "PersonaCurationRun": { "$ref": "./schema.json#/$defs/PersonaCurationRun" },
+      "PersonaCurationRunRequest": { "$ref": "./schema.json#/$defs/PersonaCurationRunRequest" },
+      "PersonaCurationRunsResponse": { "$ref": "./schema.json#/$defs/PersonaCurationRunsResponse" },
+      "PersonaCurationRunsQuery": { "$ref": "./schema.json#/$defs/PersonaCurationRunsQuery" },
       "AIProviderKind": { "$ref": "./schema.json#/$defs/AIProviderKind" },
       "AISecret": { "$ref": "./schema.json#/$defs/AISecret" },
       "AIProviderInput": { "$ref": "./schema.json#/$defs/AIProviderInput" },

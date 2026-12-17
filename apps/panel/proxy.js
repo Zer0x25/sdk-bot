@@ -40,6 +40,15 @@ function responseContract(method, pathname, status) {
     if (method === 'GET' && pathname === '/v1/persona/guard/events') return 'PersonaGuardEventsResponse';
     if (method === 'PATCH' && /^\/v1\/persona\/guard\/events\/[^/]+$/.test(pathname)) return 'PersonaGuardEvent';
     if (method === 'GET' && pathname === '/v1/persona/stats') return 'PersonaGuardStatsResponse';
+    if (method === 'GET' && pathname === '/v1/persona/wiki/general') return 'PersonaWikiFactsResponse';
+    if (method === 'POST' && pathname === '/v1/persona/wiki/general') return 'PersonaWikiFact';
+    if (method === 'POST' && /^\/v1\/persona\/wiki\/general\/[^/]+\/retract$/.test(pathname)) return 'PersonaWikiFact';
+    if (method === 'GET' && pathname === '/v1/persona/wiki/general/proposals') return 'PersonaWikiProposalsResponse';
+    if (method === 'POST' && pathname === '/v1/persona/wiki/general/proposals') return 'PersonaWikiProposal';
+    if (method === 'POST' && /^\/v1\/persona\/wiki\/general\/proposals\/[^/]+\/approve$/.test(pathname)) return 'PersonaWikiProposalReviewResult';
+    if (method === 'POST' && /^\/v1\/persona\/wiki\/general\/proposals\/[^/]+\/reject$/.test(pathname)) return 'PersonaWikiProposal';
+    if (method === 'POST' && pathname === '/v1/persona/curation/run') return 'PersonaCurationRun';
+    if (method === 'GET' && pathname === '/v1/persona/curation/runs') return 'PersonaCurationRunsResponse';
     if (method === 'GET' && pathname === '/v1/ai/config') return 'AIConfigResponse';
     if (method === 'POST' && pathname === '/v1/ai/providers') return 'AIConfigResponse';
     if ((method === 'PATCH' || method === 'DELETE') && /^\/v1\/ai\/providers\/[^/]+$/.test(pathname)) return 'AIConfigResponse';

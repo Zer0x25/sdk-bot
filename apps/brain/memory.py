@@ -181,8 +181,11 @@ def _connect():
                 # y la misma prueba de checkpoint. Import local para no crear
                 # un ciclo con el módulo que la consume.
                 from context_memory import CONTEXT_SCHEMA_STATEMENTS
+                from persona_memory import PERSONA_MEMORY_SCHEMA_STATEMENTS
 
                 for statement in CONTEXT_SCHEMA_STATEMENTS:
+                    conn.execute(statement)
+                for statement in PERSONA_MEMORY_SCHEMA_STATEMENTS:
                     conn.execute(statement)
                 for statement in GUARD_SCHEMA_STATEMENTS:
                     conn.execute(statement)
@@ -905,6 +908,100 @@ def guard_stats() -> dict:
         "latencyP50Ms": percentile(latencies, 0.5),
         "latencyP95Ms": percentile(latencies, 0.95),
     }
+
+
+# ---------------------------------------------------------------------------
+# Wiki general de la cuenta y curación de memoria (P4)
+# ---------------------------------------------------------------------------
+
+
+def wiki_general_list(account_id: str, status_filter: str = "all") -> dict:
+    from persona_memory import list_general_facts
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn, read_only=True):
+        return list_general_facts(conn, account_id, status_filter)
+
+
+def wiki_general_create(**kwargs) -> dict:
+    from persona_memory import create_general_fact
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        return create_general_fact(conn, **kwargs)
+
+
+def wiki_general_retract(**kwargs) -> dict:
+    from persona_memory import retract_general_fact
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        return retract_general_fact(conn, **kwargs)
+
+
+def wiki_proposals_list(account_id: str, status_filter: str = "pending_review") -> dict:
+    from persona_memory import list_proposals
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn, read_only=True):
+        return list_proposals(conn, account_id, status_filter)
+
+
+def wiki_proposal_create(**kwargs) -> dict:
+    from persona_memory import create_proposal
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        return create_proposal(conn, **kwargs)
+
+
+def wiki_proposal_approve(**kwargs) -> dict:
+    from persona_memory import approve_proposal
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        return approve_proposal(conn, **kwargs)
+
+
+def wiki_proposal_reject(**kwargs) -> dict:
+    from persona_memory import reject_proposal
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        return reject_proposal(conn, **kwargs)
+
+
+def wiki_general_prompt_block(account_id: str, values=None) -> str:
+    from persona_memory import general_wiki_prompt_block
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn, read_only=True):
+        return general_wiki_prompt_block(conn, account_id, values)
+
+
+def curation_run(*, trigger: str = "manual", dry_run: bool = False,
+                 actor_id: str | None = None, now: str | None = None) -> dict:
+    from persona_memory import run_curation
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn):
+        return run_curation(conn, trigger=trigger, dry_run=dry_run, actor_id=actor_id, now=now)
+
+
+def curation_list_runs(limit: int = 20) -> dict:
+    from persona_memory import list_curation_runs
+
+    conn = _connect()
+    with _lock, _memory_transaction(conn, read_only=True):
+        return list_curation_runs(conn, limit)
+
+
+def curation_run_exists_on(day: str) -> bool:
+    from persona_memory import curation_run_exists_on as exists
+
+    conn = _connect()
+    with _lock:
+        return exists(conn, day)
 
 
 def sweep_persona_guard_retention(now=None, retention_days=None) -> int:

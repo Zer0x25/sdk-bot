@@ -262,7 +262,7 @@ CATALOG = [
         "key": "persona.memory.general.enabled", "type": "boolean", "default": False,
         "group": "memory", "kind": "boolean",
         "label": "Activar wiki general de la cuenta",
-        "description": "Habilita el alcance general de hechos del dueño/negocio. La publicación de propuestas seguirá requiriendo revisión en la fase de memoria general.",
+        "description": "Habilita la wiki general de hechos aprobados del dueño/negocio. Las propuestas quedan en revisión y nunca se publican ni inyectan sin aprobación explícita.",
     },
     {
         "key": "persona.memory.live_tokens", "type": "integer", "default": 500,
@@ -307,7 +307,7 @@ CATALOG = [
         "group": "memory", "kind": "boolean",
         "label": "Activar curación nocturna de memoria",
         "description": "Habilita la poda/archivo programado de hechos históricos y liberación de cuota.",
-        "hint": "El valor queda guardado desde P1; el trabajo de curación se conecta en la fase de memoria general.",
+        "hint": "Activo: poda históricos superseded/retracted vencidos por hora UTC o umbral de cuota, con dry-run y auditoría.",
     },
     {
         "key": "persona.memory.curation.hour", "type": "integer", "default": 3,

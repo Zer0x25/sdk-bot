@@ -13,6 +13,13 @@ export type PersonaGuardTestResponse = Contract<'PersonaGuardTestResponse'>;
 export type PersonaGuardEvent = Contract<'PersonaGuardEvent'>;
 export type PersonaGuardEventsResponse = Contract<'PersonaGuardEventsResponse'>;
 export type PersonaGuardStatsResponse = Contract<'PersonaGuardStatsResponse'>;
+export type PersonaWikiFact = Contract<'PersonaWikiFact'>;
+export type PersonaWikiFactsResponse = Contract<'PersonaWikiFactsResponse'>;
+export type PersonaWikiProposal = Contract<'PersonaWikiProposal'>;
+export type PersonaWikiProposalsResponse = Contract<'PersonaWikiProposalsResponse'>;
+export type PersonaWikiProposalReviewResult = Contract<'PersonaWikiProposalReviewResult'>;
+export type PersonaCurationRun = Contract<'PersonaCurationRun'>;
+export type PersonaCurationRunsResponse = Contract<'PersonaCurationRunsResponse'>;
 
 export class PersonaApiError extends Error {
   constructor(
@@ -37,10 +44,15 @@ function makeError(failure: HttpFailure): Error {
   if (failure.kind === 'invalid_body') {
     return new PersonaApiError(502, 'INVALID_RESPONSE', 'El servicio devolvió una respuesta inválida.');
   }
+  const conflictMessages: Record<string, string> = {
+    WIKI_FACT_ACTIVE_EXISTS: 'Ya existe un hecho activo para esa clave; retíralo o confirma el reemplazo.',
+    WIKI_FACT_NOT_ACTIVE: 'El hecho ya no está activo.',
+    WIKI_PROPOSAL_CONFLICT: 'La propuesta ya fue revisada.'
+  };
   const message = failure.status === 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.'
     : failure.status === 403 ? 'Se requiere permiso de administración para editar la persona.'
       : failure.status === 404 ? 'El recurso de persona no está disponible.'
-        : failure.status === 409 ? 'Otra persona actualizó la política. Vuelve a cargar antes de guardar.'
+        : failure.status === 409 ? (conflictMessages[failure.code] ?? 'La operación chocó con el estado actual.')
           : failure.status === 422 ? 'Uno de los valores no es válido.'
             : 'No se pudo completar la operación de persona.';
   const rawDetails = isRecord(failure.payload) && isRecord(failure.payload.error)
@@ -118,4 +130,102 @@ export function setPersonaGuardFalsePositive(eventId: string, falsePositive: boo
 
 export function getPersonaGuardStats(signal?: AbortSignal): Promise<PersonaGuardStatsResponse> {
   return requestJson<PersonaGuardStatsResponse>('/v1/persona/stats', {}, signal);
+}
+
+function wikiQuery(params: Record<string, string | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value) search.set(key, value);
+  }
+  const query = search.toString();
+  return query ? `?${query}` : '';
+}
+
+export function getPersonaWikiFacts(
+  params: { accountId: string; status?: string },
+  signal?: AbortSignal
+): Promise<PersonaWikiFactsResponse> {
+  return requestJson<PersonaWikiFactsResponse>(`/v1/persona/wiki/general${wikiQuery(params)}`, {}, signal);
+}
+
+export function createPersonaWikiFact(input: {
+  accountId: string;
+  category: string;
+  key: string;
+  value: Record<string, string | number | boolean>;
+  supersedeFactId?: string;
+}): Promise<PersonaWikiFact> {
+  return requestJson<PersonaWikiFact>('/v1/persona/wiki/general', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input)
+  });
+}
+
+export function retractPersonaWikiFact(factId: string, accountId: string): Promise<PersonaWikiFact> {
+  return requestJson<PersonaWikiFact>(`/v1/persona/wiki/general/${encodeURIComponent(factId)}/retract`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ accountId })
+  });
+}
+
+export function getPersonaWikiProposals(
+  params: { accountId: string; status?: string },
+  signal?: AbortSignal
+): Promise<PersonaWikiProposalsResponse> {
+  return requestJson<PersonaWikiProposalsResponse>(
+    `/v1/persona/wiki/general/proposals${wikiQuery(params)}`, {}, signal);
+}
+
+export function createPersonaWikiProposal(input: {
+  accountId: string;
+  category: string;
+  key: string;
+  value: Record<string, string | number | boolean>;
+  origin: 'owner_content' | 'conversation' | 'contact_promotion';
+  sourceContactRef?: string;
+  sourceExcerpt?: string;
+}): Promise<PersonaWikiProposal> {
+  return requestJson<PersonaWikiProposal>('/v1/persona/wiki/general/proposals', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input)
+  });
+}
+
+export function approvePersonaWikiProposal(
+  proposalId: string,
+  input: { accountId: string; confirmSanitized: true; supersedeFactId?: string; note?: string }
+): Promise<PersonaWikiProposalReviewResult> {
+  return requestJson<PersonaWikiProposalReviewResult>(
+    `/v1/persona/wiki/general/proposals/${encodeURIComponent(proposalId)}/approve`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input)
+    });
+}
+
+export function rejectPersonaWikiProposal(
+  proposalId: string,
+  input: { accountId: string; reason?: string }
+): Promise<PersonaWikiProposal> {
+  return requestJson<PersonaWikiProposal>(
+    `/v1/persona/wiki/general/proposals/${encodeURIComponent(proposalId)}/reject`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input)
+    });
+}
+
+export function runPersonaCuration(dryRun: boolean): Promise<PersonaCurationRun> {
+  return requestJson<PersonaCurationRun>('/v1/persona/curation/run', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ dryRun })
+  });
+}
+
+export function getPersonaCurationRuns(limit = 10, signal?: AbortSignal): Promise<PersonaCurationRunsResponse> {
+  return requestJson<PersonaCurationRunsResponse>(`/v1/persona/curation/runs?limit=${limit}`, {}, signal);
 }

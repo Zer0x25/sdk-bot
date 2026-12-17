@@ -22,6 +22,14 @@ function createPersonaRouter(deps) {
         if (status === 409 && code === 'VERSION_CONFLICT') {
             return new BoundaryError(409, 'VERSION_CONFLICT', `Versión obsoleta. Actual: ${error.currentVersion ?? '?'}.`);
         }
+        if (status === 409 && ['WIKI_FACT_ACTIVE_EXISTS', 'WIKI_FACT_NOT_ACTIVE', 'WIKI_PROPOSAL_CONFLICT'].includes(code)) {
+            const messages = {
+                WIKI_FACT_ACTIVE_EXISTS: 'Ya existe un hecho activo para esa clave; indícalo para reemplazarlo.',
+                WIKI_FACT_NOT_ACTIVE: 'El hecho ya no está activo.',
+                WIKI_PROPOSAL_CONFLICT: 'La propuesta ya fue revisada.'
+            };
+            return new BoundaryError(409, code, messages[code]);
+        }
         if (status === 422) {
             const details = Array.isArray(error.fields)
                 ? error.fields.flatMap(detail => {
@@ -46,6 +54,36 @@ function createPersonaRouter(deps) {
         } catch {
             throw invalid('Solicitud de persona inválida.');
         }
+    }
+
+    function parseJsonContract(contract, requestBody) {
+        try {
+            return assertValid(contract, parseJson(requestBody));
+        } catch (error) {
+            if (error instanceof TypeError || error instanceof SyntaxError) {
+                throw invalid('Solicitud de persona inválida.');
+            }
+            throw error;
+        }
+    }
+
+    function queryValues(req, allowed) {
+        const url = new URL(req.url || '/', 'http://gateway.local');
+        const values = new Map();
+        for (const [key, value] of url.searchParams) {
+            if (!allowed.includes(key) || values.has(key)) throw invalid('Parámetros de persona inválidos.');
+            values.set(key, value);
+        }
+        return values;
+    }
+
+    function queryContract(contract, req, allowed) {
+        const values = queryValues(req, allowed);
+        const raw = Object.fromEntries(values.entries());
+        let parsed;
+        try { parsed = assertValid(contract, raw); }
+        catch { throw invalid('Parámetros de persona inválidos.'); }
+        return parsed;
     }
 
     function guardEventsQuery(req) {
@@ -138,6 +176,84 @@ function createPersonaRouter(deps) {
             if (req.method === 'GET' && pathname === '/v1/persona/stats') {
                 rejectQuery(req);
                 const response = assertValid('PersonaGuardStatsResponse', await personaService.getPersonaStats());
+                return send(res, 200, response, context.requestId);
+            }
+            if (req.method === 'GET' && pathname === '/v1/persona/wiki/general') {
+                const query = queryContract('PersonaWikiGeneralQuery', req, ['accountId', 'status']);
+                if (!query.accountId) throw invalid('Parámetro accountId obligatorio.');
+                const response = assertValid('PersonaWikiFactsResponse',
+                    await personaService.getPersonaWikiFacts(query));
+                return send(res, 200, response, context.requestId);
+            }
+            if (req.method === 'POST' && pathname === '/v1/persona/wiki/general') {
+                rejectQuery(req);
+                const body = parseJsonContract('PersonaWikiFactCreateRequest', requestBody);
+                const response = assertValid('PersonaWikiFact', await personaService.createPersonaWikiFact(body, {
+                    actorId: context.actor.id, requestId: context.requestId
+                }));
+                return send(res, 200, response, context.requestId);
+            }
+            const retractMatch = /^\/v1\/persona\/wiki\/general\/([^/]+)\/retract$/.exec(pathname);
+            if (req.method === 'POST' && retractMatch) {
+                rejectQuery(req);
+                if (!EVENT_ID_PATTERN.test(retractMatch[1])) throw invalid('Identificador inválido.');
+                const body = parseJsonContract('PersonaWikiFactRetractRequest', requestBody);
+                const response = assertValid('PersonaWikiFact', await personaService.retractPersonaWikiFact(
+                    retractMatch[1], body, { actorId: context.actor.id, requestId: context.requestId }
+                ));
+                return send(res, 200, response, context.requestId);
+            }
+            if (req.method === 'GET' && pathname === '/v1/persona/wiki/general/proposals') {
+                const query = queryContract('PersonaWikiProposalsQuery', req, ['accountId', 'status']);
+                if (!query.accountId) throw invalid('Parámetro accountId obligatorio.');
+                const response = assertValid('PersonaWikiProposalsResponse',
+                    await personaService.getPersonaWikiProposals(query));
+                return send(res, 200, response, context.requestId);
+            }
+            if (req.method === 'POST' && pathname === '/v1/persona/wiki/general/proposals') {
+                rejectQuery(req);
+                const body = parseJsonContract('PersonaWikiProposalCreateRequest', requestBody);
+                const response = assertValid('PersonaWikiProposal', await personaService.createPersonaWikiProposal(body, {
+                    actorId: context.actor.id, requestId: context.requestId
+                }));
+                return send(res, 200, response, context.requestId);
+            }
+            const proposalMatch = /^\/v1\/persona\/wiki\/general\/proposals\/([^/]+)\/(approve|reject)$/.exec(pathname);
+            if (req.method === 'POST' && proposalMatch) {
+                rejectQuery(req);
+                if (!EVENT_ID_PATTERN.test(proposalMatch[1])) throw invalid('Identificador inválido.');
+                const meta = { actorId: context.actor.id, requestId: context.requestId };
+                if (proposalMatch[2] === 'approve') {
+                    const body = parseJsonContract('PersonaWikiProposalApproveRequest', requestBody);
+                    const response = assertValid('PersonaWikiProposalReviewResult',
+                        await personaService.approvePersonaWikiProposal(proposalMatch[1], body, meta));
+                    return send(res, 200, response, context.requestId);
+                }
+                const body = parseJsonContract('PersonaWikiProposalRejectRequest', requestBody);
+                const response = assertValid('PersonaWikiProposal',
+                    await personaService.rejectPersonaWikiProposal(proposalMatch[1], body, meta));
+                return send(res, 200, response, context.requestId);
+            }
+            if (req.method === 'POST' && pathname === '/v1/persona/curation/run') {
+                rejectQuery(req);
+                const body = parseJsonContract('PersonaCurationRunRequest', requestBody);
+                const response = assertValid('PersonaCurationRun', await personaService.runPersonaCuration(body, {
+                    actorId: context.actor.id, requestId: context.requestId
+                }));
+                return send(res, 200, response, context.requestId);
+            }
+            if (req.method === 'GET' && pathname === '/v1/persona/curation/runs') {
+                const values = queryValues(req, ['limit']);
+                const query = {};
+                if (values.has('limit')) {
+                    const raw = values.get('limit');
+                    if (!/^[1-9][0-9]?$/.test(raw)) throw invalid('Límite inválido.');
+                    query.limit = Number(raw);
+                    try { query.limit = assertValid('PersonaCurationRunsQuery', { limit: query.limit }).limit; }
+                    catch { throw invalid('Límite inválido.'); }
+                }
+                const response = assertValid('PersonaCurationRunsResponse',
+                    await personaService.getPersonaCurationRuns(query));
                 return send(res, 200, response, context.requestId);
             }
             throw new BoundaryError(404, 'NOT_FOUND', 'Ruta de persona no disponible.');

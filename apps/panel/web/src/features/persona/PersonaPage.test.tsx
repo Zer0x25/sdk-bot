@@ -17,6 +17,8 @@ const LABELS: Record<string, string> = {
   'persona.double.consent': 'Consentimiento del dueño (modo doble)',
   'persona.double.legal_review': 'Revisión legal de divulgación (modo doble)',
   'persona.memory.enabled': 'Activar memoria contextual por contacto',
+  'persona.memory.general.enabled': 'Activar wiki general de la cuenta',
+  'persona.memory.curation.enabled': 'Activar curación nocturna de memoria',
   'persona.context.max_tokens': 'Tokens máximos de contexto',
   'persona.context.max_messages': 'Mensajes máximos de contexto',
   'persona.guard.enabled': 'Activar guardia de persona (OOC)',
@@ -55,6 +57,8 @@ function policyItems(overrides: Record<string, { value?: number | boolean | stri
     item('persona.double.consent', false),
     item('persona.double.legal_review', false),
     item('persona.memory.enabled', false),
+    item('persona.memory.general.enabled', false),
+    item('persona.memory.curation.enabled', false),
     item('persona.context.max_tokens', 5000, 'env', { min: 1000, max: 64000, integer: true, unit: 'tokens' }),
     item('persona.context.max_messages', 300, 'default', { min: 20, max: 1000, integer: true, unit: 'mensajes' }),
     item('persona.guard.enabled', false),
@@ -106,15 +110,31 @@ const guardEvent = {
   createdAt: '2026-12-16T12:00:00.000Z'
 };
 
+const accountId = '44444444-4444-4444-8444-444444444444';
+const wikiAccount = {
+  id: accountId, channel: 'whatsapp', displayName: 'WhatsApp · 4444',
+  status: 'connected', capabilities: { historySync: true, attachments: true, reply: true, edit: false, deliveryReceipt: false, readReceipt: false }
+};
+const wikiNow = '2026-12-17T12:00:00.000Z';
+
 function installPersonaApi(options: { canManage?: boolean; patchStatus?: number; patchDetails?: unknown; policyVersion?: number; items?: ReturnType<typeof policyItems> } = {}) {
-  const calls: Array<{ path: string; method: string; body: unknown }> = [];
+  const calls: Array<{ path: string; method: string; body: any }> = [];
   let policyVersion = options.policyVersion ?? 1;
   let items = options.items ?? policyItems();
   let events = [{ ...guardEvent }];
+  let wikiFacts: any[] = [];
+  let proposals: any[] = [{
+    proposalId: '55555555-5555-4555-8555-555555555555',
+    accountId, category: 'business', key: 'delivery', value: { text: 'Enviamos en 24h' },
+    status: 'pending_review', origin: 'owner_content', sourceContactRef: null, sourceExcerpt: '',
+    sanitizationClean: true, sanitizationIssues: [], proposedBy: actorId, createdAt: wikiNow,
+    reviewedBy: null, reviewedAt: null, reviewNote: null, approvedFactId: null
+  }];
+  let curationRuns: any[] = [];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://panel.local');
     const method = init?.method ?? 'GET';
-    const body = init?.body ? JSON.parse(String(init.body)) as { updates?: Array<{ key: string; value: unknown }>; resetKeys?: string[]; text?: string; userText?: string; falsePositive?: boolean } : null;
+    const body = init?.body ? JSON.parse(String(init.body)) as any : null;
     calls.push({ path: url.pathname, method, body });
     if (url.pathname === '/api/v1/session') {
       return jsonResponse(options.canManage === false
@@ -171,6 +191,88 @@ function installPersonaApi(options: { canManage?: boolean; patchStatus?: number;
       events = events.map(entry => entry.id === eventId
         ? { ...entry, falsePositive: body?.falsePositive === true } : entry);
       return jsonResponse(events.find(entry => entry.id === eventId));
+    }
+    if (url.pathname === '/api/v1/accounts') return jsonResponse({ items: [wikiAccount] });
+    if (url.pathname === '/api/v1/persona/wiki/general' && method === 'GET') {
+      const active = wikiFacts.filter(fact => fact.status === 'active').length;
+      return jsonResponse({
+        items: wikiFacts,
+        usage: { total: wikiFacts.length, active, historical: wikiFacts.length - active, quota: 200 }
+      });
+    }
+    if (url.pathname === '/api/v1/persona/wiki/general' && method === 'POST') {
+      const existing = wikiFacts.find(fact => fact.status === 'active'
+        && fact.category === body?.category && fact.key === body?.key);
+      if (existing && body?.supersedeFactId !== existing.factId) {
+        return jsonResponse({ error: { code: 'WIKI_FACT_ACTIVE_EXISTS', message: 'Activo', requestId: 'req-1' } }, 409);
+      }
+      if (existing) existing.status = 'superseded';
+      const fact = {
+        factId: `66666666-6666-4666-8666-${String(wikiFacts.length + 1).padStart(12, '0')}`,
+        accountId, category: body?.category, key: body?.key, value: body?.value,
+        status: 'active', sourceKind: 'manual', sourceRef: null, createdBy: actorId, updatedBy: actorId,
+        approvedBy: actorId, approvedAt: wikiNow, sanitized: true, validFrom: null, validUntil: null,
+        createdAt: wikiNow, updatedAt: wikiNow
+      };
+      wikiFacts = [...wikiFacts, fact];
+      return jsonResponse(fact);
+    }
+    if (/^\/api\/v1\/persona\/wiki\/general\/[^/]+\/retract$/.test(url.pathname) && method === 'POST') {
+      const factId = url.pathname.split('/')[6];
+      wikiFacts = wikiFacts.map(fact => fact.factId === factId ? { ...fact, status: 'retracted' } : fact);
+      return jsonResponse(wikiFacts.find(fact => fact.factId === factId));
+    }
+    if (url.pathname === '/api/v1/persona/wiki/general/proposals' && method === 'GET') {
+      return jsonResponse({ items: proposals.filter(item => item.status === 'pending_review') });
+    }
+    if (url.pathname === '/api/v1/persona/wiki/general/proposals' && method === 'POST') {
+      const proposal = {
+        proposalId: '55555555-5555-4555-8555-666666666666', accountId,
+        category: body?.category, key: body?.key, value: body?.value, status: 'pending_review',
+        origin: body?.origin, sourceContactRef: body?.sourceContactRef ?? null,
+        sourceExcerpt: body?.sourceExcerpt ?? '', sanitizationClean: true, sanitizationIssues: [],
+        proposedBy: actorId, createdAt: wikiNow, reviewedBy: null, reviewedAt: null,
+        reviewNote: null, approvedFactId: null
+      };
+      proposals = [proposal, ...proposals];
+      return jsonResponse(proposal);
+    }
+    if (/^\/api\/v1\/persona\/wiki\/general\/proposals\/[^/]+\/approve$/.test(url.pathname) && method === 'POST') {
+      const proposalId = url.pathname.split('/')[7];
+      const proposal = proposals.find(item => item.proposalId === proposalId);
+      const fact = {
+        factId: '66666666-6666-4666-8666-666666666666', accountId,
+        category: proposal.category, key: proposal.key, value: proposal.value, status: 'active',
+        sourceKind: 'owner_content', sourceRef: proposalId, createdBy: actorId, updatedBy: actorId,
+        approvedBy: actorId, approvedAt: wikiNow, sanitized: true, validFrom: null, validUntil: null,
+        createdAt: wikiNow, updatedAt: wikiNow
+      };
+      wikiFacts = [...wikiFacts, fact];
+      proposal.status = 'approved';
+      proposal.reviewedBy = actorId;
+      proposal.approvedFactId = fact.factId;
+      return jsonResponse({ proposal, fact });
+    }
+    if (/^\/api\/v1\/persona\/wiki\/general\/proposals\/[^/]+\/reject$/.test(url.pathname) && method === 'POST') {
+      const proposalId = url.pathname.split('/')[7];
+      const proposal = proposals.find(item => item.proposalId === proposalId);
+      proposal.status = 'rejected';
+      return jsonResponse(proposal);
+    }
+    if (url.pathname === '/api/v1/persona/curation/run' && method === 'POST') {
+      const run = {
+        runId: '77777777-7777-4777-8777-777777777777', trigger: 'manual',
+        mode: body?.dryRun ? 'dry_run' : 'apply', applied: body?.dryRun !== true,
+        actorId, createdAt: wikiNow, finishedAt: wikiNow, retentionDays: 180,
+        cutoff: '2026-06-20T12:00:00.000Z', contactFactsPruned: 2, contactSourcesPruned: 2,
+        generalFactsPruned: 1, rejectedProposalsPruned: 0, scopeCount: 1,
+        scopes: [{ botId: accountId, contactId: '88888888-8888-4888-8888-888888888888', memoryEpoch: 1, facts: 2, sources: 2 }]
+      };
+      curationRuns = [run, ...curationRuns];
+      return jsonResponse(run);
+    }
+    if (url.pathname === '/api/v1/persona/curation/runs' && method === 'GET') {
+      return jsonResponse({ items: curationRuns });
     }
     return jsonResponse({ error: { code: 'NOT_FOUND' } }, 404);
   });
@@ -335,6 +437,56 @@ describe('política de persona (P1)', () => {
     expect(await screen.findByText('Falso positivo reportado')).toBeInTheDocument();
     expect(await screen.findByText(/La política no cambia automáticamente/)).toBeInTheDocument();
     expect(calls.some(call => call.path === '/api/v1/persona/policy' && call.method === 'PATCH')).toBe(false);
+  });
+
+  it('guarda un hecho general, lo retira y simula la curación de memoria', async () => {
+    const user = userEvent.setup();
+    const { calls } = installPersonaApi({
+      items: policyItems({
+        'persona.memory.general.enabled': { value: true },
+        'persona.memory.curation.enabled': { value: true }
+      })
+    });
+    renderPersona();
+
+    expect(await screen.findByRole('heading', { name: 'Wiki general, propuestas y curación' })).toBeInTheDocument();
+    await user.type(await screen.findByLabelText('Clave del hecho'), 'hours');
+    await user.type(screen.getByLabelText('Valor del hecho general'), 'Atendemos de 9 a 18');
+    await user.click(screen.getByRole('button', { name: 'Guardar hecho general' }));
+
+    const postFact = calls.find(call => call.method === 'POST' && call.path === '/api/v1/persona/wiki/general');
+    expect(postFact?.body).toEqual({
+      accountId, category: 'business', key: 'hours', value: { text: 'Atendemos de 9 a 18' }
+    });
+    expect(await screen.findByText(/Atendemos de 9 a 18/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retirar' }));
+    const retract = calls.find(call => call.path.startsWith('/api/v1/persona/wiki/general/') && call.path.endsWith('/retract'));
+    expect(retract?.body).toEqual({ accountId });
+
+    await user.click(screen.getByRole('button', { name: 'Simular curación (dry-run)' }));
+    const dryRun = calls.find(call => call.path === '/api/v1/persona/curation/run');
+    expect(dryRun?.body).toEqual({ dryRun: true });
+    expect(await screen.findByText(/Simulación: 2 hechos de contacto/)).toBeInTheDocument();
+    expect(screen.queryByText('Aplicada')).not.toBeInTheDocument();
+  });
+
+  it('exige confirmación de saneamiento antes de aprobar una propuesta', async () => {
+    const user = userEvent.setup();
+    const { calls } = installPersonaApi();
+    renderPersona();
+
+    const confirm = await screen.findByLabelText(/Confirmo la revisión, fuente y saneamiento/);
+    const approve = screen.getByRole('button', { name: 'Aprobar propuesta' });
+    expect(approve).toBeDisabled();
+    await user.click(confirm);
+    expect(approve).toBeEnabled();
+    await user.click(approve);
+
+    const approval = calls.find(call => call.path.endsWith('/approve'));
+    expect(approval?.path).toBe('/api/v1/persona/wiki/general/proposals/55555555-5555-4555-8555-555555555555/approve');
+    expect(approval?.body).toEqual({ accountId, confirmSanitized: true });
+    expect(await screen.findByText(/Propuesta aprobada con confirmación/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Enviamos en 24h/)).length).toBeGreaterThan(0);
   });
 
   it('muestra solo el aviso de permisos a sesiones sin admin:write', async () => {

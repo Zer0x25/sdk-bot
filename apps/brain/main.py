@@ -8,11 +8,13 @@ import signal
 import sys
 import time
 from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 import persona_guard
+import persona_memory
 from audio_capabilities import AudioCapabilityStore
 from config import (
     BRAIN_API_KEY,
@@ -36,6 +38,9 @@ from memory import (
     context_search_facts,
     context_snapshot,
     context_stats,
+    curation_list_runs,
+    curation_run,
+    curation_run_exists_on,
     current_reset_epoch,
     effective_history_limits,
     ensure_generation_capacity,
@@ -51,6 +56,14 @@ from memory import (
     save_generation,
     sweep_generation_retention,
     sweep_persona_guard_retention,
+    wiki_general_create,
+    wiki_general_list,
+    wiki_general_prompt_block,
+    wiki_general_retract,
+    wiki_proposal_approve,
+    wiki_proposal_create,
+    wiki_proposal_reject,
+    wiki_proposals_list,
 )
 from models import (
     ChatRequest,
@@ -217,6 +230,147 @@ _PERSONA_GUARD_OPS = {
 }
 
 
+# --- P4: wiki general y curación de memoria ---------------------------------
+
+GENERAL_ACCOUNT_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
+PERSONA_CURATION_TICK_SECONDS = max(5, int(os.getenv("BRAIN_PERSONA_CURATION_TICK_SECONDS", "60")))
+
+
+def _persona_memory_values() -> dict | None:
+    try:
+        return default_persona_store().effective_values()
+    except PersonaPolicyError as err:
+        safe_log(f"⚠️ Política de persona inválida ({type(err).__name__}); memoria general omitida.")
+        return None
+
+
+def _general_wiki_account(request) -> str:
+    raw = getattr(request, "memory_bot_id", None) or getattr(request, "bot_id", None) or "single"
+    if isinstance(raw, str) and GENERAL_ACCOUNT_RE.match(raw):
+        return raw
+    return "single"
+
+
+def _apply_general_wiki(system_instruction: str, account_id: str) -> str:
+    values = _persona_memory_values()
+    if not values or not values.get("persona.memory.general.enabled"):
+        return system_instruction
+    try:
+        block = wiki_general_prompt_block(account_id, values)
+    except Exception as err:
+        safe_log(f"⚠️ Wiki general no disponible ({type(err).__name__}).")
+        return system_instruction
+    return f"{system_instruction}{block}" if block else system_instruction
+
+
+def _persona_memory_list_facts_operation(account_id: str, status_filter: str) -> dict:
+    return wiki_general_list(account_id, status_filter)
+
+
+def _persona_memory_create_fact_operation(body: object, actor: str, _request_id: str) -> dict:
+    validated = persona_memory.validate_fact_body(body, for_create=True)
+    return wiki_general_create(**validated, actor_id=actor)
+
+
+def _persona_memory_retract_fact_operation(fact_id: str, body: object, actor: str,
+                                           _request_id: str) -> dict:
+    validated = persona_memory.validate_fact_body(body, for_create=False)
+    return wiki_general_retract(fact_id=fact_id, account_id=validated["account_id"], actor_id=actor)
+
+
+def _persona_memory_list_proposals_operation(account_id: str, status_filter: str) -> dict:
+    return wiki_proposals_list(account_id, status_filter)
+
+
+def _persona_memory_create_proposal_operation(body: object, actor: str, _request_id: str) -> dict:
+    validated = persona_memory.validate_proposal_body(body)
+    return wiki_proposal_create(**validated, actor_id=actor)
+
+
+def _persona_memory_approve_proposal_operation(proposal_id: str, body: object, actor: str,
+                                               _request_id: str) -> dict:
+    validated = persona_memory.validate_approve_body(body)
+    return wiki_proposal_approve(
+        proposal_id=proposal_id,
+        account_id=validated["account_id"],
+        actor_id=actor,
+        confirm_sanitized=validated["confirm_sanitized"],
+        supersede_fact_id=validated["supersede_fact_id"],
+        note=validated["note"],
+    )
+
+
+def _persona_memory_reject_proposal_operation(proposal_id: str, body: object, actor: str,
+                                              _request_id: str) -> dict:
+    validated = persona_memory.validate_reject_body(body)
+    return wiki_proposal_reject(
+        proposal_id=proposal_id,
+        account_id=validated["account_id"],
+        actor_id=actor,
+        reason=validated["reason"],
+    )
+
+
+def _persona_curation_run_operation(body: object, actor: str, _request_id: str) -> dict:
+    validated = persona_memory.validate_curation_body(body)
+    return curation_run(dry_run=validated["dry_run"], trigger="manual", actor_id=actor)
+
+
+def _persona_curation_runs_operation(limit: int) -> dict:
+    return curation_list_runs(limit)
+
+
+_PERSONA_MEMORY_OPS = {
+    "facts_list": _persona_memory_list_facts_operation,
+    "fact_create": _persona_memory_create_fact_operation,
+    "fact_retract": _persona_memory_retract_fact_operation,
+    "proposals_list": _persona_memory_list_proposals_operation,
+    "proposal_create": _persona_memory_create_proposal_operation,
+    "proposal_approve": _persona_memory_approve_proposal_operation,
+    "proposal_reject": _persona_memory_reject_proposal_operation,
+    "curation_run": _persona_curation_run_operation,
+    "curation_runs": _persona_curation_runs_operation,
+}
+
+
+def _persona_curation_due(now: datetime | None = None) -> bool:
+    values = _persona_memory_values()
+    if not values or not values.get("persona.memory.curation.enabled"):
+        return False
+    hour = values.get("persona.memory.curation.hour", 3)
+    if isinstance(hour, bool) or not isinstance(hour, int) or not 0 <= hour <= 23:
+        hour = 3
+    current = now or datetime.now(UTC)
+    if current.hour < hour:
+        return False
+    try:
+        return not curation_run_exists_on(current.strftime("%Y-%m-%d"))
+    except Exception:
+        return False
+
+
+def _run_persona_curation_tick(now: datetime | None = None) -> dict | None:
+    try:
+        if not _persona_curation_due(now):
+            return None
+        result = curation_run(trigger="schedule", dry_run=False, actor_id=None)
+        safe_log(
+            "🧹 [CURACIÓN] Ejecutada: "
+            f"contacto={result.get('contactFactsPruned', 0)} "
+            f"general={result.get('generalFactsPruned', 0)}"
+        )
+        return result
+    except Exception as err:
+        safe_log(f"⚠️ Error en curación programada ({type(err).__name__}).")
+        return None
+
+
+async def _persona_curation_loop() -> None:
+    while True:
+        await asyncio.sleep(PERSONA_CURATION_TICK_SECONDS)
+        await asyncio.to_thread(_run_persona_curation_tick)
+
+
 async def _guard_retention_sweep() -> None:
     try:
         await asyncio.to_thread(sweep_persona_guard_retention)
@@ -239,18 +393,23 @@ async def _lifespan(_app):
     await asyncio.to_thread(AI_STORE.ensure_runtime)
     await asyncio.to_thread(sweep_generation_retention)
     await _guard_retention_sweep()
+    await asyncio.to_thread(_run_persona_curation_tick)
     retention_task = asyncio.create_task(_generation_retention_loop())
+    curation_task = asyncio.create_task(_persona_curation_loop())
     try:
         yield
     finally:
         retention_task.cancel()
+        curation_task.cancel()
         with suppress(asyncio.CancelledError):
             await retention_task
+        with suppress(asyncio.CancelledError):
+            await curation_task
 
 
 app = FastAPI(title="SDK-Bot Brain API (Modular Multi-Provider Router)", lifespan=_lifespan)
 app.include_router(create_ai_router(lambda: AI_STORE, lambda: AUDIO_STORE))
-app.include_router(create_persona_router(default_persona_store, _PERSONA_GUARD_OPS))
+app.include_router(create_persona_router(default_persona_store, _PERSONA_GUARD_OPS, _PERSONA_MEMORY_OPS))
 
 
 @app.exception_handler(ResetEpochChanged)
@@ -388,6 +547,7 @@ async def chat_endpoint(request: ChatRequest):
     else:
         system_instruction = base_instruction
     system_instruction = _apply_persona_instruction(system_instruction)
+    system_instruction = _apply_general_wiki(system_instruction, _general_wiki_account(request))
 
     bot_id = request.bot_id or "single"
     # /chat SIEMPRE usa el contexto completo (ventana global 7d / 5000 tok) para
@@ -444,7 +604,8 @@ def _system_instruction(request: ChatRequest) -> str:
         system_instruction = f"{base_instruction}\n[Contexto de la Persona en WhatsApp: {', '.join(user_info_parts)}]"
     else:
         system_instruction = base_instruction
-    return _apply_persona_instruction(system_instruction)
+    system_instruction = _apply_persona_instruction(system_instruction)
+    return _apply_general_wiki(system_instruction, _general_wiki_account(request))
 
 
 def _apply_persona_instruction(system_instruction: str) -> str:

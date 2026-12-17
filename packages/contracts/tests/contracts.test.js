@@ -62,7 +62,10 @@ test('OpenAPI 3.1 references resolve locally and every component uses the canoni
           : path === '/conversations/{conversationId}/search' ? 'MessageSearchQuery'
             : path === '/profiles/inheritance' ? 'ProfileInheritanceQuery'
               : path === '/conversations/{conversationId}/outbound-reconciliations' ? 'OutboundReconciliationQuery'
-                : path === '/persona/guard/events' ? 'PersonaGuardEventsQuery' : 'MessagesQuery';
+                : path === '/persona/guard/events' ? 'PersonaGuardEventsQuery'
+                  : path === '/persona/wiki/general' ? 'PersonaWikiGeneralQuery'
+                    : path === '/persona/wiki/general/proposals' ? 'PersonaWikiProposalsQuery'
+                      : path === '/persona/curation/runs' ? 'PersonaCurationRunsQuery' : 'MessagesQuery';
         assert.equal(param.schema.$ref, `./schema.json#/$defs/${query}/properties/${param.name}`);
       }
     }
@@ -449,6 +452,64 @@ test('persona guard contracts validate verdicts, event audit and test responses'
   };
   accept('PersonaGuardStatsResponse', stats);
   reject('PersonaGuardStatsResponse', { ...stats, falsePositiveRate: 2 });
+});
+
+test('persona wiki and curation contracts stay bounded and reject arbitrary payloads', () => {
+  const fact = {
+    factId: id(20), accountId: 'bot-alpha', category: 'business', key: 'hours',
+    value: { text: 'Atendemos de 9 a 18' }, status: 'active', sourceKind: 'manual',
+    sourceRef: null, createdBy: 'actor-1', updatedBy: 'actor-1', approvedBy: 'actor-1',
+    approvedAt: now, sanitized: true, validFrom: null, validUntil: null, createdAt: now, updatedAt: now
+  };
+  accept('PersonaWikiFact', fact);
+  reject('PersonaWikiFact', { ...fact, category: 'Bad Category' });
+  reject('PersonaWikiFact', { ...fact, secret: 'x' });
+  accept('PersonaWikiFactsResponse', { items: [fact], usage: { total: 1, active: 1, historical: 0, quota: 200 } });
+  reject('PersonaWikiFactsResponse', { items: [], usage: { total: 0, active: 0, historical: 0, quota: 0 } });
+  accept('PersonaWikiFactCreateRequest', { accountId: 'bot-alpha', category: 'business', key: 'hours', value: { text: 'x' } });
+  accept('PersonaWikiFactCreateRequest', { accountId: 'bot-alpha', category: 'business', key: 'hours', value: { text: 'x' }, supersedeFactId: fact.factId });
+  reject('PersonaWikiFactCreateRequest', { accountId: 'bot-alpha', category: 'business', key: 'hours', value: { nested: { bad: true } } });
+  accept('PersonaWikiFactRetractRequest', { accountId: 'bot-alpha' });
+  accept('PersonaWikiGeneralQuery', { accountId: 'bot-alpha', status: 'active' });
+  reject('PersonaWikiGeneralQuery', { accountId: 'bot-alpha', status: 'deleted' });
+  const proposal = {
+    proposalId: id(21), accountId: 'bot-alpha', category: 'business', key: 'delivery',
+    value: { text: 'Enviamos en 24h' }, status: 'pending_review', origin: 'owner_content',
+    sourceContactRef: null, sourceExcerpt: '', sanitizationClean: true, sanitizationIssues: [],
+    proposedBy: 'actor-1', createdAt: now, reviewedBy: null, reviewedAt: null, reviewNote: null,
+    approvedFactId: null
+  };
+  accept('PersonaWikiProposal', proposal);
+  reject('PersonaWikiProposal', { ...proposal, origin: 'magic' });
+  accept('PersonaWikiProposalsResponse', { items: [proposal] });
+  accept('PersonaWikiProposalCreateRequest', {
+    accountId: 'bot-alpha', category: 'business', key: 'delivery', value: { text: 'x' },
+    origin: 'contact_promotion', sourceContactRef: id(22)
+  });
+  reject('PersonaWikiProposalCreateRequest', {
+    accountId: 'bot-alpha', category: 'business', key: 'delivery', value: { text: 'x' }, origin: 'magic'
+  });
+  accept('PersonaWikiProposalApproveRequest', { accountId: 'bot-alpha', confirmSanitized: true, supersedeFactId: fact.factId });
+  reject('PersonaWikiProposalApproveRequest', { accountId: 'bot-alpha', confirmSanitized: 'yes' });
+  reject('PersonaWikiProposalApproveRequest', { accountId: 'bot-alpha' });
+  reject('PersonaWikiProposalApproveRequest', { accountId: 'bot-alpha', confirmSanitized: false });
+  accept('PersonaWikiProposalRejectRequest', { accountId: 'bot-alpha', reason: 'privado' });
+  accept('PersonaWikiProposalReviewResult', { proposal: { ...proposal, status: 'approved', approvedFactId: fact.factId }, fact });
+  const run = {
+    runId: id(23), trigger: 'manual', mode: 'apply', applied: true, actorId: 'actor-1',
+    createdAt: now, finishedAt: now, retentionDays: 180, cutoff: now,
+    contactFactsPruned: 1, contactSourcesPruned: 1, generalFactsPruned: 1,
+    rejectedProposalsPruned: 1, scopeCount: 1,
+    scopes: [{ botId: 'bot-alpha', contactId: id(24), memoryEpoch: 1, facts: 1, sources: 1 }]
+  };
+  accept('PersonaCurationRun', run);
+  reject('PersonaCurationRun', { ...run, trigger: 'magic' });
+  reject('PersonaCurationRun', { ...run, retentionDays: 1 });
+  accept('PersonaCurationRunRequest', { dryRun: false });
+  reject('PersonaCurationRunRequest', { dryRun: 'no' });
+  accept('PersonaCurationRunsResponse', { items: [run] });
+  accept('PersonaCurationRunsQuery', { limit: 20 });
+  reject('PersonaCurationRunsQuery', { limit: 101 });
 });
 
 test('memory scope is keyed by bot, verified contact and epoch', () => {

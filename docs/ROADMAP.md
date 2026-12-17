@@ -633,8 +633,10 @@ Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
   silencio, bloqueo idempotente antes de guardar/enviar y handoff auditable en
   Gateway sin enviar texto OOC. Evidencia:
   [P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md).
-- [ ] P4: wiki general y curación; `persona.memory.general.enabled` y
-  `persona.memory.curation.enabled` ya se guardan.
+- [x] P4: wiki general por cuenta con hechos manuales, propuestas en revisión
+  con saneamiento/confirmación explícita, inyección acotada y curación
+  determinista (cron UTC, umbral de cuota, dry-run, auditoría y poda real de
+  históricos). Evidencia: [P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md).
 
 ## U4 — Configuración y proveedores
 

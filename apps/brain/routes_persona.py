@@ -24,6 +24,7 @@ from persona_guard import (
     validate_event_id,
     validate_events_query,
 )
+from persona_memory import WikiError
 
 MAX_BODY_BYTES = 65_536
 _REASONS = {
@@ -41,9 +42,10 @@ _REASONS = {
 }
 
 
-def create_persona_router(get_store, guard_ops=None) -> APIRouter:
+def create_persona_router(get_store, guard_ops=None, memory_ops=None) -> APIRouter:
     router = APIRouter()
     guard_ops = guard_ops or {}
+    memory_ops = memory_ops or {}
 
     def _store():
         return get_store()
@@ -53,6 +55,28 @@ def create_persona_router(get_store, guard_ops=None) -> APIRouter:
         if operation is None:
             raise HTTPException(status_code=503, detail={"code": "PERSONA_GUARD_UNAVAILABLE"})
         return operation
+
+    def _memory_operation(name: str):
+        operation = memory_ops.get(name)
+        if operation is None:
+            raise HTTPException(status_code=503, detail={"code": "PERSONA_MEMORY_UNAVAILABLE"})
+        return operation
+
+    def _wiki_error(error: WikiError) -> HTTPException:
+        detail = {"code": error.code, **error.extra}
+        if error.fields:
+            detail["fields"] = error.fields
+        return HTTPException(status_code=error.status, detail=detail)
+
+    def _query_params(request: Request, allowed: tuple[str, ...]) -> dict[str, str]:
+        pairs = request.query_params.multi_items()
+        keys = [key for key, _value in pairs]
+        if any(key not in allowed for key in keys) or len(keys) != len(set(keys)):
+            raise HTTPException(status_code=422, detail={
+                "code": "INVALID_QUERY",
+                "fields": [{"field": "query", "reason": "Parámetro no permitido o duplicado."}],
+            })
+        return {key: value for key, value in pairs}
 
     def _context(request: Request) -> tuple[str, str]:
         production = os.getenv("NODE_ENV") == "production"
@@ -191,6 +215,130 @@ def create_persona_router(get_store, guard_ops=None) -> APIRouter:
         operation = _guard_operation("stats")
         try:
             return operation()
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.get("/persona/wiki/general")
+    def list_general_wiki(request: Request):
+        _context(request)
+        operation = _memory_operation("facts_list")
+        params = _query_params(request, ("accountId", "status"))
+        if not params.get("accountId"):
+            raise HTTPException(status_code=422, detail={
+                "code": "INVALID_QUERY",
+                "fields": [{"field": "accountId", "reason": "Campo obligatorio."}],
+            })
+        try:
+            return operation(params["accountId"], params.get("status", "all"))
+        except WikiError as error:
+            raise _wiki_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.post("/persona/wiki/general")
+    async def create_general_wiki_fact(request: Request):
+        actor, request_id = _context(request)
+        operation = _memory_operation("fact_create")
+        body = await _body(request)
+        try:
+            return operation(body, actor, request_id)
+        except WikiError as error:
+            raise _wiki_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.post("/persona/wiki/general/{fact_id}/retract")
+    async def retract_general_wiki_fact(request: Request, fact_id: str):
+        actor, request_id = _context(request)
+        operation = _memory_operation("fact_retract")
+        body = await _body(request)
+        try:
+            return operation(fact_id, body, actor, request_id)
+        except WikiError as error:
+            raise _wiki_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.get("/persona/wiki/general/proposals")
+    def list_general_wiki_proposals(request: Request):
+        _context(request)
+        operation = _memory_operation("proposals_list")
+        params = _query_params(request, ("accountId", "status"))
+        if not params.get("accountId"):
+            raise HTTPException(status_code=422, detail={
+                "code": "INVALID_QUERY",
+                "fields": [{"field": "accountId", "reason": "Campo obligatorio."}],
+            })
+        try:
+            return operation(params["accountId"], params.get("status", "pending_review"))
+        except WikiError as error:
+            raise _wiki_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.post("/persona/wiki/general/proposals")
+    async def create_general_wiki_proposal(request: Request):
+        actor, request_id = _context(request)
+        operation = _memory_operation("proposal_create")
+        body = await _body(request)
+        try:
+            return operation(body, actor, request_id)
+        except WikiError as error:
+            raise _wiki_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.post("/persona/wiki/general/proposals/{proposal_id}/approve")
+    async def approve_general_wiki_proposal(request: Request, proposal_id: str):
+        actor, request_id = _context(request)
+        operation = _memory_operation("proposal_approve")
+        body = await _body(request)
+        try:
+            return operation(proposal_id, body, actor, request_id)
+        except WikiError as error:
+            raise _wiki_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.post("/persona/wiki/general/proposals/{proposal_id}/reject")
+    async def reject_general_wiki_proposal(request: Request, proposal_id: str):
+        actor, request_id = _context(request)
+        operation = _memory_operation("proposal_reject")
+        body = await _body(request)
+        try:
+            return operation(proposal_id, body, actor, request_id)
+        except WikiError as error:
+            raise _wiki_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.post("/persona/curation/run")
+    async def run_curation_endpoint(request: Request):
+        actor, request_id = _context(request)
+        operation = _memory_operation("curation_run")
+        body = await _body(request)
+        try:
+            return operation(body, actor, request_id)
+        except WikiError as error:
+            raise _wiki_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.get("/persona/curation/runs")
+    def list_curation_runs_endpoint(request: Request):
+        _context(request)
+        operation = _memory_operation("curation_runs")
+        params = _query_params(request, ("limit",))
+        raw_limit = params.get("limit", "20")
+        if not raw_limit.isdigit():
+            raise HTTPException(status_code=422, detail={
+                "code": "INVALID_QUERY",
+                "fields": [{"field": "limit", "reason": "Límite inválido."}],
+            })
+        try:
+            return operation(int(raw_limit))
+        except WikiError as error:
+            raise _wiki_error(error) from None
         except PersonaPolicyError as error:
             raise _error(error) from None
 

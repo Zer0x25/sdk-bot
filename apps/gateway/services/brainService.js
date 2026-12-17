@@ -903,6 +903,46 @@ function setPersonaGuardFalsePositive(eventId, input, meta = {}) {
     return personaRequest('PATCH', `/persona/guard/events/${encodeURIComponent(eventId)}`, input, meta);
 }
 function getPersonaStats() { return personaRequest('GET', '/persona/stats'); }
+function getPersonaWikiFacts(params = {}) {
+    const search = new URLSearchParams();
+    if (params.accountId) search.set('accountId', String(params.accountId));
+    if (params.status) search.set('status', String(params.status));
+    const query = search.toString();
+    return personaRequest('GET', `/persona/wiki/general${query ? `?${query}` : ''}`);
+}
+function createPersonaWikiFact(input, meta = {}) {
+    return personaRequest('POST', '/persona/wiki/general', input, meta);
+}
+function retractPersonaWikiFact(factId, input, meta = {}) {
+    return personaRequest('POST', `/persona/wiki/general/${encodeURIComponent(factId)}/retract`, input, meta);
+}
+function getPersonaWikiProposals(params = {}) {
+    const search = new URLSearchParams();
+    if (params.accountId) search.set('accountId', String(params.accountId));
+    if (params.status) search.set('status', String(params.status));
+    const query = search.toString();
+    return personaRequest('GET', `/persona/wiki/general/proposals${query ? `?${query}` : ''}`);
+}
+function createPersonaWikiProposal(input, meta = {}) {
+    return personaRequest('POST', '/persona/wiki/general/proposals', input, meta);
+}
+function approvePersonaWikiProposal(proposalId, input, meta = {}) {
+    return personaRequest('POST', `/persona/wiki/general/proposals/${encodeURIComponent(proposalId)}/approve`,
+        input, meta);
+}
+function rejectPersonaWikiProposal(proposalId, input, meta = {}) {
+    return personaRequest('POST', `/persona/wiki/general/proposals/${encodeURIComponent(proposalId)}/reject`,
+        input, meta);
+}
+function runPersonaCuration(input, meta = {}) {
+    return personaRequest('POST', '/persona/curation/run', input, meta);
+}
+function getPersonaCurationRuns(params = {}) {
+    const search = new URLSearchParams();
+    if (params.limit !== undefined) search.set('limit', String(params.limit));
+    const query = search.toString();
+    return personaRequest('GET', `/persona/curation/runs${query ? `?${query}` : ''}`);
+}
 
 const PERSONA_CONTEXT_CACHE_MS = 30_000;
 const PERSONA_CONTEXT_RETRY_MS = 5_000;
@@ -974,6 +1014,15 @@ module.exports = {
     getPersonaGuardEvents,
     setPersonaGuardFalsePositive,
     getPersonaStats,
+    getPersonaWikiFacts,
+    createPersonaWikiFact,
+    retractPersonaWikiFact,
+    getPersonaWikiProposals,
+    createPersonaWikiProposal,
+    approvePersonaWikiProposal,
+    rejectPersonaWikiProposal,
+    runPersonaCuration,
+    getPersonaCurationRuns,
     getPersonaContextPolicy,
     _resetPersonaContextCacheForTests() {
         personaContextCache.value = null;

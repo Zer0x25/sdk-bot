@@ -39,6 +39,12 @@ function capabilityFor(method, pathname) {
     if (method === 'GET' && pathname === '/v1/persona/guard/events') return 'admin:write';
     if (method === 'PATCH' && /^\/v1\/persona\/guard\/events\/[^/]+$/.test(pathname)) return 'admin:write';
     if (method === 'GET' && pathname === '/v1/persona/stats') return 'admin:write';
+    if (['GET', 'POST'].includes(method) && pathname === '/v1/persona/wiki/general') return 'admin:write';
+    if (method === 'POST' && /^\/v1\/persona\/wiki\/general\/[^/]+\/retract$/.test(pathname)) return 'admin:write';
+    if (['GET', 'POST'].includes(method) && pathname === '/v1/persona/wiki/general/proposals') return 'admin:write';
+    if (method === 'POST' && /^\/v1\/persona\/wiki\/general\/proposals\/[^/]+\/(approve|reject)$/.test(pathname)) return 'admin:write';
+    if (method === 'POST' && pathname === '/v1/persona/curation/run') return 'admin:write';
+    if (method === 'GET' && pathname === '/v1/persona/curation/runs') return 'admin:write';
     if (pathname.startsWith('/v1/ai/')) return 'admin:write';
     return null;
 }

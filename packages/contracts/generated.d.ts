@@ -501,6 +501,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/persona/curation/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ejecuta o simula (dry-run) la curación determinista de memoria; requiere admin:write y curación activada. */
+        post: operations["runPersonaCuration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/curation/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Historial auditado de ejecuciones de curación; requiere admin:write. */
+        get: operations["listPersonaCurationRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/persona/guard/events": {
         parameters: {
             query?: never;
@@ -600,6 +634,99 @@ export interface paths {
         get: operations["getPersonaStats"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/wiki/general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Wiki general aprobada e histórica de una cuenta; requiere admin:write. */
+        get: operations["listPersonaWikiFacts"];
+        put?: never;
+        /** @description Crea o reemplaza (con supersedeFactId explícito) un hecho general manual; requiere admin:write. */
+        post: operations["createPersonaWikiFact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/wiki/general/{factId}/retract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                factId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Retracta un hecho general activo sin borrarlo del historial; requiere admin:write. */
+        post: operations["retractPersonaWikiFact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/wiki/general/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Propuestas de wiki general en revisión o historial; requiere admin:write. */
+        get: operations["listPersonaWikiProposals"];
+        put?: never;
+        /** @description Registra una propuesta pendiente de revisión; nunca la publica ni inyecta; requiere admin:write. */
+        post: operations["createPersonaWikiProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/wiki/general/proposals/{proposalId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposalId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Aprueba una propuesta con confirmación explícita de saneamiento y auditoría; requiere admin:write. */
+        post: operations["approvePersonaWikiProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/wiki/general/proposals/{proposalId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposalId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Rechaza una propuesta pendiente sin publicarla; requiere admin:write. */
+        post: operations["rejectPersonaWikiProposal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1111,7 +1238,7 @@ export interface components {
         /** @enum {string} */
         DeliveryStatus: "received" | "queued" | "sending" | "sent" | "delivered" | "read" | "failed" | "delivery_unknown" | "cancelled";
         /** @enum {string} */
-        ErrorCode: "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "VALIDATION_ERROR" | "VERSION_CONFLICT" | "OWNER_CONFLICT" | "IDENTITY_AMBIGUOUS" | "IDENTITY_CONFLICT" | "IDEMPOTENCY_CONFLICT" | "IDEMPOTENCY_RESULT_EXPIRED" | "CONTROL_NOT_CONFIRMED" | "CHANNEL_NOT_READY" | "CONVERSATION_NOT_FOUND" | "CONTROL_AUTHORITY_NOT_ACTIVE" | "CONTROL_HUMAN_SEND_IN_FLIGHT" | "CONTROL_OPERATION_MISSING" | "CONTROL_OWNER_CONFLICT" | "CONTROL_SERVICE_NOT_READY" | "CONTROL_TARGET_NOT_FOUND" | "CONTROL_VERSION_CONFLICT" | "ACCESS_IGNORED" | "CURSOR_EXPIRED" | "DATA_EPOCH_MISMATCH" | "IDEMPOTENCY_KEY_REUSED" | "OUTBOUND_DELIVERY_UNKNOWN" | "OUTBOUND_IN_PROGRESS" | "OUTBOUND_ARCHIVE_RECONCILIATION_FAILED" | "OUTBOUND_MESSAGE_CORRELATION_REQUIRED" | "OUTBOUND_RECONCILIATION_CONFLICT" | "OUTBOUND_REJECTED" | "PENDING_RESUME_MESSAGE_NOT_ELIGIBLE" | "PENDING_RESUME_NOT_AVAILABLE" | "PENDING_RESUME_SELECTION_STALE" | "PERSONA_GUARD_BLOCKED" | "RESET_RECOVERY_REQUIRED" | "SERVICE_UNAVAILABLE" | "TIMEOUT" | "INTERNAL_ERROR";
+        ErrorCode: "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "VALIDATION_ERROR" | "VERSION_CONFLICT" | "OWNER_CONFLICT" | "IDENTITY_AMBIGUOUS" | "IDENTITY_CONFLICT" | "IDEMPOTENCY_CONFLICT" | "IDEMPOTENCY_RESULT_EXPIRED" | "CONTROL_NOT_CONFIRMED" | "CHANNEL_NOT_READY" | "CONVERSATION_NOT_FOUND" | "CONTROL_AUTHORITY_NOT_ACTIVE" | "CONTROL_HUMAN_SEND_IN_FLIGHT" | "CONTROL_OPERATION_MISSING" | "CONTROL_OWNER_CONFLICT" | "CONTROL_SERVICE_NOT_READY" | "CONTROL_TARGET_NOT_FOUND" | "CONTROL_VERSION_CONFLICT" | "ACCESS_IGNORED" | "CURSOR_EXPIRED" | "DATA_EPOCH_MISMATCH" | "IDEMPOTENCY_KEY_REUSED" | "OUTBOUND_DELIVERY_UNKNOWN" | "OUTBOUND_IN_PROGRESS" | "OUTBOUND_ARCHIVE_RECONCILIATION_FAILED" | "OUTBOUND_MESSAGE_CORRELATION_REQUIRED" | "OUTBOUND_RECONCILIATION_CONFLICT" | "OUTBOUND_REJECTED" | "PENDING_RESUME_MESSAGE_NOT_ELIGIBLE" | "PENDING_RESUME_NOT_AVAILABLE" | "PENDING_RESUME_SELECTION_STALE" | "PERSONA_GUARD_BLOCKED" | "WIKI_FACT_ACTIVE_EXISTS" | "WIKI_FACT_NOT_ACTIVE" | "WIKI_PROPOSAL_CONFLICT" | "RESET_RECOVERY_REQUIRED" | "SERVICE_UNAVAILABLE" | "TIMEOUT" | "INTERNAL_ERROR";
         /** @description Solo mensajes saneados. Sin raw, stack, rutas locales, tokens ni payload arbitrario. */
         ErrorResponse: {
             error: {
@@ -1578,6 +1705,41 @@ export interface components {
             truncated: boolean;
             uncertainOutboundCount: number;
         };
+        PersonaCurationRun: {
+            actorId: string | null;
+            applied: boolean;
+            contactFactsPruned: number;
+            contactSourcesPruned: number;
+            createdAt: components["schemas"]["Timestamp"];
+            cutoff: components["schemas"]["Timestamp"];
+            finishedAt: components["schemas"]["Timestamp"];
+            generalFactsPruned: number;
+            /** @enum {string} */
+            mode: "dry_run" | "apply";
+            rejectedProposalsPruned: number;
+            retentionDays: number;
+            runId: components["schemas"]["Id"];
+            scopeCount: number;
+            scopes: components["schemas"]["PersonaCurationRunScope"][];
+            /** @enum {string} */
+            trigger: "manual" | "schedule" | "threshold";
+        };
+        PersonaCurationRunRequest: {
+            dryRun: boolean;
+        };
+        PersonaCurationRunScope: {
+            botId: components["schemas"]["MemoryBotId"];
+            contactId: components["schemas"]["Id"];
+            facts: number;
+            memoryEpoch: number;
+            sources: number;
+        };
+        PersonaCurationRunsQuery: {
+            limit?: components["schemas"]["PageLimit"];
+        };
+        PersonaCurationRunsResponse: {
+            items: components["schemas"]["PersonaCurationRun"][];
+        };
         /** @enum {string} */
         PersonaGuardCategory: "ai_self_disclosure" | "system_meta" | "tool_error" | "identity_break" | "capability_break" | "format_break" | "safety_refusal" | "third_party_impersonation" | "high_stakes" | "disclosure_required" | "benign";
         /** @enum {string} */
@@ -1743,6 +1905,106 @@ export interface components {
             key: string;
             value: components["schemas"]["PersonaPolicyValue"];
         };
+        PersonaWikiFact: {
+            accountId: components["schemas"]["MemoryBotId"];
+            approvedAt: components["schemas"]["Timestamp"] | null;
+            approvedBy: string | null;
+            category: string;
+            createdAt: components["schemas"]["Timestamp"];
+            createdBy: string;
+            factId: components["schemas"]["Id"];
+            key: string;
+            sanitized: boolean;
+            /** @enum {string} */
+            sourceKind: "manual" | "proposal" | "owner_content" | "conversation" | "promotion";
+            sourceRef: string | null;
+            status: components["schemas"]["MemoryFactStatus"];
+            updatedAt: components["schemas"]["Timestamp"];
+            updatedBy: string;
+            validFrom: components["schemas"]["Timestamp"] | null;
+            validUntil: components["schemas"]["Timestamp"] | null;
+            value: components["schemas"]["MemoryFactValue"];
+        };
+        PersonaWikiFactCreateRequest: {
+            accountId: components["schemas"]["MemoryBotId"];
+            category: string;
+            key: string;
+            supersedeFactId?: components["schemas"]["Id"] | null;
+            value: components["schemas"]["MemoryFactValue"];
+        };
+        PersonaWikiFactRetractRequest: {
+            accountId: components["schemas"]["MemoryBotId"];
+        };
+        PersonaWikiFactsResponse: {
+            items: components["schemas"]["PersonaWikiFact"][];
+            usage: components["schemas"]["PersonaWikiUsage"];
+        };
+        PersonaWikiGeneralQuery: {
+            accountId?: components["schemas"]["MemoryBotId"];
+            /** @enum {string} */
+            status?: "all" | "active" | "historical";
+        };
+        PersonaWikiProposal: {
+            accountId: components["schemas"]["MemoryBotId"];
+            approvedFactId: components["schemas"]["Id"] | null;
+            category: string;
+            createdAt: components["schemas"]["Timestamp"];
+            key: string;
+            /** @enum {string} */
+            origin: "owner_content" | "conversation" | "contact_promotion";
+            proposalId: components["schemas"]["Id"];
+            proposedBy: string;
+            reviewedAt: components["schemas"]["Timestamp"] | null;
+            reviewedBy: string | null;
+            reviewNote: string | null;
+            sanitizationClean: boolean;
+            sanitizationIssues: ("email" | "phone" | "url" | "secret")[];
+            sourceContactRef: components["schemas"]["Id"] | null;
+            /** Format: unicode-text */
+            sourceExcerpt: string;
+            /** @enum {string} */
+            status: "pending_review" | "approved" | "rejected";
+            value: components["schemas"]["MemoryFactValue"];
+        };
+        PersonaWikiProposalApproveRequest: {
+            accountId: components["schemas"]["MemoryBotId"];
+            /** @constant */
+            confirmSanitized: true;
+            note?: string | null;
+            supersedeFactId?: components["schemas"]["Id"] | null;
+        };
+        PersonaWikiProposalCreateRequest: {
+            accountId: components["schemas"]["MemoryBotId"];
+            category: string;
+            key: string;
+            /** @enum {string} */
+            origin: "owner_content" | "conversation" | "contact_promotion";
+            sourceContactRef?: components["schemas"]["Id"] | null;
+            sourceExcerpt?: string | null;
+            value: components["schemas"]["MemoryFactValue"];
+        };
+        PersonaWikiProposalRejectRequest: {
+            accountId: components["schemas"]["MemoryBotId"];
+            reason?: string | null;
+        };
+        PersonaWikiProposalReviewResult: {
+            fact: components["schemas"]["PersonaWikiFact"];
+            proposal: components["schemas"]["PersonaWikiProposal"];
+        };
+        PersonaWikiProposalsQuery: {
+            accountId?: components["schemas"]["MemoryBotId"];
+            /** @enum {string} */
+            status?: "pending_review" | "approved" | "rejected" | "all";
+        };
+        PersonaWikiProposalsResponse: {
+            items: components["schemas"]["PersonaWikiProposal"][];
+        };
+        PersonaWikiUsage: {
+            active: number;
+            historical: number;
+            quota: number;
+            total: number;
+        };
         ProfileInheritanceItem: {
             conversationId: components["schemas"]["Id"];
             effectiveProfileKey: string;
@@ -1759,6 +2021,8 @@ export interface components {
             nextCursor: components["schemas"]["PageCursor"] | null;
             snapshot: components["schemas"]["EventCursor"];
         };
+        /** @enum {string} */
+        "properties-status": "pending_review" | "approved" | "rejected" | "all";
         ProviderMessageId: string;
         /**
          * Format: unicode-text
@@ -1841,6 +2105,8 @@ export interface components {
             snapshot: components["schemas"]["EventCursor"];
         };
         soloSinConversacion: boolean;
+        /** @enum {string} */
+        status: "all" | "active" | "historical";
         /** Format: unicode-text */
         StoredText: string;
         SummaryChannelMetrics: {
@@ -3029,6 +3295,60 @@ export interface operations {
             503: components["responses"]["503"];
         };
     };
+    runPersonaCuration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaCurationRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Resultado auditado de la curación. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaCurationRun"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    listPersonaCurationRuns: {
+        parameters: {
+            query?: {
+                limit?: components["schemas"]["PageLimit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ejecuciones recientes de curación. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaCurationRunsResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
     listPersonaGuardEvents: {
         parameters: {
             query?: {
@@ -3210,6 +3530,213 @@ export interface operations {
             };
             401: components["responses"]["401"];
             403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    listPersonaWikiFacts: {
+        parameters: {
+            query: {
+                accountId: components["schemas"]["MemoryBotId"];
+                status?: components["schemas"]["status"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hechos generales y uso de cuota. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaWikiFactsResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    createPersonaWikiFact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaWikiFactCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Hecho general creado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaWikiFact"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    retractPersonaWikiFact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                factId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaWikiFactRetractRequest"];
+            };
+        };
+        responses: {
+            /** @description Hecho general retractado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaWikiFact"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    listPersonaWikiProposals: {
+        parameters: {
+            query: {
+                accountId: components["schemas"]["MemoryBotId"];
+                status?: components["schemas"]["properties-status"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Propuestas de wiki general. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaWikiProposalsResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    createPersonaWikiProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaWikiProposalCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Propuesta creada en pending_review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaWikiProposal"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    approvePersonaWikiProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposalId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaWikiProposalApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description Propuesta aprobada y hecho creado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaWikiProposalReviewResult"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    rejectPersonaWikiProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposalId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaWikiProposalRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description Propuesta rechazada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaWikiProposal"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
             503: components["responses"]["503"];
         };
     };

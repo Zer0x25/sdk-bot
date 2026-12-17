@@ -107,7 +107,8 @@ Decisión: [ADR-011](adr/011-persona-virtual.md). Antecedente:
   siempre activas cuando la guardia está encendida.
 - Marcar un falso positivo es solo auditoría/CRITERIO humano; no ajusta reglas
   ni la política automáticamente.
-- La wiki general y la curación siguen en P4.
+- La wiki general y la curación quedaron implementadas en P4
+  ([P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md)).
 
 ## Verificación ejecutada
 

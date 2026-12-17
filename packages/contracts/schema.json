@@ -2339,6 +2339,9 @@
         "PENDING_RESUME_NOT_AVAILABLE",
         "PENDING_RESUME_SELECTION_STALE",
         "PERSONA_GUARD_BLOCKED",
+        "WIKI_FACT_ACTIVE_EXISTS",
+        "WIKI_FACT_NOT_ACTIVE",
+        "WIKI_PROPOSAL_CONFLICT",
         "RESET_RECOVERY_REQUIRED",
         "SERVICE_UNAVAILABLE",
         "TIMEOUT",
@@ -3207,6 +3210,227 @@
         }
       },
       "required": ["personaEnabled", "guardEnabled", "guardMode", "classifierPolicy", "retentionDays", "total", "allow", "rewritten", "regenerated", "fallback", "handoff", "blocked", "falsePositiveReported", "falsePositiveRate", "latencyP50Ms", "latencyP95Ms"],
+      "additionalProperties": false
+    },
+    "PersonaWikiFact": {
+      "type": "object",
+      "properties": {
+        "factId": { "$ref": "#/$defs/Id" },
+        "accountId": { "$ref": "#/$defs/MemoryBotId" },
+        "category": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]*$", "maxLength": 64 },
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]*$", "maxLength": 128 },
+        "value": { "$ref": "#/$defs/MemoryFactValue" },
+        "status": { "$ref": "#/$defs/MemoryFactStatus" },
+        "sourceKind": { "type": "string", "enum": ["manual", "proposal", "owner_content", "conversation", "promotion"] },
+        "sourceRef": { "anyOf": [{ "type": "string", "maxLength": 128 }, { "type": "null" }] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "approvedBy": { "anyOf": [{ "type": "string", "maxLength": 128 }, { "type": "null" }] },
+        "approvedAt": { "anyOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] },
+        "sanitized": { "type": "boolean" },
+        "validFrom": { "anyOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] },
+        "validUntil": { "anyOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] },
+        "createdAt": { "$ref": "#/$defs/Timestamp" },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" }
+      },
+      "required": ["factId", "accountId", "category", "key", "value", "status", "sourceKind", "sourceRef", "createdBy", "updatedBy", "approvedBy", "approvedAt", "sanitized", "validFrom", "validUntil", "createdAt", "updatedAt"],
+      "additionalProperties": false
+    },
+    "PersonaWikiUsage": {
+      "type": "object",
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "active": { "type": "integer", "minimum": 0 },
+        "historical": { "type": "integer", "minimum": 0 },
+        "quota": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["total", "active", "historical", "quota"],
+      "additionalProperties": false
+    },
+    "PersonaWikiFactsResponse": {
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/PersonaWikiFact" }, "maxItems": 1000 },
+        "usage": { "$ref": "#/$defs/PersonaWikiUsage" }
+      },
+      "required": ["items", "usage"],
+      "additionalProperties": false
+    },
+    "PersonaWikiFactCreateRequest": {
+      "type": "object",
+      "properties": {
+        "accountId": { "$ref": "#/$defs/MemoryBotId" },
+        "category": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]*$", "maxLength": 64 },
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]*$", "maxLength": 128 },
+        "value": { "$ref": "#/$defs/MemoryFactValue" },
+        "supersedeFactId": { "anyOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] }
+      },
+      "required": ["accountId", "category", "key", "value"],
+      "additionalProperties": false
+    },
+    "PersonaWikiFactRetractRequest": {
+      "type": "object",
+      "properties": {
+        "accountId": { "$ref": "#/$defs/MemoryBotId" }
+      },
+      "required": ["accountId"],
+      "additionalProperties": false
+    },
+    "PersonaWikiGeneralQuery": {
+      "type": "object",
+      "properties": {
+        "accountId": { "$ref": "#/$defs/MemoryBotId" },
+        "status": { "type": "string", "enum": ["all", "active", "historical"] }
+      },
+      "additionalProperties": false
+    },
+    "PersonaWikiProposal": {
+      "type": "object",
+      "properties": {
+        "proposalId": { "$ref": "#/$defs/Id" },
+        "accountId": { "$ref": "#/$defs/MemoryBotId" },
+        "category": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]*$", "maxLength": 64 },
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]*$", "maxLength": 128 },
+        "value": { "$ref": "#/$defs/MemoryFactValue" },
+        "status": { "type": "string", "enum": ["pending_review", "approved", "rejected"] },
+        "origin": { "type": "string", "enum": ["owner_content", "conversation", "contact_promotion"] },
+        "sourceContactRef": { "anyOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] },
+        "sourceExcerpt": { "type": "string", "maxLength": 200, "format": "unicode-text" },
+        "sanitizationClean": { "type": "boolean" },
+        "sanitizationIssues": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["email", "phone", "url", "secret"] },
+          "maxItems": 8,
+          "uniqueItems": true
+        },
+        "proposedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "$ref": "#/$defs/Timestamp" },
+        "reviewedBy": { "anyOf": [{ "type": "string", "maxLength": 128 }, { "type": "null" }] },
+        "reviewedAt": { "anyOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] },
+        "reviewNote": { "anyOf": [{ "type": "string", "maxLength": 300, "format": "unicode-text" }, { "type": "null" }] },
+        "approvedFactId": { "anyOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] }
+      },
+      "required": ["proposalId", "accountId", "category", "key", "value", "status", "origin", "sourceContactRef", "sourceExcerpt", "sanitizationClean", "sanitizationIssues", "proposedBy", "createdAt", "reviewedBy", "reviewedAt", "reviewNote", "approvedFactId"],
+      "additionalProperties": false
+    },
+    "PersonaWikiProposalsResponse": {
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/PersonaWikiProposal" }, "maxItems": 500 }
+      },
+      "required": ["items"],
+      "additionalProperties": false
+    },
+    "PersonaWikiProposalsQuery": {
+      "type": "object",
+      "properties": {
+        "accountId": { "$ref": "#/$defs/MemoryBotId" },
+        "status": { "type": "string", "enum": ["pending_review", "approved", "rejected", "all"] }
+      },
+      "additionalProperties": false
+    },
+    "PersonaWikiProposalCreateRequest": {
+      "type": "object",
+      "properties": {
+        "accountId": { "$ref": "#/$defs/MemoryBotId" },
+        "category": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]*$", "maxLength": 64 },
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]*$", "maxLength": 128 },
+        "value": { "$ref": "#/$defs/MemoryFactValue" },
+        "origin": { "type": "string", "enum": ["owner_content", "conversation", "contact_promotion"] },
+        "sourceContactRef": { "anyOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] },
+        "sourceExcerpt": { "anyOf": [{ "type": "string", "maxLength": 2000, "format": "unicode-text" }, { "type": "null" }] }
+      },
+      "required": ["accountId", "category", "key", "value", "origin"],
+      "additionalProperties": false
+    },
+    "PersonaWikiProposalApproveRequest": {
+      "type": "object",
+      "properties": {
+        "accountId": { "$ref": "#/$defs/MemoryBotId" },
+        "confirmSanitized": { "type": "boolean", "const": true },
+        "supersedeFactId": { "anyOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] },
+        "note": { "anyOf": [{ "type": "string", "maxLength": 300, "format": "unicode-text" }, { "type": "null" }] }
+      },
+      "required": ["accountId", "confirmSanitized"],
+      "additionalProperties": false
+    },
+    "PersonaWikiProposalRejectRequest": {
+      "type": "object",
+      "properties": {
+        "accountId": { "$ref": "#/$defs/MemoryBotId" },
+        "reason": { "anyOf": [{ "type": "string", "maxLength": 300, "format": "unicode-text" }, { "type": "null" }] }
+      },
+      "required": ["accountId"],
+      "additionalProperties": false
+    },
+    "PersonaWikiProposalReviewResult": {
+      "type": "object",
+      "properties": {
+        "proposal": { "$ref": "#/$defs/PersonaWikiProposal" },
+        "fact": { "$ref": "#/$defs/PersonaWikiFact" }
+      },
+      "required": ["proposal", "fact"],
+      "additionalProperties": false
+    },
+    "PersonaCurationRunScope": {
+      "type": "object",
+      "properties": {
+        "botId": { "$ref": "#/$defs/MemoryBotId" },
+        "contactId": { "$ref": "#/$defs/Id" },
+        "memoryEpoch": { "type": "integer", "minimum": 1 },
+        "facts": { "type": "integer", "minimum": 0 },
+        "sources": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["botId", "contactId", "memoryEpoch", "facts", "sources"],
+      "additionalProperties": false
+    },
+    "PersonaCurationRun": {
+      "type": "object",
+      "properties": {
+        "runId": { "$ref": "#/$defs/Id" },
+        "trigger": { "type": "string", "enum": ["manual", "schedule", "threshold"] },
+        "mode": { "type": "string", "enum": ["dry_run", "apply"] },
+        "applied": { "type": "boolean" },
+        "actorId": { "anyOf": [{ "type": "string", "maxLength": 128 }, { "type": "null" }] },
+        "createdAt": { "$ref": "#/$defs/Timestamp" },
+        "finishedAt": { "$ref": "#/$defs/Timestamp" },
+        "retentionDays": { "type": "integer", "minimum": 30, "maximum": 720 },
+        "cutoff": { "$ref": "#/$defs/Timestamp" },
+        "contactFactsPruned": { "type": "integer", "minimum": 0 },
+        "contactSourcesPruned": { "type": "integer", "minimum": 0 },
+        "generalFactsPruned": { "type": "integer", "minimum": 0 },
+        "rejectedProposalsPruned": { "type": "integer", "minimum": 0 },
+        "scopeCount": { "type": "integer", "minimum": 0 },
+        "scopes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PersonaCurationRunScope" },
+          "maxItems": 100
+        }
+      },
+      "required": ["runId", "trigger", "mode", "applied", "actorId", "createdAt", "finishedAt", "retentionDays", "cutoff", "contactFactsPruned", "contactSourcesPruned", "generalFactsPruned", "rejectedProposalsPruned", "scopeCount", "scopes"],
+      "additionalProperties": false
+    },
+    "PersonaCurationRunRequest": {
+      "type": "object",
+      "properties": {
+        "dryRun": { "type": "boolean" }
+      },
+      "required": ["dryRun"],
+      "additionalProperties": false
+    },
+    "PersonaCurationRunsResponse": {
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/PersonaCurationRun" }, "maxItems": 50 }
+      },
+      "required": ["items"],
+      "additionalProperties": false
+    },
+    "PersonaCurationRunsQuery": {
+      "type": "object",
+      "properties": {
+        "limit": { "$ref": "#/$defs/PageLimit" }
+      },
       "additionalProperties": false
     },
     "AIProviderKind": {

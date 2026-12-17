@@ -87,7 +87,9 @@ P4). Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
   causa queda en el evento de guardia y en la alerta al admin.
 - El fallback `in_character` usa textos breves y seguros integrados (no todavía
   textos por perfil del sidecar, que llega en P5).
-- Wiki general, curación y overrides por contacto siguen en P4/P5.
+- Wiki general y curación quedaron implementadas en P4
+  ([P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md)); los
+  overrides por contacto siguen en P5.
 
 ## Verificación ejecutada
 

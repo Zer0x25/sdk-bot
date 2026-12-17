@@ -483,13 +483,26 @@ def _enforce_quotas(
     contact_id: str,
     memory_epoch: int,
     mutations: list[MemoryFactMutation],
+    *,
+    now: str | None = None,
 ) -> None:
     """Techo duro de hechos: sin crecimiento ilimitado (escenario M-15).
 
     Las supersesiones y retracciones no crean hechos nuevos, así que solo
     cuentan los `upsert`. Si la cuota se alcanza, la operación falla y el
-    llamador puede consolidar antes de reintentar.
+    llamador puede consolidar antes de reintentar. Con la curación activada,
+    el umbral de cuota dispara una poda determinista de históricos vencidos
+    antes de aplicar el techo.
     """
+    try:
+        from persona_memory import prune_contact_history_for_threshold
+
+        prune_contact_history_for_threshold(
+            conn, bot_id=bot_id, contact_id=contact_id,
+            memory_epoch=int(memory_epoch), now=now,
+        )
+    except Exception:
+        pass
     total = conn.execute(
         "SELECT count(*) FROM memory_facts WHERE bot_id=? AND contact_id=? AND memory_epoch=?",
         _scope_key(bot_id, contact_id, memory_epoch),
@@ -595,7 +608,7 @@ def apply_maintenance(
         ),
     )
 
-    _enforce_quotas(conn, bot_id, contact_id, memory_epoch, fact_mutations)
+    _enforce_quotas(conn, bot_id, contact_id, memory_epoch, fact_mutations, now=stamp)
 
     for mutation in fact_mutations:
         _validate_mutation_scope(mutation, bot_id, contact_id, memory_epoch)
