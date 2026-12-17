@@ -65,6 +65,36 @@ const guardModeLabels: Record<string, string> = {
   enforce: 'Aplicar bloqueo'
 };
 
+const strictnessLabels: Record<string, string> = {
+  low: 'Baja',
+  medium: 'Media',
+  high: 'Alta'
+};
+
+const disclosureLabels: Record<string, string> = {
+  always: 'Siempre',
+  on_direct_question: 'Si preguntan directamente',
+  never_except_safety: 'Nunca, salvo seguridad'
+};
+
+const classifierPolicyLabels: Record<string, string> = {
+  off: 'Desactivado',
+  on_suspicion: 'Solo si hay sospecha',
+  always: 'Siempre'
+};
+
+export function strictnessLabel(value: string): string {
+  return strictnessLabels[value] ?? value;
+}
+
+export function disclosureLabel(value: string): string {
+  return disclosureLabels[value] ?? value;
+}
+
+export function classifierPolicyLabel(value: string): string {
+  return classifierPolicyLabels[value] ?? value;
+}
+
 export function guardVerdictLabel(verdict: string): string {
   return guardVerdictLabels[verdict] ?? verdict;
 }

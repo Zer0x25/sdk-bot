@@ -34,6 +34,9 @@ import {
   type PersonaPreset
 } from './api';
 import { PersonaMemorySection } from './PersonaMemorySection';
+import { PersonaProfilesSection } from './PersonaProfilesSection';
+import { PersonaContactOverridesSection } from './PersonaContactOverridesSection';
+import { PersonaAnalyticsSection } from './PersonaAnalyticsSection';
 import {
   formatPersonaValue,
   groupPersonaItems,
@@ -760,6 +763,15 @@ export function PersonaPage() {
             generalEnabled={projected.get('persona.memory.general.enabled') === true}
             curationEnabled={projected.get('persona.memory.curation.enabled') === true}
           />
+
+          <PersonaProfilesSection canManage={canManage} />
+
+          <PersonaContactOverridesSection
+            canManage={canManage}
+            overridesEnabled={projected.get('persona.overrides.contact.enabled') === true}
+          />
+
+          <PersonaAnalyticsSection canManage={canManage} />
 
           <section className="system-section" aria-labelledby="persona-audit-title">
             <div className="system-section-heading">

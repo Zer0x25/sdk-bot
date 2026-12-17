@@ -1357,6 +1357,158 @@
         }
       }
     },
+    "/persona/analytics": {
+      "get": {
+        "operationId": "getPersonaAnalytics",
+        "description": "Analítica avanzada de la guardia por periodo, día, perfil y categoría; requiere admin:write.",
+        "parameters": [
+          { "name": "days", "in": "query", "required": false, "schema": { "$ref": "./schema.json#/$defs/PersonaAnalyticsQuery/properties/days" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Métricas agregadas de la guardia en el periodo.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaAnalyticsResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/profiles": {
+      "get": {
+        "operationId": "listPersonaProfiles",
+        "description": "Lista perfiles SOUL con su sidecar de persona, versión, historial y error de validación; requiere admin:write.",
+        "responses": {
+          "200": {
+            "description": "Perfiles y sidecar de persona.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaProfilesResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/profiles/{profileKey}/sidecar": {
+      "parameters": [{ "name": "profileKey", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[a-z0-9_-]{1,80}$" } }],
+      "put": {
+        "operationId": "putPersonaProfileSidecar",
+        "description": "Valida y guarda atómicamente el sidecar de persona de un perfil con versión esperada; requiere admin:write.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaProfileSidecarWriteRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Perfil con el sidecar actualizado.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaProfileEntry" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" },
+          "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/profiles/{profileKey}/sidecar/rollback": {
+      "parameters": [{ "name": "profileKey", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[a-z0-9_-]{1,80}$" } }],
+      "post": {
+        "operationId": "rollbackPersonaProfileSidecar",
+        "description": "Restaura la versión anterior válida del sidecar de un perfil; requiere admin:write.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaProfileSidecarRollbackRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Perfil con el sidecar restaurado.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaProfileEntry" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" },
+          "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/contact-overrides": {
+      "get": {
+        "operationId": "listPersonaContactOverrides",
+        "description": "Lista overrides por contacto con la versión del documento y si están habilitados; requiere admin:write.",
+        "responses": {
+          "200": {
+            "description": "Overrides por contacto.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaContactOverridesResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/contact-overrides/audit": {
+      "get": {
+        "operationId": "listPersonaContactOverrideAudit",
+        "description": "Historial auditado de altas, cambios y bajas de overrides por contacto; requiere admin:write.",
+        "responses": {
+          "200": {
+            "description": "Auditoría de overrides por contacto.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaContactOverrideAuditResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
+    "/persona/contact-overrides/{contactId}": {
+      "parameters": [{ "name": "contactId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/Id" } }],
+      "put": {
+        "operationId": "putPersonaContactOverride",
+        "description": "Crea o actualiza el override de un contacto; requiere admin:write.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaContactOverrideWriteRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Overrides actualizados.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaContactOverridesResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      },
+      "delete": {
+        "operationId": "deletePersonaContactOverride",
+        "description": "Elimina el override de un contacto con versión esperada; requiere admin:write.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaContactOverrideDeleteRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Overrides actualizados.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PersonaContactOverridesResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/401" },
+          "403": { "$ref": "#/components/responses/403" },
+          "404": { "$ref": "#/components/responses/404" },
+          "409": { "$ref": "#/components/responses/409" },
+          "422": { "$ref": "#/components/responses/422" },
+          "503": { "$ref": "#/components/responses/503" }
+        }
+      }
+    },
     "/persona/wiki/general": {
       "get": {
         "operationId": "listPersonaWikiFacts",
@@ -2089,6 +2241,33 @@
       "PersonaCurationRunRequest": { "$ref": "./schema.json#/$defs/PersonaCurationRunRequest" },
       "PersonaCurationRunsResponse": { "$ref": "./schema.json#/$defs/PersonaCurationRunsResponse" },
       "PersonaCurationRunsQuery": { "$ref": "./schema.json#/$defs/PersonaCurationRunsQuery" },
+      "PersonaMode": { "$ref": "./schema.json#/$defs/PersonaMode" },
+      "PersonaDisclosure": { "$ref": "./schema.json#/$defs/PersonaDisclosure" },
+      "PersonaGuardStrictness": { "$ref": "./schema.json#/$defs/PersonaGuardStrictness" },
+      "PersonaOocCategory": { "$ref": "./schema.json#/$defs/PersonaOocCategory" },
+      "PersonaProfileSidecarVoice": { "$ref": "./schema.json#/$defs/PersonaProfileSidecarVoice" },
+      "PersonaProfileSidecarGuard": { "$ref": "./schema.json#/$defs/PersonaProfileSidecarGuard" },
+      "PersonaProfileFallbackText": { "$ref": "./schema.json#/$defs/PersonaProfileFallbackText" },
+      "PersonaProfileFallbacks": { "$ref": "./schema.json#/$defs/PersonaProfileFallbacks" },
+      "PersonaProfileSidecarHandoff": { "$ref": "./schema.json#/$defs/PersonaProfileSidecarHandoff" },
+      "PersonaProfileSidecar": { "$ref": "./schema.json#/$defs/PersonaProfileSidecar" },
+      "PersonaProfileVersion": { "$ref": "./schema.json#/$defs/PersonaProfileVersion" },
+      "PersonaProfileEntry": { "$ref": "./schema.json#/$defs/PersonaProfileEntry" },
+      "PersonaProfilesResponse": { "$ref": "./schema.json#/$defs/PersonaProfilesResponse" },
+      "PersonaProfileSidecarWriteRequest": { "$ref": "./schema.json#/$defs/PersonaProfileSidecarWriteRequest" },
+      "PersonaProfileSidecarRollbackRequest": { "$ref": "./schema.json#/$defs/PersonaProfileSidecarRollbackRequest" },
+      "PersonaContactOverrideSnapshot": { "$ref": "./schema.json#/$defs/PersonaContactOverrideSnapshot" },
+      "PersonaContactOverride": { "$ref": "./schema.json#/$defs/PersonaContactOverride" },
+      "PersonaContactOverridesResponse": { "$ref": "./schema.json#/$defs/PersonaContactOverridesResponse" },
+      "PersonaContactOverrideWriteRequest": { "$ref": "./schema.json#/$defs/PersonaContactOverrideWriteRequest" },
+      "PersonaContactOverrideDeleteRequest": { "$ref": "./schema.json#/$defs/PersonaContactOverrideDeleteRequest" },
+      "PersonaContactOverrideAuditEntry": { "$ref": "./schema.json#/$defs/PersonaContactOverrideAuditEntry" },
+      "PersonaContactOverrideAuditResponse": { "$ref": "./schema.json#/$defs/PersonaContactOverrideAuditResponse" },
+      "PersonaAnalyticsQuery": { "$ref": "./schema.json#/$defs/PersonaAnalyticsQuery" },
+      "PersonaAnalyticsDay": { "$ref": "./schema.json#/$defs/PersonaAnalyticsDay" },
+      "PersonaAnalyticsProfile": { "$ref": "./schema.json#/$defs/PersonaAnalyticsProfile" },
+      "PersonaAnalyticsCategory": { "$ref": "./schema.json#/$defs/PersonaAnalyticsCategory" },
+      "PersonaAnalyticsResponse": { "$ref": "./schema.json#/$defs/PersonaAnalyticsResponse" },
       "AIProviderKind": { "$ref": "./schema.json#/$defs/AIProviderKind" },
       "AISecret": { "$ref": "./schema.json#/$defs/AISecret" },
       "AIProviderInput": { "$ref": "./schema.json#/$defs/AIProviderInput" },

@@ -25,6 +25,7 @@ from persona_guard import (
     validate_events_query,
 )
 from persona_memory import WikiError
+from persona_profiles import PersonaProfileError
 
 MAX_BODY_BYTES = 65_536
 _REASONS = {
@@ -42,10 +43,11 @@ _REASONS = {
 }
 
 
-def create_persona_router(get_store, guard_ops=None, memory_ops=None) -> APIRouter:
+def create_persona_router(get_store, guard_ops=None, memory_ops=None, profile_ops=None) -> APIRouter:
     router = APIRouter()
     guard_ops = guard_ops or {}
     memory_ops = memory_ops or {}
+    profile_ops = profile_ops or {}
 
     def _store():
         return get_store()
@@ -66,6 +68,20 @@ def create_persona_router(get_store, guard_ops=None, memory_ops=None) -> APIRout
         detail = {"code": error.code, **error.extra}
         if error.fields:
             detail["fields"] = error.fields
+        return HTTPException(status_code=error.status, detail=detail)
+
+    def _profile_operation(name: str):
+        operation = profile_ops.get(name)
+        if operation is None:
+            raise HTTPException(status_code=503, detail={"code": "PERSONA_PROFILE_UNAVAILABLE"})
+        return operation
+
+    def _profile_error(error: PersonaProfileError) -> HTTPException:
+        detail = {"code": error.code}
+        if error.fields:
+            detail["fields"] = error.fields
+        if error.current is not None:
+            detail["currentVersion"] = error.current
         return HTTPException(status_code=error.status, detail=detail)
 
     def _query_params(request: Request, allowed: tuple[str, ...]) -> dict[str, str]:
@@ -215,6 +231,110 @@ def create_persona_router(get_store, guard_ops=None, memory_ops=None) -> APIRout
         operation = _guard_operation("stats")
         try:
             return operation()
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.get("/persona/analytics")
+    def get_persona_analytics(request: Request):
+        _context(request)
+        operation = _guard_operation("analytics")
+        params = _query_params(request, ("days",))
+        raw_days = params.get("days", "30")
+        if not raw_days.isdigit():
+            raise HTTPException(status_code=422, detail={
+                "code": "INVALID_QUERY",
+                "fields": [{"field": "days", "reason": "Periodo inválido."}],
+            })
+        days = int(raw_days)
+        if not 1 <= days <= 90:
+            raise HTTPException(status_code=422, detail={
+                "code": "INVALID_QUERY",
+                "fields": [{"field": "days", "reason": "Periodo fuera de rango (1-90)."}],
+            })
+        try:
+            return operation(days)
+        except ValueError:
+            raise HTTPException(status_code=422, detail={
+                "code": "INVALID_QUERY",
+                "fields": [{"field": "days", "reason": "Periodo inválido."}],
+            }) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.get("/persona/profiles")
+    def list_persona_profiles(request: Request):
+        _context(request)
+        operation = _profile_operation("profiles_list")
+        try:
+            return operation()
+        except PersonaProfileError as error:
+            raise _profile_error(error) from None
+
+    @router.put("/persona/profiles/{profile_key}/sidecar")
+    async def put_persona_profile_sidecar(request: Request, profile_key: str):
+        actor, request_id = _context(request)
+        operation = _profile_operation("sidecar_put")
+        body = await _body(request)
+        try:
+            return operation(profile_key, body, actor, request_id)
+        except PersonaProfileError as error:
+            raise _profile_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.post("/persona/profiles/{profile_key}/sidecar/rollback")
+    async def rollback_persona_profile_sidecar(request: Request, profile_key: str):
+        actor, request_id = _context(request)
+        operation = _profile_operation("sidecar_rollback")
+        body = await _body(request)
+        try:
+            return operation(profile_key, body, actor, request_id)
+        except PersonaProfileError as error:
+            raise _profile_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.get("/persona/contact-overrides")
+    def list_persona_contact_overrides(request: Request):
+        _context(request)
+        operation = _profile_operation("overrides_list")
+        try:
+            return operation()
+        except PersonaProfileError as error:
+            raise _profile_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.get("/persona/contact-overrides/audit")
+    def list_persona_contact_overrides_audit(request: Request):
+        _context(request)
+        operation = _profile_operation("overrides_audit")
+        try:
+            return operation()
+        except PersonaProfileError as error:
+            raise _profile_error(error) from None
+
+    @router.put("/persona/contact-overrides/{contact_id}")
+    async def put_persona_contact_override(request: Request, contact_id: str):
+        actor, request_id = _context(request)
+        operation = _profile_operation("override_put")
+        body = await _body(request)
+        try:
+            return operation(contact_id, body, actor, request_id)
+        except PersonaProfileError as error:
+            raise _profile_error(error) from None
+        except PersonaPolicyError as error:
+            raise _error(error) from None
+
+    @router.delete("/persona/contact-overrides/{contact_id}")
+    async def delete_persona_contact_override(request: Request, contact_id: str):
+        actor, request_id = _context(request)
+        operation = _profile_operation("override_delete")
+        body = await _body(request)
+        try:
+            return operation(contact_id, body, actor, request_id)
+        except PersonaProfileError as error:
+            raise _profile_error(error) from None
         except PersonaPolicyError as error:
             raise _error(error) from None
 

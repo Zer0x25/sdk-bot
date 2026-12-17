@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 
 import persona_guard
 import persona_memory
+import persona_profiles
 from audio_capabilities import AudioCapabilityStore
 from config import (
     BRAIN_API_KEY,
@@ -47,6 +48,7 @@ from memory import (
     get_db_stats,
     get_generation,
     get_history,
+    guard_analytics,
     guard_list_events,
     guard_record_event,
     guard_set_false_positive,
@@ -166,15 +168,46 @@ def _guard_effective_mode(values: dict) -> str:
     return "enforce" if values.get("persona.guard.mode") == "enforce" else "shadow"
 
 
+def _resolve_turn_policy(profile_key: str | None, contact_id: str | None = None) -> dict:
+    """Resuelve sidecar/overrides sobre la política global sin romper el turno."""
+    key = profile_key or "default"
+    try:
+        return persona_profiles.resolve_turn_policy(key, contact_id)
+    except PersonaPolicyError as err:
+        safe_log(f"⚠️ Política de persona inválida ({type(err).__name__}); se usa solo el perfil.")
+    except Exception as err:
+        safe_log(f"⚠️ No se pudo resolver el perfil de persona ({type(err).__name__}); se usa la política global.")
+    return {
+        "values": None,
+        "meta": {
+            "profileKey": key,
+            "displayName": _guard_profile_name(key),
+            "relationship": None,
+            "voice": None,
+            "fallbacks": {},
+            "handoff": None,
+            "sidecarApplied": False,
+            "sidecarVersion": None,
+            "sidecarError": None,
+            "contactOverrideApplied": False,
+            "contactOverride": None,
+        },
+    }
+
+
 async def _persona_guard_test_operation(body: object) -> dict:
     text, user_text, profile_key = persona_guard.validate_test_input(body)
-    values = default_persona_store().effective_values()
+    resolved = _resolve_turn_policy(profile_key)
+    values = resolved.get("values")
+    if values is None:
+        raise PersonaPolicyError("PERSONA_CONFIG_CORRUPT")
+    meta = resolved.get("meta") or {}
     result = await persona_guard.evaluate_candidate(
         text=text,
         user_text=user_text,
         policy_values=values,
         profile_key=profile_key,
-        expected_name=_guard_profile_name(profile_key),
+        expected_name=meta.get("displayName") or _guard_profile_name(profile_key),
         generate_fn=generate_ai_response,
         allow_classifier=_guard_enabled(values),
     )
@@ -222,11 +255,69 @@ def _persona_guard_stats_operation() -> dict:
     }
 
 
+def _persona_guard_analytics_operation(days: int) -> dict:
+    return guard_analytics(days)
+
+
 _PERSONA_GUARD_OPS = {
     "test": _persona_guard_test_operation,
     "events": _persona_guard_events_operation,
     "mark_false_positive": _persona_guard_mark_false_positive_operation,
     "stats": _persona_guard_stats_operation,
+    "analytics": _persona_guard_analytics_operation,
+}
+
+
+# --- P5: sidecar por perfil y overrides por contacto ------------------------
+
+def _persona_profile_policy_values() -> dict:
+    return default_persona_store().effective_values()
+
+
+def _persona_profiles_list_operation() -> dict:
+    return persona_profiles.list_profiles_with_sidecars()
+
+
+def _persona_profile_sidecar_put_operation(profile_key: str, body: object, actor: str,
+                                           request_id: str) -> dict:
+    return persona_profiles.put_sidecar(
+        profile_key, body, actor, request_id, policy_values=_persona_profile_policy_values())
+
+
+def _persona_profile_sidecar_rollback_operation(profile_key: str, body: object, actor: str,
+                                                request_id: str) -> dict:
+    return persona_profiles.rollback_sidecar(
+        profile_key, body, actor, request_id, policy_values=_persona_profile_policy_values())
+
+
+def _persona_contact_overrides_list_operation() -> dict:
+    return persona_profiles.list_contact_overrides(_persona_profile_policy_values())
+
+
+def _persona_contact_overrides_audit_operation() -> dict:
+    return persona_profiles.contact_overrides_audit()
+
+
+def _persona_contact_override_put_operation(contact_id: str, body: object, actor: str,
+                                            request_id: str) -> dict:
+    return persona_profiles.put_contact_override(
+        contact_id, body, actor, request_id, policy_values=_persona_profile_policy_values())
+
+
+def _persona_contact_override_delete_operation(contact_id: str, body: object, actor: str,
+                                               request_id: str) -> dict:
+    return persona_profiles.delete_contact_override(
+        contact_id, body, actor, request_id, policy_values=_persona_profile_policy_values())
+
+
+_PERSONA_PROFILE_OPS = {
+    "profiles_list": _persona_profiles_list_operation,
+    "sidecar_put": _persona_profile_sidecar_put_operation,
+    "sidecar_rollback": _persona_profile_sidecar_rollback_operation,
+    "overrides_list": _persona_contact_overrides_list_operation,
+    "overrides_audit": _persona_contact_overrides_audit_operation,
+    "override_put": _persona_contact_override_put_operation,
+    "override_delete": _persona_contact_override_delete_operation,
 }
 
 
@@ -409,7 +500,8 @@ async def _lifespan(_app):
 
 app = FastAPI(title="SDK-Bot Brain API (Modular Multi-Provider Router)", lifespan=_lifespan)
 app.include_router(create_ai_router(lambda: AI_STORE, lambda: AUDIO_STORE))
-app.include_router(create_persona_router(default_persona_store, _PERSONA_GUARD_OPS, _PERSONA_MEMORY_OPS))
+app.include_router(create_persona_router(
+    default_persona_store, _PERSONA_GUARD_OPS, _PERSONA_MEMORY_OPS, _PERSONA_PROFILE_OPS))
 
 
 @app.exception_handler(ResetEpochChanged)
@@ -546,7 +638,8 @@ async def chat_endpoint(request: ChatRequest):
         system_instruction = f"{base_instruction}\n[Contexto de la Persona en WhatsApp: {', '.join(user_info_parts)}]"
     else:
         system_instruction = base_instruction
-    system_instruction = _apply_persona_instruction(system_instruction)
+    system_instruction = _apply_persona_instruction(
+        system_instruction, _resolve_turn_policy(request.bot_profile))
     system_instruction = _apply_general_wiki(system_instruction, _general_wiki_account(request))
 
     bot_id = request.bot_id or "single"
@@ -583,7 +676,7 @@ def history_endpoint(user_id: str, bot_id: str | None = None,
     return {"user_id": user_id, "bot_id": bid, "history": get_history(bid, user_id, max_messages, max_tokens)}
 
 
-def _system_instruction(request: ChatRequest) -> str:
+def _system_instruction(request: ChatRequest, resolved: dict | None = None) -> str:
     base_instruction = build_system_prompt(request.bot_profile)
     user_info_parts = []
     if request.saved_name:
@@ -604,17 +697,31 @@ def _system_instruction(request: ChatRequest) -> str:
         system_instruction = f"{base_instruction}\n[Contexto de la Persona en WhatsApp: {', '.join(user_info_parts)}]"
     else:
         system_instruction = base_instruction
-    system_instruction = _apply_persona_instruction(system_instruction)
+    if resolved is None:
+        resolved = _resolve_turn_policy(request.bot_profile, getattr(request, "memory_contact_id", None))
+    system_instruction = _apply_persona_instruction(system_instruction, resolved)
     return _apply_general_wiki(system_instruction, _general_wiki_account(request))
 
 
-def _apply_persona_instruction(system_instruction: str) -> str:
-    try:
-        block = persona_prompt_instructions(default_persona_store().effective_values())
-    except PersonaPolicyError as err:
-        safe_log(f"⚠️ Política de persona inválida ({type(err).__name__}); se usa solo el perfil.")
+def _apply_persona_instruction(system_instruction: str, resolved: dict | None = None) -> str:
+    if resolved is not None:
+        values = resolved.get("values")
+        meta = resolved.get("meta") or {}
+        if values is None:
+            return system_instruction
+    else:
+        try:
+            values = default_persona_store().effective_values()
+        except PersonaPolicyError as err:
+            safe_log(f"⚠️ Política de persona inválida ({type(err).__name__}); se usa solo el perfil.")
+            return system_instruction
+        meta = None
+    block = persona_prompt_instructions(values)
+    if not block:
         return system_instruction
-    return f"{system_instruction}\n\n{block}" if block else system_instruction
+    profile_block = persona_profiles.profile_prompt_block(meta) if meta else ""
+    combined = "\n\n".join(part for part in (block, profile_block) if part)
+    return f"{system_instruction}\n\n{combined}" if combined else system_instruction
 
 
 def _context_memory_enabled() -> bool:
@@ -941,7 +1048,7 @@ def _guard_blocked_outcome(*, request: GenerateReplyRequest, verdict: str, mode:
 def _guard_fallback_outcome(*, request: GenerateReplyRequest, fallback_policy: str, mode: str,
                             categories: list[str], rule_ids: list[str], attempts: int,
                             evaluations: list[dict], latency_ms: int, provider: str,
-                            event_text: str) -> dict:
+                            event_text: str, fallbacks: dict | None = None) -> dict:
     if fallback_policy == "handoff":
         return _guard_blocked_outcome(
             request=request, verdict="handoff", mode=mode, handoff_required=True,
@@ -956,7 +1063,7 @@ def _guard_fallback_outcome(*, request: GenerateReplyRequest, fallback_policy: s
             guard_mode="enforce", evaluations=evaluations, latency_ms=latency_ms,
             event_text=event_text,
         )
-    text = persona_guard.fallback_text(categories)
+    text = persona_guard.fallback_text(categories, fallbacks)
     return _guard_success_outcome(
         verdict="fallback", mode=mode, text=text, provider=provider,
         categories=categories, rule_ids=rule_ids, attempts=attempts,
@@ -968,7 +1075,8 @@ def _guard_fallback_outcome(*, request: GenerateReplyRequest, fallback_policy: s
 async def _enforce_persona_guard(*, request: GenerateReplyRequest, system_instruction: str,
                                  history: list[dict[str, str]], response_text: str,
                                  provider_used: str, generation_calls: int,
-                                 values: dict[str, object], expected_name: str) -> dict:
+                                 values: dict[str, object], expected_name: str,
+                                 fallbacks: dict | None = None) -> dict:
     mode = _guard_mode_value(values)
     profile_key = request.bot_profile or "default"
     max_calls = values.get("persona.cost.max_model_calls_per_turn", 4)
@@ -1014,6 +1122,7 @@ async def _enforce_persona_guard(*, request: GenerateReplyRequest, system_instru
             request=request, fallback_policy=fallback_policy, mode=mode,
             categories=[], rule_ids=[], attempts=0, evaluations=evaluations,
             latency_ms=total_latency, provider=current_provider, event_text=current_text,
+            fallbacks=fallbacks,
         )
 
     initial_verdict = result["verdict"]
@@ -1045,6 +1154,7 @@ async def _enforce_persona_guard(*, request: GenerateReplyRequest, system_instru
             categories=categories, rule_ids=rule_ids, attempts=0,
             evaluations=evaluations, latency_ms=total_latency,
             provider=current_provider, event_text=current_text,
+            fallbacks=fallbacks,
         )
 
     target_verdict = "rewritten" if initial_verdict == "rewritten" else "regenerated"
@@ -1120,6 +1230,7 @@ async def _enforce_persona_guard(*, request: GenerateReplyRequest, system_instru
         categories=categories, rule_ids=rule_ids, attempts=attempts,
         evaluations=evaluations, latency_ms=total_latency,
         provider=current_provider, event_text=current_text,
+        fallbacks=fallbacks,
     )
 
 
@@ -1177,16 +1288,21 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
 
         safe_log("\n📩 [GENERATE REPLY] Solicitud admitida.")
         try:
-            system_instruction = _system_instruction(request)
+            resolved = _resolve_turn_policy(request.bot_profile, request.memory_contact_id)
+            system_instruction = _system_instruction(request, resolved)
             history = _explicit_history(request.context)
             audio_payload = request.audio.model_dump() if request.audio else None
             response_text, provider_used, _, generation_calls = await _generate_with_memory(
                 request, fingerprint, system_instruction, history, audio_payload)
-            guard_values = _guard_policy_values()
+            guard_values = resolved.get("values")
+            if guard_values is None:
+                guard_values = _guard_policy_values()
+            profile_meta = resolved.get("meta") or {}
+            fallbacks = profile_meta.get("fallbacks") or {}
             guard_outcome = None
             if guard_values is not None and _guard_enabled(guard_values):
                 profile_key = request.bot_profile or "default"
-                expected_name = _guard_profile_name(profile_key)
+                expected_name = profile_meta.get("displayName") or _guard_profile_name(profile_key)
                 guard_mode = _guard_effective_mode(guard_values)
                 if guard_mode == "shadow":
                     max_calls = guard_values.get("persona.cost.max_model_calls_per_turn", 4)
@@ -1232,6 +1348,7 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
                             generation_calls=generation_calls,
                             values=guard_values,
                             expected_name=expected_name,
+                            fallbacks=fallbacks,
                         )
                     except Exception as err:
                         safe_log(f"⚠️ Guardia enforce falló ({type(err).__name__}); se aplica respaldo seguro.")
@@ -1249,6 +1366,7 @@ async def generate_reply_endpoint(request: GenerateReplyRequest):
                             latency_ms=0,
                             provider=provider_used,
                             event_text=response_text,
+                            fallbacks=fallbacks,
                         )
             if guard_outcome is not None and guard_outcome["kind"] == "blocked":
                 detail = guard_outcome["detail"]

@@ -16,6 +16,7 @@ const LABELS: Record<string, string> = {
   'persona.disclosure': 'Política de divulgación',
   'persona.double.consent': 'Consentimiento del dueño (modo doble)',
   'persona.double.legal_review': 'Revisión legal de divulgación (modo doble)',
+  'persona.overrides.contact.enabled': 'Permitir overrides por contacto',
   'persona.memory.enabled': 'Activar memoria contextual por contacto',
   'persona.memory.general.enabled': 'Activar wiki general de la cuenta',
   'persona.memory.curation.enabled': 'Activar curación nocturna de memoria',
@@ -56,6 +57,7 @@ function policyItems(overrides: Record<string, { value?: number | boolean | stri
     }),
     item('persona.double.consent', false),
     item('persona.double.legal_review', false),
+    item('persona.overrides.contact.enabled', false),
     item('persona.memory.enabled', false),
     item('persona.memory.general.enabled', false),
     item('persona.memory.curation.enabled', false),
@@ -118,11 +120,31 @@ const wikiAccount = {
 const wikiNow = '2026-12-17T12:00:00.000Z';
 
 function installPersonaApi(options: { canManage?: boolean; patchStatus?: number; patchDetails?: unknown; policyVersion?: number; items?: ReturnType<typeof policyItems> } = {}) {
-  const calls: Array<{ path: string; method: string; body: any }> = [];
+  const calls: Array<{ path: string; method: string; body: any; query: string }> = [];
   let policyVersion = options.policyVersion ?? 1;
   let items = options.items ?? policyItems();
   let events = [{ ...guardEvent }];
   let wikiFacts: any[] = [];
+  const contactId = '33333333-3333-4333-8333-333333333333';
+  let profileEntries: any[] = [
+    {
+      key: 'default', profileName: 'Default', sidecar: null, sidecarVersion: 0,
+      error: null, updatedAt: null, updatedBy: null, history: []
+    },
+    {
+      key: 'lucia', profileName: 'Lucía',
+      sidecar: {
+        schemaVersion: 1, mode: 'persona', displayName: 'Lucía',
+        voice: { register: 'warm', notes: 'Usa voseo' }
+      },
+      sidecarVersion: 1, error: null, updatedAt: wikiNow, updatedBy: actorId, history: []
+    }
+  ];
+  let overridesVersion = 1;
+  let overrideItems: any[] = [];
+  let overrideAudit: any[] = [];
+  const overridesEnabled = () => items.find(entry => entry.key === 'persona.overrides.contact.enabled')?.value === true;
+  const overridesResponse = () => ({ version: overridesVersion, enabled: overridesEnabled(), items: overrideItems });
   let proposals: any[] = [{
     proposalId: '55555555-5555-4555-8555-555555555555',
     accountId, category: 'business', key: 'delivery', value: { text: 'Enviamos en 24h' },
@@ -135,7 +157,7 @@ function installPersonaApi(options: { canManage?: boolean; patchStatus?: number;
     const url = new URL(String(input), 'http://panel.local');
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) as any : null;
-    calls.push({ path: url.pathname, method, body });
+    calls.push({ path: url.pathname, method, body, query: url.search });
     if (url.pathname === '/api/v1/session') {
       return jsonResponse(options.canManage === false
         ? { ...session, actor: { ...session.actor, capabilities: ['conversations:read'] } }
@@ -273,6 +295,111 @@ function installPersonaApi(options: { canManage?: boolean; patchStatus?: number;
     }
     if (url.pathname === '/api/v1/persona/curation/runs' && method === 'GET') {
       return jsonResponse({ items: curationRuns });
+    }
+    if (url.pathname === '/api/v1/persona/profiles' && method === 'GET') {
+      return jsonResponse({ items: profileEntries });
+    }
+    if (/^\/api\/v1\/persona\/profiles\/[^/]+\/sidecar$/.test(url.pathname) && method === 'PUT') {
+      const key = url.pathname.split('/')[5];
+      const current = profileEntries.find(entry => entry.key === key);
+      if (body?.expectedVersion !== current.sidecarVersion) {
+        return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'Versión obsoleta.', requestId: 'req-1' } }, 409);
+      }
+      const history = current.sidecar
+        ? [...current.history, {
+          version: current.sidecarVersion, createdAt: wikiNow, updatedBy: actorId, sidecar: current.sidecar
+        }]
+        : current.history;
+      const updated = {
+        ...current, sidecar: body.sidecar, sidecarVersion: current.sidecarVersion + 1,
+        error: null, updatedAt: wikiNow, updatedBy: actorId, history
+      };
+      profileEntries = profileEntries.map(entry => entry.key === key ? updated : entry);
+      return jsonResponse(updated);
+    }
+    if (/^\/api\/v1\/persona\/profiles\/[^/]+\/sidecar\/rollback$/.test(url.pathname) && method === 'POST') {
+      const key = url.pathname.split('/')[5];
+      const current = profileEntries.find(entry => entry.key === key);
+      if (body?.expectedVersion !== current.sidecarVersion) {
+        return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'Versión obsoleta.', requestId: 'req-1' } }, 409);
+      }
+      const previous = current.history[current.history.length - 1];
+      const updated = {
+        ...current, sidecar: previous.sidecar, sidecarVersion: current.sidecarVersion + 1,
+        updatedAt: wikiNow, updatedBy: actorId,
+        history: current.history.slice(0, -1)
+      };
+      profileEntries = profileEntries.map(entry => entry.key === key ? updated : entry);
+      return jsonResponse(updated);
+    }
+    if (url.pathname === '/api/v1/persona/contact-overrides/audit' && method === 'GET') {
+      return jsonResponse({ items: overrideAudit });
+    }
+    if (url.pathname === '/api/v1/persona/contact-overrides' && method === 'GET') {
+      return jsonResponse(overridesResponse());
+    }
+    if (/^\/api\/v1\/persona\/contact-overrides\/[^/]+$/.test(url.pathname) && method === 'PUT') {
+      const contact = url.pathname.split('/')[5];
+      if (body?.expectedVersion !== overridesVersion) {
+        return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'Versión obsoleta.', requestId: 'req-1' } }, 409);
+      }
+      const old = overrideItems.find(entry => entry.contactId === contact) ?? null;
+      const record = {
+        contactId: contact, guardStrictness: body.guardStrictness ?? null,
+        disclosure: body.disclosure ?? null, note: body.note ?? null,
+        updatedBy: actorId, updatedAt: wikiNow
+      };
+      overrideItems = [record, ...overrideItems.filter(entry => entry.contactId !== contact)];
+      overridesVersion += 1;
+      overrideAudit = [...overrideAudit, {
+        actorId, requestId: 'req-1', action: 'update', contactId: contact,
+        oldValue: old ? { guardStrictness: old.guardStrictness, disclosure: old.disclosure, note: old.note } : null,
+        newValue: { guardStrictness: record.guardStrictness, disclosure: record.disclosure, note: record.note },
+        timestamp: wikiNow, version: overridesVersion
+      }];
+      return jsonResponse(overridesResponse());
+    }
+    if (/^\/api\/v1\/persona\/contact-overrides\/[^/]+$/.test(url.pathname) && method === 'DELETE') {
+      const contact = url.pathname.split('/')[5];
+      if (body?.expectedVersion !== overridesVersion) {
+        return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'Versión obsoleta.', requestId: 'req-1' } }, 409);
+      }
+      const old = overrideItems.find(entry => entry.contactId === contact);
+      overrideItems = overrideItems.filter(entry => entry.contactId !== contact);
+      overridesVersion += 1;
+      overrideAudit = [...overrideAudit, {
+        actorId, requestId: 'req-1', action: 'remove', contactId: contact,
+        oldValue: old ? { guardStrictness: old.guardStrictness, disclosure: old.disclosure, note: old.note } : null,
+        newValue: null, timestamp: wikiNow, version: overridesVersion
+      }];
+      return jsonResponse(overridesResponse());
+    }
+    if (url.pathname === '/api/v1/conversations' && method === 'GET') {
+      return jsonResponse({
+        items: [{ id: '99999999-9999-4999-8999-999999999999', contactId, displayName: 'Cliente Demo' }],
+        nextCursor: null
+      });
+    }
+    if (url.pathname === '/api/v1/persona/analytics' && method === 'GET') {
+      const days = Number(url.searchParams.get('days') ?? 30);
+      const total = days === 7 ? 5 : 12;
+      return jsonResponse({
+        days, from: '2026-11-17T12:00:00.000Z', to: wikiNow, total, allow: total - 2,
+        rewritten: 0, regenerated: 1, fallback: 1, handoff: 0, blocked: 0,
+        falsePositiveReported: 0, falsePositiveRate: 0, latencyP50Ms: 12, latencyP95Ms: 25,
+        classifierModel: 0, classifierDeterministic: total, classifierOff: 0,
+        classifierFailed: 0, enforced: 2, shadow: 0,
+        byDay: [{
+          date: '2026-12-17', total, allow: total - 2, rewritten: 0, regenerated: 1,
+          fallback: 1, handoff: 0, blocked: 0, falsePositive: 0
+        }],
+        byProfile: [{
+          profileKey: 'lucia', total, allow: total - 2, rewritten: 0, regenerated: 1,
+          fallback: 1, handoff: 0, blocked: 0, falsePositiveReported: 0,
+          falsePositiveRate: 0, latencyP95Ms: 25
+        }],
+        topCategories: [{ category: 'ai_self_disclosure', count: 3 }]
+      });
     }
     return jsonResponse({ error: { code: 'NOT_FOUND' } }, 404);
   });
@@ -487,6 +614,88 @@ describe('política de persona (P1)', () => {
     expect(approval?.body).toEqual({ accountId, confirmSanitized: true });
     expect(await screen.findByText(/Propuesta aprobada con confirmación/)).toBeInTheDocument();
     expect((await screen.findAllByText(/Enviamos en 24h/)).length).toBeGreaterThan(0);
+  });
+
+  it('guarda el sidecar de un perfil y permite restaurar la versión anterior', async () => {
+    const user = userEvent.setup();
+    const { calls } = installPersonaApi();
+    renderPersona();
+
+    expect(await screen.findByRole('heading', { name: 'Sidecar por perfil y voz textual' })).toBeInTheDocument();
+    await user.selectOptions(await screen.findByLabelText('Perfil'), 'lucia');
+    const displayName = await screen.findByLabelText('Nombre visible del perfil');
+    await waitFor(() => expect(displayName).toHaveValue('Lucía'));
+    await user.clear(displayName);
+    await user.type(displayName, 'Lucía Nueva');
+    const notes = screen.getByLabelText('Notas de voz');
+    await user.clear(notes);
+    await user.type(notes, 'Usa voseo chileno');
+    await user.click(screen.getByRole('button', { name: 'Guardar sidecar del perfil' }));
+
+    const save = calls.find(call => call.method === 'PUT' && call.path === '/api/v1/persona/profiles/lucia/sidecar');
+    expect(save?.body.expectedVersion).toBe(1);
+    expect(save?.body.sidecar).toMatchObject({
+      schemaVersion: 1, mode: 'persona', displayName: 'Lucía Nueva',
+      voice: { register: 'warm', notes: 'Usa voseo chileno' }
+    });
+    expect(await screen.findByText(/Sidecar de lucia guardado en la versión 2/)).toBeInTheDocument();
+    const rollback = screen.getByRole('button', { name: 'Restaurar versión anterior' });
+    await waitFor(() => expect(rollback).toBeEnabled());
+    await user.click(rollback);
+    const rolled = calls.find(call => call.method === 'POST' && call.path === '/api/v1/persona/profiles/lucia/sidecar/rollback');
+    expect(rolled?.body).toEqual({ expectedVersion: 2 });
+    expect(await screen.findByText(/Se restauró la versión anterior de lucia como versión 3/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Nombre visible del perfil')).toHaveValue('Lucía');
+  });
+
+  it('guarda y elimina overrides por contacto cuando el interruptor está activo', async () => {
+    const user = userEvent.setup();
+    const contactId = '33333333-3333-4333-8333-333333333333';
+    const { calls } = installPersonaApi({
+      items: policyItems({ 'persona.overrides.contact.enabled': { value: true } })
+    });
+    renderPersona();
+
+    expect(await screen.findByRole('heading', { name: 'Ajustes de guardia y divulgación por contacto' })).toBeInTheDocument();
+    await user.type(await screen.findByLabelText('ID de contacto (UUID)'), contactId);
+    await user.selectOptions(screen.getByLabelText('Estrictez para el contacto'), 'high');
+    await user.selectOptions(screen.getByLabelText('Divulgación para el contacto'), 'on_direct_question');
+    await user.type(screen.getByLabelText('Nota del override'), 'Cliente preferente');
+    await user.click(screen.getByRole('button', { name: 'Guardar override' }));
+
+    const saved = calls.find(call => call.method === 'PUT' && call.path === `/api/v1/persona/contact-overrides/${contactId}`);
+    expect(saved?.body).toEqual({
+      expectedVersion: 1, guardStrictness: 'high', disclosure: 'on_direct_question', note: 'Cliente preferente'
+    });
+    expect(await screen.findByText(/Override guardado. Documento en versión 2/)).toBeInTheDocument();
+    expect(await screen.findByText('Cliente preferente')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Eliminar override' }));
+    const removed = calls.find(call => call.method === 'DELETE' && call.path === `/api/v1/persona/contact-overrides/${contactId}`);
+    expect(removed?.body).toEqual({ expectedVersion: 2 });
+    expect(await screen.findByText(/Override eliminado. Documento en versión 3/)).toBeInTheDocument();
+  });
+
+  it('bloquea overrides por contacto cuando el interruptor está apagado', async () => {
+    const { calls } = installPersonaApi();
+    renderPersona();
+    expect(await screen.findByText('Overrides por contacto desactivados')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Guardar override' })).toBeDisabled();
+    expect(screen.getByLabelText('ID de contacto (UUID)')).toBeDisabled();
+    expect(calls.some(call => call.method === 'PUT' && call.path.startsWith('/api/v1/persona/contact-overrides/'))).toBe(false);
+  });
+
+  it('muestra analítica avanzada y consulta el periodo elegido', async () => {
+    const user = userEvent.setup();
+    const { calls } = installPersonaApi();
+    renderPersona();
+
+    expect(await screen.findByRole('heading', { name: 'Analítica avanzada de guardia' })).toBeInTheDocument();
+    expect(await screen.findByText(/12 evaluaciones/)).toBeInTheDocument();
+    expect(await screen.findByText(/Autorrevelación de IA · 3/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Periodo de analítica'), '7');
+    const analyticsCalls = calls.filter(call => call.path === '/api/v1/persona/analytics');
+    await waitFor(() => expect(analyticsCalls.some(call => call.query === '?days=7')).toBe(true));
+    expect(await screen.findByText(/5 evaluaciones/)).toBeInTheDocument();
   });
 
   it('muestra solo el aviso de permisos a sesiones sin admin:write', async () => {

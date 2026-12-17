@@ -40,6 +40,13 @@ function responseContract(method, pathname, status) {
     if (method === 'GET' && pathname === '/v1/persona/guard/events') return 'PersonaGuardEventsResponse';
     if (method === 'PATCH' && /^\/v1\/persona\/guard\/events\/[^/]+$/.test(pathname)) return 'PersonaGuardEvent';
     if (method === 'GET' && pathname === '/v1/persona/stats') return 'PersonaGuardStatsResponse';
+    if (method === 'GET' && pathname === '/v1/persona/analytics') return 'PersonaAnalyticsResponse';
+    if (method === 'GET' && pathname === '/v1/persona/profiles') return 'PersonaProfilesResponse';
+    if (method === 'PUT' && /^\/v1\/persona\/profiles\/[^/]+\/sidecar$/.test(pathname)) return 'PersonaProfileEntry';
+    if (method === 'POST' && /^\/v1\/persona\/profiles\/[^/]+\/sidecar\/rollback$/.test(pathname)) return 'PersonaProfileEntry';
+    if (method === 'GET' && pathname === '/v1/persona/contact-overrides') return 'PersonaContactOverridesResponse';
+    if (method === 'GET' && pathname === '/v1/persona/contact-overrides/audit') return 'PersonaContactOverrideAuditResponse';
+    if ((method === 'PUT' || method === 'DELETE') && /^\/v1\/persona\/contact-overrides\/[^/]+$/.test(pathname)) return 'PersonaContactOverridesResponse';
     if (method === 'GET' && pathname === '/v1/persona/wiki/general') return 'PersonaWikiFactsResponse';
     if (method === 'POST' && pathname === '/v1/persona/wiki/general') return 'PersonaWikiFact';
     if (method === 'POST' && /^\/v1\/persona\/wiki\/general\/[^/]+\/retract$/.test(pathname)) return 'PersonaWikiFact';

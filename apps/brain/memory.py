@@ -910,6 +910,145 @@ def guard_stats() -> dict:
     }
 
 
+def _analytics_percentile(values: list[int], fraction: float) -> int | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = max(0, min(len(ordered) - 1, math.ceil(fraction * len(ordered)) - 1))
+    return int(ordered[index])
+
+
+def guard_analytics(days: int = 30, now: float | None = None) -> dict:
+    """Analítica avanzada de guardia por periodo, perfil, día y categoría."""
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 90:
+        raise ValueError("INVALID_DAYS")
+    end_ts = time.time() if now is None else float(now)
+    cutoff_ts = end_ts - days * 86400
+    conn = _connect()
+    with _lock, _memory_transaction(conn, read_only=True):
+        rows = conn.execute(
+            "SELECT verdict, categories, classifier, classifier_failed, latency_ms, "
+            "enforced, false_positive, profile_key, created_at FROM persona_guard_events "
+            "WHERE created_at >= ? ORDER BY created_at DESC LIMIT 50000",
+            (cutoff_ts,),
+        ).fetchall()
+
+    counts = {verdict: 0 for verdict in GUARD_VERDICTS}
+    latencies: list[int] = []
+    false_positive = 0
+    classifier_counts = {"model": 0, "deterministic": 0, "off": 0}
+    classifier_failed = 0
+    enforced = 0
+    by_day: dict[str, dict] = {}
+    by_profile: dict[str, dict] = {}
+    category_counts: dict[str, int] = {}
+
+    for row in rows:
+        verdict = row["verdict"] if row["verdict"] in counts else None
+        if verdict is not None:
+            counts[verdict] += 1
+        latency = int(row["latency_ms"] or 0)
+        latencies.append(latency)
+        is_fp = 1 if row["false_positive"] else 0
+        false_positive += is_fp
+        classifier = row["classifier"] if row["classifier"] in classifier_counts else "off"
+        classifier_counts[classifier] += 1
+        if row["classifier_failed"]:
+            classifier_failed += 1
+        is_enforced = 1 if row["enforced"] else 0
+        enforced += is_enforced
+        created = datetime.fromtimestamp(float(row["created_at"]), UTC)
+        day_key = created.strftime("%Y-%m-%d")
+        profile_key = str(row["profile_key"] or "default")[:80]
+        for bucket in (by_day.setdefault(day_key, _analytics_bucket()), by_profile.setdefault(profile_key, _analytics_profile_bucket(profile_key))):
+            bucket["total"] += 1
+            if verdict is not None:
+                bucket[verdict] += 1
+            bucket["_falsePositive"] += is_fp
+            bucket["_latencies"].append(latency)
+        try:
+            categories = json.loads(row["categories"] or "[]")
+        except ValueError:
+            categories = []
+        if isinstance(categories, list):
+            for category in {item for item in categories if isinstance(item, str)}:
+                category_counts[category] = category_counts.get(category, 0) + 1
+
+    total = sum(counts.values())
+    day_items = []
+    for day_key in sorted(by_day, reverse=True):
+        bucket = by_day[day_key]
+        day_items.append({
+            "date": day_key,
+            "total": bucket["total"],
+            "allow": bucket["allow"],
+            "rewritten": bucket["rewritten"],
+            "regenerated": bucket["regenerated"],
+            "fallback": bucket["fallback"],
+            "handoff": bucket["handoff"],
+            "blocked": bucket["blocked"],
+            "falsePositive": bucket["_falsePositive"],
+        })
+    profile_items = []
+    for profile_key, bucket in sorted(by_profile.items(), key=lambda item: (-item[1]["total"], item[0])):
+        bucket_total = bucket["total"]
+        profile_items.append({
+            "profileKey": profile_key,
+            "total": bucket_total,
+            "allow": bucket["allow"],
+            "rewritten": bucket["rewritten"],
+            "regenerated": bucket["regenerated"],
+            "fallback": bucket["fallback"],
+            "handoff": bucket["handoff"],
+            "blocked": bucket["blocked"],
+            "falsePositiveReported": bucket["_falsePositive"],
+            "falsePositiveRate": round(bucket["_falsePositive"] / bucket_total, 4) if bucket_total else 0.0,
+            "latencyP95Ms": _analytics_percentile(bucket["_latencies"], 0.95),
+        })
+    top_categories = [
+        {"category": category, "count": count}
+        for category, count in sorted(category_counts.items(), key=lambda item: (-item[1], item[0]))[:20]
+    ]
+
+    def iso(ts: float) -> str:
+        return datetime.fromtimestamp(ts, UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+    return {
+        "days": days,
+        "from": iso(cutoff_ts),
+        "to": iso(end_ts),
+        "total": total,
+        **counts,
+        "falsePositiveReported": int(false_positive),
+        "falsePositiveRate": round(false_positive / total, 4) if total else 0.0,
+        "latencyP50Ms": _analytics_percentile(latencies, 0.5),
+        "latencyP95Ms": _analytics_percentile(latencies, 0.95),
+        "classifierModel": classifier_counts["model"],
+        "classifierDeterministic": classifier_counts["deterministic"],
+        "classifierOff": classifier_counts["off"],
+        "classifierFailed": classifier_failed,
+        "enforced": enforced,
+        "shadow": total - enforced,
+        "byDay": day_items,
+        "byProfile": profile_items,
+        "topCategories": top_categories,
+    }
+
+
+def _analytics_bucket() -> dict:
+    return {
+        "total": 0, "allow": 0, "rewritten": 0, "regenerated": 0,
+        "fallback": 0, "handoff": 0, "blocked": 0,
+        "_falsePositive": 0, "_latencies": [],
+    }
+
+
+def _analytics_profile_bucket(profile_key: str) -> dict:
+    bucket = _analytics_bucket()
+    bucket["profileKey"] = profile_key
+    return bucket
+
+
 # ---------------------------------------------------------------------------
 # Wiki general de la cuenta y curación de memoria (P4)
 # ---------------------------------------------------------------------------

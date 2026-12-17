@@ -637,6 +637,12 @@ Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
   con saneamiento/confirmación explícita, inyección acotada y curación
   determinista (cron UTC, umbral de cuota, dry-run, auditoría y poda real de
   históricos). Evidencia: [P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md).
+- [x] P5: sidecar `persona.json` por perfil con voz textual, validación atómica,
+  historial y rollback; overrides por contacto gateados y auditados; analítica
+  avanzada de guardia por periodo/perfil/categoría. Spec:
+  [SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md);
+  evidencia: [P5-OVERRIDES-SIDECAR-ANALITICA.md](P5-OVERRIDES-SIDECAR-ANALITICA.md).
+  TTS/clonación de voz queda fuera de alcance.
 
 ## U4 — Configuración y proveedores
 

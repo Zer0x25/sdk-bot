@@ -63,6 +63,7 @@ test('OpenAPI 3.1 references resolve locally and every component uses the canoni
             : path === '/profiles/inheritance' ? 'ProfileInheritanceQuery'
               : path === '/conversations/{conversationId}/outbound-reconciliations' ? 'OutboundReconciliationQuery'
                 : path === '/persona/guard/events' ? 'PersonaGuardEventsQuery'
+                  : path === '/persona/analytics' ? 'PersonaAnalyticsQuery'
                   : path === '/persona/wiki/general' ? 'PersonaWikiGeneralQuery'
                     : path === '/persona/wiki/general/proposals' ? 'PersonaWikiProposalsQuery'
                       : path === '/persona/curation/runs' ? 'PersonaCurationRunsQuery' : 'MessagesQuery';
@@ -510,6 +511,91 @@ test('persona wiki and curation contracts stay bounded and reject arbitrary payl
   accept('PersonaCurationRunsResponse', { items: [run] });
   accept('PersonaCurationRunsQuery', { limit: 20 });
   reject('PersonaCurationRunsQuery', { limit: 101 });
+});
+
+test('persona profile sidecars, contact overrides and analytics stay bounded', () => {
+  const sidecar = {
+    schemaVersion: 1, mode: 'persona', displayName: 'Lucía',
+    disclosure: 'never_except_safety', relationship: 'Asistente personal',
+    voice: { register: 'warm', brevity: 'short', emojis: 'none', notes: 'Usa voseo' },
+    guard: {
+      enabled: true, strictness: 'high', classifier: 'on_suspicion', maxRegenerations: 1,
+      fallback: 'in_character', blockedCategories: ['third_party_impersonation', 'high_stakes', 'tool_error']
+    },
+    fallbacks: { tool_error: 'Dame un momento.', handoff: 'Eso te lo aclaro yo.', generic: 'Lo reviso.' },
+    handoff: { mode: 'owner', notifyAdmin: true }
+  };
+  accept('PersonaProfileSidecar', sidecar);
+  reject('PersonaProfileSidecar', { ...sidecar, schemaVersion: 2 });
+  reject('PersonaProfileSidecar', { ...sidecar, extra: true });
+  reject('PersonaProfileSidecar', { ...sidecar, voice: { register: 'shouty' } });
+  reject('PersonaProfileSidecar', { ...sidecar, guard: { maxRegenerations: 3 } });
+  reject('PersonaProfileSidecar', { ...sidecar, guard: { blockedCategories: ['benign'] } });
+  reject('PersonaProfileSidecar', { ...sidecar, fallbacks: { tool_error: 'x'.repeat(501) } });
+  const entry = {
+    key: 'lucia', profileName: 'Lucía', sidecar, sidecarVersion: 2, error: null,
+    updatedAt: now, updatedBy: id(4),
+    history: [{ version: 1, createdAt: now, updatedBy: id(4), sidecar: { schemaVersion: 1, mode: 'persona' } }]
+  };
+  accept('PersonaProfileEntry', entry);
+  accept('PersonaProfileEntry', { ...entry, sidecar: null, sidecarVersion: 0, error: 'SIDECAR_CORRUPT', updatedAt: null, updatedBy: null, history: [] });
+  reject('PersonaProfileEntry', { ...entry, key: 'Lucía' });
+  reject('PersonaProfileEntry', { ...entry, sidecarVersion: -1 });
+  accept('PersonaProfilesResponse', { items: [entry] });
+  accept('PersonaProfileSidecarWriteRequest', { expectedVersion: 1, sidecar });
+  reject('PersonaProfileSidecarWriteRequest', { expectedVersion: -1, sidecar });
+  accept('PersonaProfileSidecarRollbackRequest', { expectedVersion: 2 });
+
+  const override = {
+    contactId: id(24), guardStrictness: 'high', disclosure: 'on_direct_question',
+    note: 'Cliente preferente', updatedBy: id(4), updatedAt: now
+  };
+  accept('PersonaContactOverride', override);
+  accept('PersonaContactOverride', { ...override, note: null, guardStrictness: null, disclosure: null });
+  reject('PersonaContactOverride', { ...override, disclosure: 'sometimes' });
+  reject('PersonaContactOverride', { ...override, contactId: 'bad' });
+  const overrides = { version: 3, enabled: true, items: [override] };
+  accept('PersonaContactOverridesResponse', overrides);
+  reject('PersonaContactOverridesResponse', { ...overrides, enabled: 'yes' });
+  accept('PersonaContactOverrideWriteRequest', {
+    expectedVersion: 2, guardStrictness: 'high', disclosure: 'on_direct_question', note: 'Cliente preferente'
+  });
+  accept('PersonaContactOverrideDeleteRequest', { expectedVersion: 2 });
+  const auditEntry = {
+    actorId: id(4), requestId: 'req-1', action: 'update', contactId: id(24),
+    oldValue: null, newValue: { guardStrictness: 'high', disclosure: 'on_direct_question', note: 'Cliente preferente' },
+    timestamp: now, version: 3
+  };
+  accept('PersonaContactOverrideAuditEntry', auditEntry);
+  reject('PersonaContactOverrideAuditEntry', { ...auditEntry, action: 'delete' });
+  accept('PersonaContactOverrideAuditResponse', { items: [auditEntry] });
+
+  accept('PersonaAnalyticsQuery', { days: 30 });
+  reject('PersonaAnalyticsQuery', { days: 91 });
+  const day = {
+    date: '2026-12-17', total: 2, allow: 1, rewritten: 0, regenerated: 1,
+    fallback: 0, handoff: 0, blocked: 0, falsePositive: 0
+  };
+  accept('PersonaAnalyticsDay', day);
+  reject('PersonaAnalyticsDay', { ...day, date: '17-12-2026' });
+  const profile = {
+    profileKey: 'lucia', total: 2, allow: 1, rewritten: 0, regenerated: 1, fallback: 0,
+    handoff: 0, blocked: 0, falsePositiveReported: 0, falsePositiveRate: 0, latencyP95Ms: 20
+  };
+  accept('PersonaAnalyticsProfile', profile);
+  accept('PersonaAnalyticsCategory', { category: 'ai_self_disclosure', count: 1 });
+  reject('PersonaAnalyticsCategory', { category: 'unknown', count: 1 });
+  const analytics = {
+    days: 30, from: now, to: now, total: 2, allow: 1, rewritten: 0, regenerated: 1,
+    fallback: 0, handoff: 0, blocked: 0, falsePositiveReported: 0, falsePositiveRate: 0,
+    latencyP50Ms: 12, latencyP95Ms: 20, classifierModel: 0, classifierDeterministic: 2,
+    classifierOff: 0, classifierFailed: 0, enforced: 1, shadow: 1,
+    byDay: [day], byProfile: [profile], topCategories: [{ category: 'ai_self_disclosure', count: 1 }]
+  };
+  accept('PersonaAnalyticsResponse', analytics);
+  reject('PersonaAnalyticsResponse', { ...analytics, byProfile: [{ ...profile, profileKey: 'Lucía' }] });
+  reject('PersonaAnalyticsResponse', { ...analytics, latencyP50Ms: -1 });
+  accept('PersonaAnalyticsResponse', { ...analytics, total: 0, latencyP50Ms: null, latencyP95Ms: null, byDay: [], byProfile: [], topCategories: [] });
 });
 
 test('memory scope is keyed by bot, verified contact and epoch', () => {

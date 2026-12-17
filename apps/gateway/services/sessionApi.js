@@ -39,6 +39,11 @@ function capabilityFor(method, pathname) {
     if (method === 'GET' && pathname === '/v1/persona/guard/events') return 'admin:write';
     if (method === 'PATCH' && /^\/v1\/persona\/guard\/events\/[^/]+$/.test(pathname)) return 'admin:write';
     if (method === 'GET' && pathname === '/v1/persona/stats') return 'admin:write';
+    if (method === 'GET' && ['/v1/persona/analytics', '/v1/persona/profiles',
+        '/v1/persona/contact-overrides', '/v1/persona/contact-overrides/audit'].includes(pathname)) return 'admin:write';
+    if (method === 'PUT' && /^\/v1\/persona\/profiles\/[^/]+\/sidecar$/.test(pathname)) return 'admin:write';
+    if (method === 'POST' && /^\/v1\/persona\/profiles\/[^/]+\/sidecar\/rollback$/.test(pathname)) return 'admin:write';
+    if (['PUT', 'DELETE'].includes(method) && /^\/v1\/persona\/contact-overrides\/[^/]+$/.test(pathname)) return 'admin:write';
     if (['GET', 'POST'].includes(method) && pathname === '/v1/persona/wiki/general') return 'admin:write';
     if (method === 'POST' && /^\/v1\/persona\/wiki\/general\/[^/]+\/retract$/.test(pathname)) return 'admin:write';
     if (['GET', 'POST'].includes(method) && pathname === '/v1/persona/wiki/general/proposals') return 'admin:write';

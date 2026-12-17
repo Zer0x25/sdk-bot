@@ -20,6 +20,16 @@ export type PersonaWikiProposalsResponse = Contract<'PersonaWikiProposalsRespons
 export type PersonaWikiProposalReviewResult = Contract<'PersonaWikiProposalReviewResult'>;
 export type PersonaCurationRun = Contract<'PersonaCurationRun'>;
 export type PersonaCurationRunsResponse = Contract<'PersonaCurationRunsResponse'>;
+export type PersonaProfileSidecar = Contract<'PersonaProfileSidecar'>;
+export type PersonaProfileEntry = Contract<'PersonaProfileEntry'>;
+export type PersonaProfilesResponse = Contract<'PersonaProfilesResponse'>;
+export type PersonaProfileSidecarWriteRequest = Contract<'PersonaProfileSidecarWriteRequest'>;
+export type PersonaProfileSidecarRollbackRequest = Contract<'PersonaProfileSidecarRollbackRequest'>;
+export type PersonaContactOverride = Contract<'PersonaContactOverride'>;
+export type PersonaContactOverridesResponse = Contract<'PersonaContactOverridesResponse'>;
+export type PersonaContactOverrideWriteRequest = Contract<'PersonaContactOverrideWriteRequest'>;
+export type PersonaContactOverrideAuditResponse = Contract<'PersonaContactOverrideAuditResponse'>;
+export type PersonaAnalyticsResponse = Contract<'PersonaAnalyticsResponse'>;
 
 export class PersonaApiError extends Error {
   constructor(
@@ -228,4 +238,68 @@ export function runPersonaCuration(dryRun: boolean): Promise<PersonaCurationRun>
 
 export function getPersonaCurationRuns(limit = 10, signal?: AbortSignal): Promise<PersonaCurationRunsResponse> {
   return requestJson<PersonaCurationRunsResponse>(`/v1/persona/curation/runs?limit=${limit}`, {}, signal);
+}
+
+export function getPersonaProfiles(signal?: AbortSignal): Promise<PersonaProfilesResponse> {
+  return requestJson<PersonaProfilesResponse>('/v1/persona/profiles', {}, signal);
+}
+
+export function putPersonaProfileSidecar(
+  profileKey: string,
+  input: PersonaProfileSidecarWriteRequest
+): Promise<PersonaProfileEntry> {
+  return requestJson<PersonaProfileEntry>(
+    `/v1/persona/profiles/${encodeURIComponent(profileKey)}/sidecar`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input)
+    });
+}
+
+export function rollbackPersonaProfileSidecar(
+  profileKey: string,
+  input: PersonaProfileSidecarRollbackRequest
+): Promise<PersonaProfileEntry> {
+  return requestJson<PersonaProfileEntry>(
+    `/v1/persona/profiles/${encodeURIComponent(profileKey)}/sidecar/rollback`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input)
+    });
+}
+
+export function getPersonaContactOverrides(signal?: AbortSignal): Promise<PersonaContactOverridesResponse> {
+  return requestJson<PersonaContactOverridesResponse>('/v1/persona/contact-overrides', {}, signal);
+}
+
+export function putPersonaContactOverride(
+  contactId: string,
+  input: PersonaContactOverrideWriteRequest
+): Promise<PersonaContactOverridesResponse> {
+  return requestJson<PersonaContactOverridesResponse>(
+    `/v1/persona/contact-overrides/${encodeURIComponent(contactId)}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input)
+    });
+}
+
+export function deletePersonaContactOverride(
+  contactId: string,
+  expectedVersion: number
+): Promise<PersonaContactOverridesResponse> {
+  return requestJson<PersonaContactOverridesResponse>(
+    `/v1/persona/contact-overrides/${encodeURIComponent(contactId)}`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedVersion })
+    });
+}
+
+export function getPersonaContactOverrideAudit(signal?: AbortSignal): Promise<PersonaContactOverrideAuditResponse> {
+  return requestJson<PersonaContactOverrideAuditResponse>('/v1/persona/contact-overrides/audit', {}, signal);
+}
+
+export function getPersonaAnalytics(days: number, signal?: AbortSignal): Promise<PersonaAnalyticsResponse> {
+  return requestJson<PersonaAnalyticsResponse>(`/v1/persona/analytics?days=${days}`, {}, signal);
 }

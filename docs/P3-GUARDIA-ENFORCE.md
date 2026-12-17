@@ -89,7 +89,9 @@ P4). Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
   textos por perfil del sidecar, que llega en P5).
 - Wiki general y curación quedaron implementadas en P4
   ([P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md)); los
-  overrides por contacto siguen en P5.
+  overrides por contacto, el sidecar por perfil y la analítica avanzada se
+  implementaron en P5
+  ([P5-OVERRIDES-SIDECAR-ANALITICA.md](P5-OVERRIDES-SIDECAR-ANALITICA.md)).
 
 ## Verificación ejecutada
 

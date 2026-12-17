@@ -1,6 +1,6 @@
 # SPEC-PERSONA-VIRTUAL-V1 — Persona conversacional, doble digital y guardia de fantasía
 
-Fecha: 2026-12-16. Estado: **P1, P2, P3 y P4 implementadas; P5 propuesta**. La
+Fecha: 2026-12-17. Estado: **P1, P2, P3, P4 y P5 implementadas**. La
 política runtime, los activadores, presets y la página «Persona» están
 implementados y probados; ver
 [P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md). La guardia
@@ -9,11 +9,15 @@ regeneran/fallback/derivan antes de guardar o enviar; ver
 [P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md) y
 [P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md). La wiki general por cuenta, las
 propuestas en revisión y la curación determinista están implementadas; ver
-[P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md). Overrides por
-contacto, sidecar por perfil y voz/TTS (P5) siguen como propuesta. Requiere la
-decisión de arquitectura [ADR-011](adr/011-persona-virtual.md) porque amplía el
-contrato de `GenerateReply`, introduce política runtime en el Brain y añade un
-filtro de salida antes del envío.
+[P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md). El sidecar por
+perfil, los overrides por contacto, la voz textual y la analítica avanzada se
+implementaron en P5; ver
+[SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md)
+y [P5-OVERRIDES-SIDECAR-ANALITICA.md](P5-OVERRIDES-SIDECAR-ANALITICA.md). TTS y
+clonación de voz siguen fuera de alcance. Requiere la decisión de arquitectura
+[ADR-011](adr/011-persona-virtual.md) porque amplía el contrato de
+`GenerateReply`, introduce política runtime en el Brain y añade un filtro de
+salida antes del envío.
 
 Complementa [ARCHITECTURE.md](ARCHITECTURE.md), [ADR-002](adr/002-procesos-y-planos.md),
 [ADR-004](adr/004-resiliencia-interaccion.md), [ADR-005](adr/005-plataforma-conversaciones.md),
@@ -204,12 +208,20 @@ Reglas:
   error visible en el panel; nunca se aplica una política parcial.
 - La escritura del sidecar es atómica y versionada; el panel conserva la última
   versión válida y permite rollback.
+- **Implementado en P5:** `brain/profiles/<key>.persona.json` con validación
+  completa, historial de 10 versiones, rollback no destructivo, voz textual y
+  fallbacks; un sidecar corrupto se marca como `SIDECAR_CORRUPT` y no se aplica
+  parcialmente. Ver
+  [SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md).
 
 ### 5.3 Asignación por contacto
 
 - Se conserva la asignación actual de `profileKey` por contacto.
-- v1 **no** permite overrides de límites por contacto: solo perfil, y
-  opcionalmente `guardStrictness` y `disclosure` si el dueño lo habilita.
+- v1 no permite overrides de límites generales por contacto: solo perfil y,
+  desde P5, opcionalmente `guardStrictness` y `disclosure` si el dueño activa
+  `persona.overrides.contact.enabled`; se guardan con versión y auditoría en
+  `brain/persona_contact_overrides.json` y aplican a turnos archivados con
+  contacto canónico.
 - Los overrides de memoria siguen siendo por contacto por diseño (capa 2/wiki),
   no una configuración distinta.
 
@@ -254,6 +266,7 @@ override explícito.
 | `persona.disclosure` | según modo | `always\|on_direct_question\|never_except_safety` | Brain | No |
 | `persona.double.consent` | false | bool | Brain | No |
 | `persona.double.legal_review` | false | bool | Brain | No |
+| `persona.overrides.contact.enabled` | false | bool (semilla `BRAIN_PERSONA_CONTACT_OVERRIDES_ENABLED`) | Brain | No |
 | `persona.guard.enabled` | false | bool | Brain | No |
 | `persona.guard.mode` | `shadow` | `shadow\|enforce` | Brain | No |
 | `persona.guard.strictness` | `medium` | `low\|medium\|high` | Brain | No |
@@ -331,9 +344,11 @@ mensual configurado.
   límite de mensajes del archivo. Los límites de entrega siguen en Ajustes.
 - **Panel:** una página “Persona” sobre `/api/v1/persona/*`: selector de modo,
   activadores, límites, presets con vista previa, restauración y auditoría.
-- **Perfil:** el SOUL sigue siendo `brain/profiles/<key>.md`. El sidecar
-  `persona.json` por perfil queda para una fase posterior; P1 usa la política
-  runtime global y no cambia la asignación existente de perfiles.
+- **Perfil:** el SOUL sigue siendo `brain/profiles/<key>.md`. **Implementado en
+  P5:** sidecar `brain/profiles/<key>.persona.json` validado, versionado y con
+  rollback que sobrescribe por perfil sobre la política global; los overrides
+  por contacto (`guardStrictness`/`disclosure`) quedan gateados por
+  `persona.overrides.contact.enabled` y aplican a turnos archivados.
 
 Esta división conserva ADR-002: el Gateway no escribe la memoria del Brain y el
 Brain no lee el archivo operativo.
@@ -769,7 +784,7 @@ Escenarios mínimos, en español e inglés:
 | P2 | Guardia determinista + clasificador en shadow | Implementada; ejecución sombra | Eventos, métricas, consola y revisión de falsos positivos; [evidencia](P2-GUARDIA-SOMBRA.md). |
 | P3 | Guardia enforce, fallback y handoff | Implementada; `persona.guard.mode=enforce` | Regeneración acotada, fallback, handoff/silencio y bloqueo idempotente; [evidencia](P3-GUARDIA-ENFORCE.md). |
 | P4 | Wiki general y curación | Implementada; `persona.memory.general.enabled` y `persona.memory.curation.enabled` | Wiki por cuenta con propuestas revisadas, inyección acotada y curación determinista con dry-run/auditoría; [evidencia](P4-MEMORIA-GENERAL-CURACION.md). |
-| P5 | Overrides por contacto, voz/TTS y analítica avanzada | — | Nueva spec. |
+| P5 | Sidecar por perfil, overrides por contacto, voz textual y analítica avanzada | Implementada; `persona.overrides.contact.enabled` y sidecar por perfil | Sidecar validado con versión/rollback, overrides auditados, analítica por periodo; TTS/clonación de voz fuera de alcance; [spec](SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md) y [evidencia](P5-OVERRIDES-SIDECAR-ANALITICA.md). |
 
 Rollback:
 
@@ -817,10 +832,13 @@ Decisiones de producto respondidas por el dueño (2026-12-16):
 
 Pendientes que no bloquean la aprobación de la spec:
 
-- Definir en `SPEC-MEMORIA-GENERAL-V1` las tablas, fuentes exactas de las
-  propuestas automáticas, el flujo de revisión y los endpoints de olvido.
+- El detalle de memoria general y su flujo de revisión quedó implementado en
+  P4 ([P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md)); P5
+  añadió sidecar por perfil, overrides por contacto y analítica avanzada
+  ([SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md)).
 - Calibrar los umbrales de la evaluación con el set real y decidir si el
   presupuesto por turno necesita un costo monetario configurable.
+- TTS, síntesis/clonación de voz, video o avatares requieren nueva spec/ADR.
 
 ## 16. Referencias
 
@@ -828,6 +846,8 @@ Pendientes que no bloquean la aprobación de la spec:
 - [P2-GUARDIA-SOMBRA.md](P2-GUARDIA-SOMBRA.md)
 - [P3-GUARDIA-ENFORCE.md](P3-GUARDIA-ENFORCE.md)
 - [P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md)
+- [SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md)
+- [P5-OVERRIDES-SIDECAR-ANALITICA.md](P5-OVERRIDES-SIDECAR-ANALITICA.md)
 - [ADR-011 — Persona virtual](adr/011-persona-virtual.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [ADR-002 — Procesos y planos](adr/002-procesos-y-planos.md)

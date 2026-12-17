@@ -8,6 +8,7 @@ const { BoundaryError } = require('../lib/httpBoundary');
 
 const EVENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const CURSOR_PATTERN = /^[A-Za-z0-9_-]{1,512}$/;
+const PROFILE_KEY_PATTERN = /^[a-z0-9_-]{1,80}$/;
 
 function createPersonaRouter(deps) {
     const { send, invalid, rejectQuery, personaService } = deps;
@@ -176,6 +177,75 @@ function createPersonaRouter(deps) {
             if (req.method === 'GET' && pathname === '/v1/persona/stats') {
                 rejectQuery(req);
                 const response = assertValid('PersonaGuardStatsResponse', await personaService.getPersonaStats());
+                return send(res, 200, response, context.requestId);
+            }
+            if (req.method === 'GET' && pathname === '/v1/persona/analytics') {
+                const values = queryValues(req, ['days']);
+                const query = {};
+                if (values.has('days')) {
+                    const raw = values.get('days');
+                    if (!/^[1-9][0-9]?$/.test(raw)) throw invalid('Periodo de analítica inválido.');
+                    try { query.days = assertValid('PersonaAnalyticsQuery', { days: Number(raw) }).days; }
+                    catch { throw invalid('Periodo de analítica inválido.'); }
+                }
+                const response = assertValid('PersonaAnalyticsResponse',
+                    await personaService.getPersonaAnalytics(query));
+                return send(res, 200, response, context.requestId);
+            }
+            if (req.method === 'GET' && pathname === '/v1/persona/profiles') {
+                rejectQuery(req);
+                const response = assertValid('PersonaProfilesResponse',
+                    await personaService.getPersonaProfiles());
+                return send(res, 200, response, context.requestId);
+            }
+            const sidecarMatch = /^\/v1\/persona\/profiles\/([^/]+)\/sidecar$/.exec(pathname);
+            if (req.method === 'PUT' && sidecarMatch) {
+                rejectQuery(req);
+                if (!PROFILE_KEY_PATTERN.test(sidecarMatch[1])) throw invalid('Clave de perfil inválida.');
+                const body = parseJsonContract('PersonaProfileSidecarWriteRequest', requestBody);
+                const response = assertValid('PersonaProfileEntry',
+                    await personaService.putPersonaProfileSidecar(sidecarMatch[1], body, {
+                        actorId: context.actor.id, requestId: context.requestId
+                    }));
+                return send(res, 200, response, context.requestId);
+            }
+            const rollbackMatch = /^\/v1\/persona\/profiles\/([^/]+)\/sidecar\/rollback$/.exec(pathname);
+            if (req.method === 'POST' && rollbackMatch) {
+                rejectQuery(req);
+                if (!PROFILE_KEY_PATTERN.test(rollbackMatch[1])) throw invalid('Clave de perfil inválida.');
+                const body = parseJsonContract('PersonaProfileSidecarRollbackRequest', requestBody);
+                const response = assertValid('PersonaProfileEntry',
+                    await personaService.rollbackPersonaProfileSidecar(rollbackMatch[1], body, {
+                        actorId: context.actor.id, requestId: context.requestId
+                    }));
+                return send(res, 200, response, context.requestId);
+            }
+            if (req.method === 'GET' && pathname === '/v1/persona/contact-overrides') {
+                rejectQuery(req);
+                const response = assertValid('PersonaContactOverridesResponse',
+                    await personaService.getPersonaContactOverrides());
+                return send(res, 200, response, context.requestId);
+            }
+            if (req.method === 'GET' && pathname === '/v1/persona/contact-overrides/audit') {
+                rejectQuery(req);
+                const response = assertValid('PersonaContactOverrideAuditResponse',
+                    await personaService.getPersonaContactOverrideAudit());
+                return send(res, 200, response, context.requestId);
+            }
+            const overrideMatch = /^\/v1\/persona\/contact-overrides\/([^/]+)$/.exec(pathname);
+            if ((req.method === 'PUT' || req.method === 'DELETE') && overrideMatch) {
+                rejectQuery(req);
+                if (!EVENT_ID_PATTERN.test(overrideMatch[1])) throw invalid('Identificador de contacto inválido.');
+                const meta = { actorId: context.actor.id, requestId: context.requestId };
+                if (req.method === 'PUT') {
+                    const body = parseJsonContract('PersonaContactOverrideWriteRequest', requestBody);
+                    const response = assertValid('PersonaContactOverridesResponse',
+                        await personaService.putPersonaContactOverride(overrideMatch[1], body, meta));
+                    return send(res, 200, response, context.requestId);
+                }
+                const body = parseJsonContract('PersonaContactOverrideDeleteRequest', requestBody);
+                const response = assertValid('PersonaContactOverridesResponse',
+                    await personaService.deletePersonaContactOverride(overrideMatch[1], body, meta));
                 return send(res, 200, response, context.requestId);
             }
             if (req.method === 'GET' && pathname === '/v1/persona/wiki/general') {

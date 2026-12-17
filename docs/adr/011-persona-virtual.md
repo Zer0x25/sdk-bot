@@ -1,7 +1,7 @@
 # ADR-011 — Persona virtual, política runtime y guardia de salida
 
-Estado: **parcialmente implementada** (2026-12-16). P1 (política runtime,
-activadores, presets, API y página «Persona») está implementada con evidencia en
+Estado: **implementada** (2026-12-17). P1 (política runtime, activadores,
+presets, API y página «Persona») está implementada con evidencia en
 [P1-PERSONA-POLITICA-RUNTIME.md](../P1-PERSONA-POLITICA-RUNTIME.md). P2
 (guardia determinista + clasificador en sombra, eventos, métricas y consola)
 está implementada con evidencia en
@@ -10,8 +10,14 @@ acotada, fallback y handoff/block idempotente) está implementada con evidencia
 en [P3-GUARDIA-ENFORCE.md](../P3-GUARDIA-ENFORCE.md). P4 (wiki general por
 cuenta, propuestas revisadas y curación determinista) está implementada con
 evidencia en
-[P4-MEMORIA-GENERAL-CURACION.md](../P4-MEMORIA-GENERAL-CURACION.md); P5 sigue
-como propuesta. Esta ADR fija las decisiones de arquitectura necesarias para
+[P4-MEMORIA-GENERAL-CURACION.md](../P4-MEMORIA-GENERAL-CURACION.md). P5
+(sidecar por perfil con voz textual, overrides por contacto y analítica
+avanzada) está implementada según
+[SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](../SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md)
+con evidencia en
+[P5-OVERRIDES-SIDECAR-ANALITICA.md](../P5-OVERRIDES-SIDECAR-ANALITICA.md);
+TTS/clonación de voz queda fuera de alcance. Esta ADR fija las decisiones de
+arquitectura necesarias para
 [SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md). Mantiene ADR-001,
 ADR-002, ADR-003, ADR-004, ADR-005 y ADR-010.
 
@@ -137,6 +143,8 @@ guardia de salida.
 - [P2-GUARDIA-SOMBRA.md](../P2-GUARDIA-SOMBRA.md)
 - [P3-GUARDIA-ENFORCE.md](../P3-GUARDIA-ENFORCE.md)
 - [P4-MEMORIA-GENERAL-CURACION.md](../P4-MEMORIA-GENERAL-CURACION.md)
+- [SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](../SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md)
+- [P5-OVERRIDES-SIDECAR-ANALITICA.md](../P5-OVERRIDES-SIDECAR-ANALITICA.md)
 - [SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md)
 - [ADR-002 — Procesos y planos](002-procesos-y-planos.md)
 - [ADR-004 — Resiliencia de la interacción](004-resiliencia-interaccion.md)

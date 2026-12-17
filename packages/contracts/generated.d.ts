@@ -484,6 +484,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/persona/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Analítica avanzada de la guardia por periodo, día, perfil y categoría; requiere admin:write. */
+        get: operations["getPersonaAnalytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/persona/audit": {
         parameters: {
             query?: never;
@@ -493,6 +510,60 @@ export interface paths {
         };
         /** @description Historial de cambios de la política de persona; requiere admin:write. */
         get: operations["getPersonaPolicyAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/contact-overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lista overrides por contacto con la versión del documento y si están habilitados; requiere admin:write. */
+        get: operations["listPersonaContactOverrides"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/contact-overrides/{contactId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contactId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Crea o actualiza el override de un contacto; requiere admin:write. */
+        put: operations["putPersonaContactOverride"];
+        post?: never;
+        /** @description Elimina el override de un contacto con versión esperada; requiere admin:write. */
+        delete: operations["deletePersonaContactOverride"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/contact-overrides/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Historial auditado de altas, cambios y bajas de overrides por contacto; requiere admin:write. */
+        get: operations["listPersonaContactOverrideAudit"];
         put?: never;
         post?: never;
         delete?: never;
@@ -617,6 +688,61 @@ export interface paths {
         get: operations["getPersonaPresets"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Lista perfiles SOUL con su sidecar de persona, versión, historial y error de validación; requiere admin:write. */
+        get: operations["listPersonaProfiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/profiles/{profileKey}/sidecar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Valida y guarda atómicamente el sidecar de persona de un perfil con versión esperada; requiere admin:write. */
+        put: operations["putPersonaProfileSidecar"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/persona/profiles/{profileKey}/sidecar/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Restaura la versión anterior válida del sidecar de un perfil; requiere admin:write. */
+        post: operations["rollbackPersonaProfileSidecar"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1229,6 +1355,7 @@ export interface components {
             nextCursor: components["schemas"]["PageCursor"] | null;
             snapshot: components["schemas"]["EventCursor"];
         };
+        days: number;
         /** @description Solo con providerMessageId conocido; rawChatId es procedencia, no clave. La unión verificada reindexa en transacción. */
         DeduplicationKey: {
             accountId: components["schemas"]["Id"];
@@ -1705,6 +1832,103 @@ export interface components {
             truncated: boolean;
             uncertainOutboundCount: number;
         };
+        PersonaAnalyticsCategory: {
+            category: components["schemas"]["PersonaGuardCategory"];
+            count: number;
+        };
+        PersonaAnalyticsDay: {
+            allow: number;
+            blocked: number;
+            date: string;
+            fallback: number;
+            falsePositive: number;
+            handoff: number;
+            regenerated: number;
+            rewritten: number;
+            total: number;
+        };
+        PersonaAnalyticsProfile: {
+            allow: number;
+            blocked: number;
+            fallback: number;
+            falsePositiveRate: number;
+            falsePositiveReported: number;
+            handoff: number;
+            latencyP95Ms: number | null;
+            profileKey: string;
+            regenerated: number;
+            rewritten: number;
+            total: number;
+        };
+        PersonaAnalyticsQuery: {
+            days?: number;
+        };
+        PersonaAnalyticsResponse: {
+            allow: number;
+            blocked: number;
+            byDay: components["schemas"]["PersonaAnalyticsDay"][];
+            byProfile: components["schemas"]["PersonaAnalyticsProfile"][];
+            classifierDeterministic: number;
+            classifierFailed: number;
+            classifierModel: number;
+            classifierOff: number;
+            days: number;
+            enforced: number;
+            fallback: number;
+            falsePositiveRate: number;
+            falsePositiveReported: number;
+            from: components["schemas"]["Timestamp"];
+            handoff: number;
+            latencyP50Ms: number | null;
+            latencyP95Ms: number | null;
+            regenerated: number;
+            rewritten: number;
+            shadow: number;
+            to: components["schemas"]["Timestamp"];
+            topCategories: components["schemas"]["PersonaAnalyticsCategory"][];
+            total: number;
+        };
+        PersonaContactOverride: {
+            contactId: components["schemas"]["Id"];
+            disclosure: components["schemas"]["PersonaDisclosure"] | null;
+            guardStrictness: components["schemas"]["PersonaGuardStrictness"] | null;
+            note: string | null;
+            updatedAt: components["schemas"]["Timestamp"];
+            updatedBy: string;
+        };
+        PersonaContactOverrideAuditEntry: {
+            /** @enum {string} */
+            action: "update" | "remove";
+            actorId: string;
+            contactId: components["schemas"]["Id"];
+            newValue: components["schemas"]["PersonaContactOverrideSnapshot"] | null;
+            oldValue: components["schemas"]["PersonaContactOverrideSnapshot"] | null;
+            requestId: string;
+            timestamp: components["schemas"]["Timestamp"];
+            version: number;
+        };
+        PersonaContactOverrideAuditResponse: {
+            items: components["schemas"]["PersonaContactOverrideAuditEntry"][];
+        };
+        PersonaContactOverrideDeleteRequest: {
+            expectedVersion: number;
+        };
+        PersonaContactOverrideSnapshot: {
+            disclosure: components["schemas"]["PersonaDisclosure"] | null;
+            guardStrictness: components["schemas"]["PersonaGuardStrictness"] | null;
+            note: string | null;
+        };
+        PersonaContactOverridesResponse: {
+            enabled: boolean;
+            items: components["schemas"]["PersonaContactOverride"][];
+            version: number;
+        };
+        PersonaContactOverrideWriteRequest: {
+            disclosure?: components["schemas"]["PersonaDisclosure"] | null;
+            expectedVersion: number;
+            guardStrictness?: components["schemas"]["PersonaGuardStrictness"] | null;
+            note?: string | null;
+        };
         PersonaCurationRun: {
             actorId: string | null;
             applied: boolean;
@@ -1740,6 +1964,8 @@ export interface components {
         PersonaCurationRunsResponse: {
             items: components["schemas"]["PersonaCurationRun"][];
         };
+        /** @enum {string} */
+        PersonaDisclosure: "always" | "on_direct_question" | "never_except_safety";
         /** @enum {string} */
         PersonaGuardCategory: "ai_self_disclosure" | "system_meta" | "tool_error" | "identity_break" | "capability_break" | "format_break" | "safety_refusal" | "third_party_impersonation" | "high_stakes" | "disclosure_required" | "benign";
         /** @enum {string} */
@@ -1811,6 +2037,8 @@ export interface components {
             rewritten: number;
             total: number;
         };
+        /** @enum {string} */
+        PersonaGuardStrictness: "low" | "medium" | "high";
         PersonaGuardTestRequest: {
             profileKey?: string;
             /** Format: unicode-text */
@@ -1834,6 +2062,10 @@ export interface components {
         };
         /** @enum {string} */
         PersonaGuardVerdict: "allow" | "rewritten" | "regenerated" | "fallback" | "handoff" | "blocked";
+        /** @enum {string} */
+        PersonaMode: "assistant" | "persona" | "double" | "hybrid";
+        /** @enum {string} */
+        PersonaOocCategory: "ai_self_disclosure" | "system_meta" | "tool_error" | "identity_break" | "capability_break" | "format_break" | "safety_refusal" | "third_party_impersonation" | "high_stakes";
         PersonaPolicyAuditEntry: {
             action: string;
             actorId: string;
@@ -1904,6 +2136,89 @@ export interface components {
         PersonaPresetValue: {
             key: string;
             value: components["schemas"]["PersonaPolicyValue"];
+        };
+        PersonaProfileEntry: {
+            error: string | null;
+            history: components["schemas"]["PersonaProfileVersion"][];
+            key: string;
+            /** Format: unicode-text */
+            profileName: string;
+            sidecar: components["schemas"]["PersonaProfileSidecar"] | null;
+            sidecarVersion: number;
+            updatedAt: components["schemas"]["Timestamp"] | null;
+            updatedBy: string | null;
+        };
+        PersonaProfileFallbacks: {
+            ai_self_disclosure?: components["schemas"]["PersonaProfileFallbackText"];
+            capability_break?: components["schemas"]["PersonaProfileFallbackText"];
+            format_break?: components["schemas"]["PersonaProfileFallbackText"];
+            generic?: components["schemas"]["PersonaProfileFallbackText"];
+            handoff?: components["schemas"]["PersonaProfileFallbackText"];
+            high_stakes?: components["schemas"]["PersonaProfileFallbackText"];
+            identity_break?: components["schemas"]["PersonaProfileFallbackText"];
+            safety_refusal?: components["schemas"]["PersonaProfileFallbackText"];
+            system_meta?: components["schemas"]["PersonaProfileFallbackText"];
+            third_party_impersonation?: components["schemas"]["PersonaProfileFallbackText"];
+            tool_error?: components["schemas"]["PersonaProfileFallbackText"];
+        };
+        /** Format: unicode-text */
+        PersonaProfileFallbackText: string;
+        PersonaProfileSidecar: {
+            disclosure?: components["schemas"]["PersonaDisclosure"];
+            /** Format: unicode-text */
+            displayName?: string;
+            fallbacks?: components["schemas"]["PersonaProfileFallbacks"];
+            guard?: components["schemas"]["PersonaProfileSidecarGuard"];
+            handoff?: components["schemas"]["PersonaProfileSidecarHandoff"];
+            mode?: components["schemas"]["PersonaMode"];
+            /** Format: unicode-text */
+            relationship?: string;
+            /** @constant */
+            schemaVersion: 1;
+            voice?: components["schemas"]["PersonaProfileSidecarVoice"];
+        };
+        PersonaProfileSidecarGuard: {
+            blockedCategories?: components["schemas"]["PersonaOocCategory"][];
+            /** @enum {string} */
+            classifier?: "off" | "on_suspicion" | "always";
+            enabled?: boolean;
+            /** @enum {string} */
+            fallback?: "in_character" | "handoff" | "silence";
+            maxRegenerations?: number;
+            strictness?: components["schemas"]["PersonaGuardStrictness"];
+        };
+        PersonaProfileSidecarHandoff: {
+            /** @enum {string} */
+            mode?: "owner" | "human" | "silence";
+            notifyAdmin?: boolean;
+        };
+        PersonaProfileSidecarRollbackRequest: {
+            expectedVersion: number;
+        };
+        PersonaProfileSidecarVoice: {
+            /** @enum {string} */
+            brevity?: "short" | "medium" | "long";
+            /** @enum {string} */
+            emojis?: "none" | "sparing" | "frequent";
+            /** Format: unicode-text */
+            notes?: string;
+            /** @enum {string} */
+            register?: "neutral" | "warm" | "formal" | "playful";
+            /** Format: unicode-text */
+            signature?: string;
+        };
+        PersonaProfileSidecarWriteRequest: {
+            expectedVersion: number;
+            sidecar: components["schemas"]["PersonaProfileSidecar"];
+        };
+        PersonaProfilesResponse: {
+            items: components["schemas"]["PersonaProfileEntry"][];
+        };
+        PersonaProfileVersion: {
+            createdAt: components["schemas"]["Timestamp"];
+            sidecar: components["schemas"]["PersonaProfileSidecar"];
+            updatedBy: string;
+            version: number;
         };
         PersonaWikiFact: {
             accountId: components["schemas"]["MemoryBotId"];
@@ -3272,6 +3587,32 @@ export interface operations {
             503: components["responses"]["503"];
         };
     };
+    getPersonaAnalytics: {
+        parameters: {
+            query?: {
+                days?: components["schemas"]["days"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Métricas agregadas de la guardia en el periodo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaAnalyticsResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
     getPersonaPolicyAudit: {
         parameters: {
             query?: never;
@@ -3288,6 +3629,115 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonaPolicyAuditResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    listPersonaContactOverrides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Overrides por contacto. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaContactOverridesResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    putPersonaContactOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contactId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaContactOverrideWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Overrides actualizados. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaContactOverridesResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    deletePersonaContactOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contactId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaContactOverrideDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Overrides actualizados. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaContactOverridesResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    listPersonaContactOverrideAudit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Auditoría de overrides por contacto. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaContactOverrideAuditResponse"];
                 };
             };
             401: components["responses"]["401"];
@@ -3507,6 +3957,93 @@ export interface operations {
             };
             401: components["responses"]["401"];
             403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    listPersonaProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Perfiles y sidecar de persona. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaProfilesResponse"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            503: components["responses"]["503"];
+        };
+    };
+    putPersonaProfileSidecar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaProfileSidecarWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Perfil con el sidecar actualizado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaProfileEntry"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
+            503: components["responses"]["503"];
+        };
+    };
+    rollbackPersonaProfileSidecar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profileKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonaProfileSidecarRollbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Perfil con el sidecar restaurado. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaProfileEntry"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            409: components["responses"]["409"];
+            422: components["responses"]["422"];
             503: components["responses"]["503"];
         };
     };

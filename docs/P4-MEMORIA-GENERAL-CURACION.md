@@ -108,5 +108,8 @@ Fecha: 2026-12-17. Estado: **implementada**. Spec:
 
 ## Siguiente paso
 
-P5: overrides por contacto, sidecar `persona.json` por perfil, voz/TTS y
-analítica avanzada según nueva spec.
+P5 quedó implementada en
+[P5-OVERRIDES-SIDECAR-ANALITICA.md](P5-OVERRIDES-SIDECAR-ANALITICA.md):
+sidecar `persona.json` por perfil con voz textual, overrides por contacto y
+analítica avanzada. TTS/clonación de voz queda fuera de alcance y requiere spec
+propia.

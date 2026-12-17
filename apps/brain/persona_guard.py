@@ -491,6 +491,18 @@ async def _classify_with_model(*, text: str, user_text: str, policy_values: dict
     return _parse_classifier_output(raw)
 
 
+def _allowed_by_policy(values: dict[str, object]) -> set[str] | None:
+    raw = values.get("persona.guard.blocked_categories")
+    if not isinstance(raw, list) or not raw:
+        return None
+    allowed = {item for item in raw if isinstance(item, str) and item in OOC_CATEGORIES}
+    if not allowed:
+        return None
+    # Las categorías hard safety nunca se pueden excluir.
+    allowed |= HARD_SAFETY_CATEGORIES
+    return allowed
+
+
 def _verdict_for(categories: list[str]) -> str:
     ooc = [category for category in categories if category in OOC_CATEGORIES]
     if not ooc:
@@ -613,6 +625,19 @@ async def evaluate_candidate(
         if not any(category == "identity_break" for _rule, category in matched_rules):
             categories.discard("identity_break")
 
+    allowed_categories = _allowed_by_policy(policy_values)
+    if allowed_categories is not None:
+        disabled = {
+            category for category in categories
+            if category in OOC_CATEGORIES and category not in allowed_categories
+        }
+        if disabled:
+            categories -= disabled
+            matched_rules = [(rule, category) for rule, category in matched_rules if category not in disabled]
+            deterministic["categories"] -= disabled
+            deterministic["matched"] = [
+                item for item in deterministic["matched"] if item[1] not in disabled
+            ]
     has_ooc = any(category in OOC_CATEGORIES for category in categories)
     if deterministic["weak"] and not has_ooc and "disclosure_required" not in categories:
         categories.add("benign")
@@ -645,7 +670,15 @@ async def evaluate_candidate(
     }
 
 
-def fallback_text(categories: list[str] | tuple[str, ...]) -> str:
+def fallback_text(categories: list[str] | tuple[str, ...], fallbacks: dict | None = None) -> str:
+    if isinstance(fallbacks, dict):
+        for category in categories:
+            text = fallbacks.get(category)
+            if isinstance(text, str) and text.strip():
+                return text.strip()
+        generic = fallbacks.get("generic")
+        if isinstance(generic, str) and generic.strip():
+            return generic.strip()
     for category in categories:
         text = FALLBACK_TEXTS.get(category)
         if text:

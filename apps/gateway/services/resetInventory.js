@@ -72,6 +72,7 @@ function planGatewayResetInventory({
     brainMemory,
     brainProviders,
     brainPersona = path.join(brainRoot, 'persona_policy.json'),
+    brainPersonaOverrides = env.BRAIN_PERSONA_OVERRIDES_PATH || path.join(brainRoot, 'persona_contact_overrides.json'),
     brainLock,
     brainProfiles = path.join(brainRoot, 'profiles'),
     brainLogs = path.join(brainRoot, 'logs'),
@@ -95,7 +96,7 @@ function planGatewayResetInventory({
         ? path.join(gatewayRoot, '.reset-journal.json') : resetJournalPath);
     const protectedPaths = [
         brainMemory, `${brainMemory}-wal`, `${brainMemory}-shm`, `${brainMemory}-journal`, brainProviders,
-        brainPersona, brainLock, brainProfiles, brainLogs, path.join(brainRoot, '.env'),
+        brainPersona, brainPersonaOverrides, brainLock, brainProfiles, brainLogs, path.join(brainRoot, '.env'),
         gatewayLock, `${gatewayLock}.guard`, path.join(gatewayRoot, '.env'),
         path.join(gatewayRoot, 'panel', '.env'), journal,
         path.join(path.dirname(journal), '.reset-journal.lock'),

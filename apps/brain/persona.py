@@ -176,6 +176,14 @@ CATALOG = [
         "description": "Requerida para usar «Nunca, salvo seguridad» en modo doble. Confirma que se revisó la normativa aplicable.",
     },
     {
+        "key": "persona.overrides.contact.enabled", "type": "boolean", "default": False,
+        "env": "BRAIN_PERSONA_CONTACT_OVERRIDES_ENABLED",
+        "group": "identity", "kind": "boolean",
+        "label": "Permitir overrides por contacto",
+        "description": "Habilita ajustes por contacto de estrictez de guardia y divulgación. Sin este interruptor, los overrides guardados se conservan pero no se aplican.",
+        "hint": "Solo afecta turnos archivados con contacto canónico; el perfil y la política global siguen siendo la base.",
+    },
+    {
         "key": "persona.guard.enabled", "type": "boolean", "default": False,
         "group": "guard", "kind": "boolean",
         "label": "Activar guardia de persona (OOC)",
@@ -619,10 +627,14 @@ class PersonaPolicyStore:
             final_runtime = deepcopy(old_runtime)
             changes: list[tuple[str, str, object, object]] = []
             for key, value in validated:
-                if old_effective[key] == value:
+                if old_runtime.get(key) == value:
                     continue
                 final_runtime[key] = value
-                changes.append((key, "update", old_effective[key], value))
+                # Fijar explícitamente un valor derivado equivalente (p. ej.
+                # disclosure=always junto a mode=persona) evita que el cambio de
+                # modo lo recalcule a otro derivado; no genera auditoría duplicada.
+                if old_effective[key] != value:
+                    changes.append((key, "update", old_effective[key], value))
             for key in reset_validated:
                 if key not in old_runtime:
                     continue

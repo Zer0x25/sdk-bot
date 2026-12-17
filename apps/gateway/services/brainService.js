@@ -943,6 +943,27 @@ function getPersonaCurationRuns(params = {}) {
     const query = search.toString();
     return personaRequest('GET', `/persona/curation/runs${query ? `?${query}` : ''}`);
 }
+function getPersonaProfiles() { return personaRequest('GET', '/persona/profiles'); }
+function putPersonaProfileSidecar(profileKey, input, meta = {}) {
+    return personaRequest('PUT', `/persona/profiles/${encodeURIComponent(profileKey)}/sidecar`, input, meta);
+}
+function rollbackPersonaProfileSidecar(profileKey, input, meta = {}) {
+    return personaRequest('POST', `/persona/profiles/${encodeURIComponent(profileKey)}/sidecar/rollback`, input, meta);
+}
+function getPersonaContactOverrides() { return personaRequest('GET', '/persona/contact-overrides'); }
+function putPersonaContactOverride(contactId, input, meta = {}) {
+    return personaRequest('PUT', `/persona/contact-overrides/${encodeURIComponent(contactId)}`, input, meta);
+}
+function deletePersonaContactOverride(contactId, input, meta = {}) {
+    return personaRequest('DELETE', `/persona/contact-overrides/${encodeURIComponent(contactId)}`, input, meta);
+}
+function getPersonaContactOverrideAudit() { return personaRequest('GET', '/persona/contact-overrides/audit'); }
+function getPersonaAnalytics(params = {}) {
+    const search = new URLSearchParams();
+    if (params.days !== undefined) search.set('days', String(params.days));
+    const query = search.toString();
+    return personaRequest('GET', `/persona/analytics${query ? `?${query}` : ''}`);
+}
 
 const PERSONA_CONTEXT_CACHE_MS = 30_000;
 const PERSONA_CONTEXT_RETRY_MS = 5_000;
@@ -1023,6 +1044,14 @@ module.exports = {
     rejectPersonaWikiProposal,
     runPersonaCuration,
     getPersonaCurationRuns,
+    getPersonaProfiles,
+    putPersonaProfileSidecar,
+    rollbackPersonaProfileSidecar,
+    getPersonaContactOverrides,
+    putPersonaContactOverride,
+    deletePersonaContactOverride,
+    getPersonaContactOverrideAudit,
+    getPersonaAnalytics,
     getPersonaContextPolicy,
     _resetPersonaContextCacheForTests() {
         personaContextCache.value = null;

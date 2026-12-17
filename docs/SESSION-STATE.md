@@ -4773,3 +4773,62 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   fábrica como configuración aprobada; sidecar por perfil/overrides/voz son P5.
 - **Siguiente paso exacto**: P5 — overrides por contacto, sidecar
   `persona.json` por perfil, voz/TTS y analítica avanzada según nueva spec.
+
+## P5 persona virtual: sidecar por perfil, overrides por contacto y analítica (2026-12-17)
+
+- **Unidad**: P5 implementada según
+  `docs/SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md`; evidencia en
+  `docs/P5-OVERRIDES-SIDECAR-ANALITICA.md`; spec v1, ADR-011, roadmap, P3/P4 y
+  `.env.tuning` actualizados.
+- **Sidecar por perfil** (`apps/brain/persona_profiles.py`):
+  - `brain/profiles/<key>.persona.json` con `schemaVersion: 1`, mode,
+    disclosure, displayName, relationship, voice textual (register/brevity/
+    emojis/signature/notes), guard (enabled/strictness/classifier/
+    maxRegenerations/fallback/blockedCategories), fallbacks y handoff.
+  - Validación atómica completa: unknown fields/enums/rangos, hard safety
+    obligatoria en blockedCategories (`HARD_SAFETY_REQUIRED`), textos sin
+    secretos/URLs/instrucciones (`UNSAFE_TEXT`), double exige consentimiento y
+    revisión legal global; archivo atomico 0600, versión con expectedVersion,
+    history de 10, audit interno y rollback no destructivo.
+  - Corrupto = `SIDECAR_CORRUPT` visible en el panel, no se aplica parcialmente
+    y el turno cae a política global; reemplazable desde versión 0.
+  - Precedencia override contacto > sidecar > global > env > default aplicada
+    en `/chat`, `/generate-reply` y `/persona/guard/test`; bloque
+    `[Perfil de persona]` con nombre/relación/voz; `fallbacks` del perfil
+    alimentan el respaldo `in_character`; `guard.enabled=false` del perfil
+    apaga guardia (kill switch global sigue maestro).
+- **Overrides por contacto** (`persona_profiles.py`):
+  - `brain/persona_contact_overrides.json` (override
+    `BRAIN_PERSONA_OVERRIDES_PATH`), 0600, versión única global, UUID canónico,
+    solo `guardStrictness`/`disclosure`/`note`≤200 saneado, auditoría de
+    altas/cambios/bajas; gate `persona.overrides.contact.enabled` (default
+    false, semilla `BRAIN_PERSONA_CONTACT_OVERRIDES_ENABLED`).
+  - Aplican solo en `/generate-reply` con `memory_contact_id` y con el gate
+    activo; archivo corrupto falla cerrado (503 OVERRIDES_CORRUPT). Protegido
+    en `resetInventory.js`/`runtimeResetWipe.js` como configuración.
+- **Voz textual**: estilo por perfil en sidecar; TTS/clonación de voz NO
+  implementados (fuera de alcance v1, requieren spec propia).
+- **Analítica avanzada** (`memory.py` `guard_analytics`):
+  - `GET /persona/analytics?days=1..90` (default 30), ventana UTC con tope
+    50.000 eventos recientes: totales por veredicto, FP rate, latencia p50/p95,
+    clasificador (modelo/reglas/off/fallos), enforce/sombra, `byDay`,
+    `byProfile`, `topCategories`; sin textos/extractos.
+- **API/contratos/panel**: Brain y Gateway (`admin:write`) exponen profiles,
+  sidecar PUT/rollback, contact-overrides GET/PUT/DELETE/audit y analytics;
+  contratos nuevos `PersonaProfileSidecar*`, `PersonaContactOverride*`,
+  `PersonaAnalytics*` (204 definiciones), OpenAPI, generated.d.ts y `npm ci`.
+  Panel: secciones «Sidecar por perfil y voz textual», «Ajustes por contacto»
+  (con gate/aviso y auditoría) y «Analítica avanzada de guardia».
+- **Fix P1 asociado**: fijar explícitamente un valor derivado equivalente
+  (p. ej. `disclosure=always` junto a `mode=persona`) ahora persiste el
+  override runtime en vez de perderlo por el cálculo anterior.
+- **Verificación**: contratos 28 tests (204 definiciones); Brain `ruff check` +
+  `pytest tests/ -q` 218 passed (6 nuevos `test_persona_profiles.py`); Gateway
+  `npm run check` lint/typecheck/panel check + 725 tests (5 nuevos
+  `personaProfiles.test.js`); Panel 173 tests + build Vite (15 de
+  `PersonaPage`); `dev-smoke.sh` OK.
+- **Pendiente honesto**: TTS/audio/video/avatares fuera de alcance; UI de
+  checkboxes de blockedCategories no añadida (API sí); overrides solo turnos
+  archivados; analytics con tope de filas; historial sidecar 10 versiones.
+- **Siguiente paso exacto**: P1–P5 cerradas; cualquier iniciativa de audio/TTS,
+  video o avatares requiere nueva spec/ADR.
