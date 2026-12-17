@@ -119,7 +119,7 @@ const wikiAccount = {
 };
 const wikiNow = '2026-12-17T12:00:00.000Z';
 
-function installPersonaApi(options: { canManage?: boolean; patchStatus?: number; patchDetails?: unknown; policyVersion?: number; items?: ReturnType<typeof policyItems> } = {}) {
+function installPersonaApi(options: { canManage?: boolean; patchStatus?: number; patchDetails?: unknown; policyVersion?: number; items?: ReturnType<typeof policyItems>; profileHistory?: boolean } = {}) {
   const calls: Array<{ path: string; method: string; body: any; query: string }> = [];
   let policyVersion = options.policyVersion ?? 1;
   let items = options.items ?? policyItems();
@@ -134,10 +134,14 @@ function installPersonaApi(options: { canManage?: boolean; patchStatus?: number;
     {
       key: 'lucia', profileName: 'Lucía',
       sidecar: {
-        schemaVersion: 1, mode: 'persona', displayName: 'Lucía',
+        schemaVersion: 1, mode: 'persona', displayName: options.profileHistory ? 'Lucía C' : 'Lucía',
         voice: { register: 'warm', notes: 'Usa voseo' }
       },
-      sidecarVersion: 1, error: null, updatedAt: wikiNow, updatedBy: actorId, history: []
+      sidecarVersion: options.profileHistory ? 3 : 1, error: null, updatedAt: wikiNow, updatedBy: actorId,
+      history: options.profileHistory ? [
+        { version: 1, createdAt: wikiNow, updatedBy: actorId, sidecar: { schemaVersion: 1, mode: 'persona', displayName: 'Lucía' } },
+        { version: 2, createdAt: wikiNow, updatedBy: actorId, sidecar: { schemaVersion: 1, mode: 'persona', displayName: 'Lucía B' } }
+      ] : []
     }
   ];
   let overridesVersion = 1;
@@ -323,11 +327,19 @@ function installPersonaApi(options: { canManage?: boolean; patchStatus?: number;
       if (body?.expectedVersion !== current.sidecarVersion) {
         return jsonResponse({ error: { code: 'VERSION_CONFLICT', message: 'Versión obsoleta.', requestId: 'req-1' } }, 409);
       }
-      const previous = current.history[current.history.length - 1];
+      const target = body?.targetVersion
+        ? current.history.find((entry: any) => entry.version === body.targetVersion)
+        : current.history[current.history.length - 1];
+      if (!target) {
+        return jsonResponse({ error: { code: 'TARGET_VERSION_NOT_FOUND', message: 'Destino no encontrado', requestId: 'req-1' } }, 404);
+      }
       const updated = {
-        ...current, sidecar: previous.sidecar, sidecarVersion: current.sidecarVersion + 1,
+        ...current, sidecar: target.sidecar, sidecarVersion: current.sidecarVersion + 1,
         updatedAt: wikiNow, updatedBy: actorId,
-        history: current.history.slice(0, -1)
+        history: [
+          ...current.history.filter((entry: any) => entry.version !== target.version),
+          { version: current.sidecarVersion, createdAt: wikiNow, updatedBy: actorId, sidecar: current.sidecar }
+        ]
       };
       profileEntries = profileEntries.map(entry => entry.key === key ? updated : entry);
       return jsonResponse(updated);
@@ -643,7 +655,7 @@ describe('política de persona (P1)', () => {
     await waitFor(() => expect(rollback).toBeEnabled());
     await user.click(rollback);
     const rolled = calls.find(call => call.method === 'POST' && call.path === '/api/v1/persona/profiles/lucia/sidecar/rollback');
-    expect(rolled?.body).toEqual({ expectedVersion: 2 });
+    expect(rolled?.body).toEqual({ expectedVersion: 2, targetVersion: 1 });
     expect(await screen.findByText(/Se restauró la versión anterior de lucia como versión 3/)).toBeInTheDocument();
     expect(screen.getByLabelText('Nombre visible del perfil')).toHaveValue('Lucía');
   });
@@ -698,13 +710,23 @@ describe('política de persona (P1)', () => {
     expect(await screen.findByText(/5 evaluaciones/)).toBeInTheDocument();
   });
 
-  it('ofrece índice de secciones y busca ajustes de la política', async () => {
+  it('ofrece pestañas de secciones y busca ajustes de la política', async () => {
     const user = userEvent.setup();
     installPersonaApi();
     renderPersona();
 
-    expect(await screen.findByRole('link', { name: 'Memoria de la cuenta' })).toHaveAttribute('href', '#persona-memory');
-    expect(screen.getByRole('link', { name: 'Analítica' })).toHaveAttribute('href', '#persona-analytics');
+    expect(await screen.findByRole('tab', { name: 'Política' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Guardia' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Memoria' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Analítica' }));
+    expect(screen.getByRole('tab', { name: 'Analítica' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: 'Política' }));
+
+    // Los grupos de política arrancan colapsados salvo Activación.
+    const contextoToggle = screen.getByRole('button', { name: /Contexto/ });
+    expect(contextoToggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(contextoToggle);
+    expect(contextoToggle).toHaveAttribute('aria-expanded', 'true');
     const search = await screen.findByLabelText('Buscar en la política');
     await user.type(search, 'tokens');
     expect(screen.getByLabelText('Tokens máximos de contexto')).toBeInTheDocument();
@@ -765,6 +787,36 @@ describe('política de persona (P1)', () => {
     expect(await screen.findByText('Cliente preferente')).toBeInTheDocument();
     const item = screen.getByText('Cliente preferente').closest('li');
     expect(item?.textContent).toContain('Cliente Demo');
+  });
+
+  it('restaura una versión elegida del historial del sidecar (P9)', async () => {
+    const user = userEvent.setup();
+    const { calls } = installPersonaApi({ profileHistory: true });
+    renderPersona();
+
+    await user.selectOptions(await screen.findByLabelText('Perfil'), 'lucia');
+    expect(await screen.findByText(/versión 3/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Versión a restaurar'), '1');
+    await user.click(screen.getByRole('button', { name: 'Restaurar versión elegida' }));
+
+    const rolled = calls.find(call => call.method === 'POST' && call.path === '/api/v1/persona/profiles/lucia/sidecar/rollback');
+    expect(rolled?.body).toEqual({ expectedVersion: 3, targetVersion: 1 });
+    expect(await screen.findByText(/Se restauró la versión anterior de lucia como versión 4/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Nombre visible del perfil')).toHaveValue('Lucía');
+  });
+
+  it('evalúa la consola de guardia con el perfil elegido (P9)', async () => {
+    const user = userEvent.setup();
+    const { calls } = installPersonaApi();
+    renderPersona();
+
+    expect(await screen.findByRole('option', { name: /lucia/ })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Perfil (opcional)'), 'lucia');
+    await user.type(screen.getByLabelText('Respuesta candidata a evaluar'), 'Soy una IA.');
+    await user.click(screen.getByRole('button', { name: 'Probar guardia' }));
+
+    const post = calls.find(call => call.method === 'POST' && call.path === '/api/v1/persona/guard/test');
+    expect(post?.body).toEqual({ text: 'Soy una IA.', profileKey: 'lucia' });
   });
 
   it('muestra solo el aviso de permisos a sesiones sin admin:write', async () => {

@@ -479,7 +479,7 @@ def rollback_sidecar(profile_key: str, body: object, actor: str, request_id: str
     profile_meta = _require_profile(profile_key)
     if not isinstance(body, dict):
         raise PersonaProfileError("INVALID_BODY", _field("body", "Cuerpo JSON inválido."))
-    unknown = sorted(set(body) - {"expectedVersion"})
+    unknown = sorted(set(body) - {"expectedVersion", "targetVersion"})
     if unknown:
         raise PersonaProfileError("UNKNOWN_FIELD", [
             {"field": key, "reason": "Campo no permitido."} for key in unknown
@@ -487,6 +487,10 @@ def rollback_sidecar(profile_key: str, body: object, actor: str, request_id: str
     expected = body.get("expectedVersion")
     if isinstance(expected, bool) or not isinstance(expected, int) or expected < 0:
         raise PersonaProfileError("INVALID_VERSION", _field("expectedVersion", "Versión inválida."))
+    target_version = body.get("targetVersion")
+    if target_version is not None and (
+            isinstance(target_version, bool) or not isinstance(target_version, int) or target_version < 1):
+        raise PersonaProfileError("INVALID_VERSION", _field("targetVersion", "Versión destino inválida."))
     with _sidecar_lock:
         doc = _read_sidecar_document(profile_key)
         if doc["corrupt"]:
@@ -495,10 +499,19 @@ def rollback_sidecar(profile_key: str, body: object, actor: str, request_id: str
             raise SidecarVersionConflict(doc["version"])
         if not doc["sidecar"] or not doc["history"]:
             raise PersonaProfileError("NO_ROLLBACK", _field("sidecar", "No hay una versión anterior válida."))
-        target = doc["history"][-1]
+        if target_version is None:
+            target = doc["history"][-1]
+        else:
+            target = next((entry for entry in doc["history"] if entry["version"] == target_version), None)
+            if target is None:
+                raise PersonaProfileError(
+                    "TARGET_VERSION_NOT_FOUND",
+                    _field("targetVersion", "La versión destino ya no está en el historial."),
+                    status=404,
+                )
         clean = validate_sidecar(target["sidecar"], policy_values)
         timestamp = _now()
-        previous = [*doc["history"][:-1], {
+        previous = [*(entry for entry in doc["history"] if entry["version"] != target["version"]), {
             "version": doc["version"],
             "createdAt": doc["updatedAt"] or timestamp,
             "updatedBy": doc["updatedBy"] or actor,

@@ -4946,3 +4946,27 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Siguiente paso exacto**: commit local de la unidad; despliegue en
   `zer0x-a1` y push cuando el operador lo pida. Calibración en sombra de
   persona sigue como procedimiento operativo.
+
+## P9: tabs, acordeones y selectores en Persona (2026-12-17)
+
+- **Unidad**: diferidos de interfaz de P7. Evidencia en
+  `docs/P9-TABS-ACORDEONES-Y-SELECTORES.md`.
+- **Tabs**: tablist fija (Política/Guardia/Memoria/Perfiles/Por contacto/
+  Analítica/Auditoría) con flechas y `aria-selected`; secciones siempre
+  montadas y ocultas por clase (no se pierde el borrador del sidecar ni de la
+  política al cambiar). Badges: cambios sin guardar en Política, FP en
+  Guardia. El enlace a Analítica desde la consola cambia de pestaña.
+- **Acordeones**: grupos de política colapsables (`aria-expanded`, conteos y
+  «N sin guardar»); por defecto abierto solo Activación; el grupo con cambios
+  se auto-expande.
+- **Consola con perfil**: selector de `profileKey` (vacío = global, igual que
+  antes); corruptos marcados.
+- **Rollback a versión elegida**: `targetVersion` opcional en contrato +
+  Brain (`TARGET_VERSION_NOT_FOUND` 404 si no está en el historial; historial
+  lineal conservado) + selector en la UI; sin targetVersion, comportamiento
+  previo intacto.
+- **Verificación**: Brain `test_persona_profiles` 6/6; contratos 28 + `npm ci`;
+  Gateway `personaProfiles` 5/5; Panel check exit 0 con PersonaPage 21/21
+  (3 nuevos).
+- **Siguiente paso exacto**: P10 — muestreo/estilo del Brain al catálogo de
+  persona y recarga de `.env.tuning` en caliente (Gateway).

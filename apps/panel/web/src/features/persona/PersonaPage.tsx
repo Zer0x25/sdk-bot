@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  ChevronDown,
   Flag,
   Info,
   Play,
@@ -22,6 +23,7 @@ import {
   getPersonaGuardStats,
   getPersonaPolicy,
   getPersonaPresets,
+  getPersonaProfiles,
   patchPersonaPolicy,
   setPersonaGuardFalsePositive,
   testPersonaGuard,
@@ -38,6 +40,7 @@ import { PersonaProfilesSection } from './PersonaProfilesSection';
 import { PersonaContactOverridesSection } from './PersonaContactOverridesSection';
 import { PersonaAnalyticsSection } from './PersonaAnalyticsSection';
 import {
+  PERSONA_GROUPS,
   formatPersonaValue,
   groupPersonaItems,
   guardCategoryLabel,
@@ -51,6 +54,18 @@ import {
   sourceLabel,
   validatePersonaUpdates
 } from './personaFormat';
+
+const PERSONA_TABS = [
+  { id: 'politica', label: 'Política' },
+  { id: 'guardia', label: 'Guardia' },
+  { id: 'memoria', label: 'Memoria' },
+  { id: 'perfiles', label: 'Perfiles' },
+  { id: 'contactos', label: 'Por contacto' },
+  { id: 'analitica', label: 'Analítica' },
+  { id: 'auditoria', label: 'Auditoría' }
+] as const;
+
+type PersonaTabId = (typeof PERSONA_TABS)[number]['id'];
 
 function SourceBadge({ item }: { item: PersonaPolicyItem }) {
   return (
@@ -173,6 +188,11 @@ export function PersonaPage() {
   const [guardError, setGuardError] = useState<string | null>(null);
   const [policySearch, setPolicySearch] = useState('');
   const [onlyDirtyPolicy, setOnlyDirtyPolicy] = useState(false);
+  const [activeTab, setActiveTab] = useState<PersonaTabId>('politica');
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+    () => new Set(PERSONA_GROUPS.filter(group => group.id !== 'activation').map(group => group.id))
+  );
+  const [guardProfileKey, setGuardProfileKey] = useState('');
   const [eventsFilter, setEventsFilter] = useState<'all' | 'ooc' | 'fp'>('all');
   const [extraEvents, setExtraEvents] = useState<PersonaGuardEvent[]>([]);
   const [eventsCursor, setEventsCursor] = useState<string | null | undefined>(undefined);
@@ -218,8 +238,15 @@ export function PersonaPage() {
     }
   });
 
+  const profilesQuery = useQuery({
+    queryKey: ['persona', 'profiles'],
+    queryFn: ({ signal }) => getPersonaProfiles(signal),
+    enabled: canManage,
+    staleTime: 5_000
+  });
+
   const guardTestMutation = useMutation({
-    mutationFn: (input: { text: string; userText?: string }) => testPersonaGuard(input),
+    mutationFn: (input: { text: string; userText?: string; profileKey?: string }) => testPersonaGuard(input),
     onSuccess: result => {
       setGuardResult(result);
       setGuardError(null);
@@ -283,7 +310,7 @@ export function PersonaPage() {
 
   useEffect(() => {
     if (!previewPreset) return;
-    const onKeyDown = (event: KeyboardEvent) => {
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') setPreviewPreset(null);
     };
     window.addEventListener('keydown', onKeyDown);
@@ -317,6 +344,46 @@ export function PersonaPage() {
     window.addEventListener('popstate', pop);
     return () => window.removeEventListener('popstate', pop);
   }, [dirty, setDraftGuard]);
+
+  // Un grupo con cambios sin guardar siempre se expande para no ocultar el
+  // borrador que el operador está editando.
+  useEffect(() => {
+    if (changes.length === 0) return;
+    const dirtyGroups = new Set(
+      changes.map(change => items.find(item => item.key === change.key)?.group).filter(Boolean)
+    );
+    setCollapsedGroups(current => {
+      let next = current;
+      for (const groupId of dirtyGroups) {
+        if (next.has(groupId as string)) {
+          if (next === current) next = new Set(current);
+          next.delete(groupId as string);
+        }
+      }
+      return next;
+    });
+  }, [changes, items]);
+
+  function toggleGroup(groupId: string) {
+    setCollapsedGroups(current => {
+      const next = new Set(current);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      return next;
+    });
+  }
+
+  function handleTablistKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    const index = PERSONA_TABS.findIndex(tab => tab.id === activeTab);
+    const delta = event.key === 'ArrowRight' ? 1 : -1;
+    const next = PERSONA_TABS[(index + delta + PERSONA_TABS.length) % PERSONA_TABS.length];
+    setActiveTab(next.id);
+    document.getElementById(`tab-${next.id}`)?.focus();
+    event.preventDefault();
+  }
+
+  const panelClass = (id: PersonaTabId) => (activeTab === id ? '' : 'persona-tab-hidden');
 
   function setDraftValue(key: string, value: PersonaPolicyValue) {
     setFieldErrors({});
@@ -394,7 +461,11 @@ export function PersonaPage() {
       return;
     }
     const userText = guardUserText.trim();
-    guardTestMutation.mutate({ text: guardText, ...(userText ? { userText } : {}) });
+    guardTestMutation.mutate({
+      text: guardText,
+      ...(userText ? { userText } : {}),
+      ...(guardProfileKey ? { profileKey: guardProfileKey } : {})
+    });
   }
 
   function refreshGuardData() {
@@ -496,15 +567,19 @@ export function PersonaPage() {
             </div>
           </div>
 
-          <nav className="persona-index" aria-label="Secciones de Persona">
-            <a href="#persona-policy">Política y modo</a>
-            <a href="#persona-guard">Guardia{(guardStatsQuery.data?.falsePositiveReported ?? 0) > 0 ? ` · ${guardStatsQuery.data?.falsePositiveReported} FP` : ''}</a>
-            <a href="#persona-memory">Memoria de la cuenta</a>
-            <a href="#persona-profiles">Perfiles</a>
-            <a href="#persona-overrides">Por contacto</a>
-            <a href="#persona-analytics">Analítica</a>
-            <a href="#persona-audit">Auditoría</a>
-          </nav>
+          <div className="persona-tabs" role="tablist" aria-label="Secciones de Persona" onKeyDown={handleTablistKeyDown}>
+            {PERSONA_TABS.map(tab => (
+              <button key={tab.id} id={`tab-${tab.id}`} type="button" role="tab"
+                aria-selected={activeTab === tab.id} aria-controls={`panel-${tab.id}`}
+                tabIndex={activeTab === tab.id ? 0 : -1} className="persona-tab"
+                onClick={() => setActiveTab(tab.id)}>
+                {tab.id === 'politica' && dirty ? `Política · ${changes.length} sin guardar`
+                  : tab.id === 'guardia' && (guardStatsQuery.data?.falsePositiveReported ?? 0) > 0
+                    ? `Guardia · ${guardStatsQuery.data?.falsePositiveReported} FP`
+                    : tab.label}
+              </button>
+            ))}
+          </div>
 
           {policyQuery.isPending && <div className="system-state" role="status">Cargando política de persona…</div>}
           {policyQuery.isError && <div className="system-state system-state-error" role="alert">
@@ -514,7 +589,9 @@ export function PersonaPage() {
             </button>
           </div>}
 
-          {policyQuery.isSuccess && <form id="persona-policy" onSubmit={saveDraft}>
+          {policyQuery.isSuccess && (
+            <form id="panel-politica" role="tabpanel" aria-labelledby="tab-politica"
+              className={panelClass('politica')} onSubmit={saveDraft} tabIndex={0}>
             <section className="system-section" aria-labelledby="persona-mode-title">
               <div className="system-section-heading">
                 <div>
@@ -623,14 +700,31 @@ export function PersonaPage() {
               )}
             </div>
 
-            {visibleGroups.map(group => (
+            {visibleGroups.map(group => {
+              const collapsed = collapsedGroups.has(group.id);
+              const dirtyInGroup = group.items.filter(item =>
+                Object.prototype.hasOwnProperty.call(draft, item.key) && item.value !== draft[item.key]).length;
+              return (
               <section className="system-section" key={group.id} aria-labelledby={`persona-group-${group.id}`}>
                 <div className="system-section-heading">
                   <div>
-                    <h2 id={`persona-group-${group.id}`}>{group.label}</h2>
+                    <h2 id={`persona-group-${group.id}`}>
+                      <button type="button" className="persona-accordion-toggle"
+                        aria-expanded={!collapsed} aria-controls={`persona-group-panel-${group.id}`}
+                        onClick={() => toggleGroup(group.id)}>
+                        <ChevronDown aria-hidden="true" size={14} className={collapsed ? 'is-collapsed' : ''} />
+                        <span>{group.label}</span>
+                        <span className="persona-group-count">
+                          {group.items.filter(item => item.key !== 'persona.mode').length} ajuste(s)
+                          {dirtyInGroup > 0 ? ` · ${dirtyInGroup} sin guardar` : ''}
+                        </span>
+                      </button>
+                    </h2>
                     <p className="settings-summary">{group.description}</p>
                   </div>
                 </div>
+                <div id={`persona-group-panel-${group.id}`} role="region" aria-label={group.label}
+                  className={`persona-accordion-panel${collapsed ? ' is-collapsed' : ''}`}>
                 {group.id === 'guard' && (
                   <p className="system-help">La guardia evalúa respuestas fuera de personaje (OOC). En sombra solo registra; en enforce regenera, aplica el respaldo o deriva a humano antes de guardar o enviar la respuesta.</p>
                 )}
@@ -687,8 +781,10 @@ export function PersonaPage() {
                     );
                   })}
                 </div>
+                </div>
               </section>
-            ))}
+              );
+            })}
 
             <div className={`settings-save-bar${dirty ? ' is-dirty' : ''}`} role="region" aria-label="Cambios de persona">
               <span className="settings-save-count" role="status">
@@ -705,9 +801,11 @@ export function PersonaPage() {
                 </button>
               </div>
             </div>
-          </form>}
+            </form>
+          )}
 
-          <section className="system-section" id="persona-guard" aria-labelledby="persona-guard-console-title">
+          <section className={`system-section persona-tab-panel ${panelClass('guardia')}`} id="panel-guardia" role="tabpanel"
+            aria-labelledby="tab-guardia" tabIndex={0}>
             <div className="system-section-heading">
               <div>
                 <p className="eyebrow"><ShieldCheck aria-hidden="true" size={13} /> Guardia OOC</p>
@@ -730,6 +828,19 @@ export function PersonaPage() {
                 <input id="persona-guard-user-text" type="text" value={guardUserText}
                   placeholder="Sirve para probar preguntas directas o situaciones de alto riesgo."
                   onChange={event => setGuardUserText(event.currentTarget.value)} />
+                <label htmlFor="persona-guard-profile">Perfil (opcional)</label>
+                <select id="persona-guard-profile" value={guardProfileKey}
+                  onChange={event => setGuardProfileKey(event.currentTarget.value)}>
+                  <option value="">Sin perfil (política global)</option>
+                  {(profilesQuery.data?.items ?? []).map(entry => (
+                    <option key={entry.key} value={entry.key}>
+                      {entry.key} · {entry.profileName}{entry.error === 'SIDECAR_CORRUPT' ? ' (sidecar corrupto)' : ''}
+                    </option>
+                  ))}
+                </select>
+                {guardProfileKey && (
+                  <span className="system-help">Con perfil, la prueba aplica su sidecar (modo, voz y guardia) como en el turno real.</span>
+                )}
                 <div className="guard-console-actions">
                   <button className="system-primary-button" type="submit"
                     disabled={guardTestMutation.isPending || !guardText.trim()}>
@@ -778,7 +889,7 @@ export function PersonaPage() {
                     <div className="guard-stat"><span>Latencia p50 / p95</span><strong>{guardStatsQuery.data.latencyP50Ms ?? '—'} / {guardStatsQuery.data.latencyP95Ms ?? '—'} ms</strong></div>
                     <div className="guard-stat"><span>Retención</span><strong>{guardStatsQuery.data.retentionDays} días</strong></div>
                     <p className="guard-stat-note">
-                      Política: {guardStatsQuery.data.personaEnabled ? 'persona activa' : 'persona desactivada'} · guardia {guardStatsQuery.data.guardEnabled ? 'activada' : 'desactivada'} · clasificador {guardClassifierLabel(guardStatsQuery.data.classifierPolicy)} · ejecución {guardModeLabel(guardStatsQuery.data.guardMode)}. El detalle por veredicto y periodo está en <a href="#persona-analytics">Analítica avanzada</a>.
+                      Política: {guardStatsQuery.data.personaEnabled ? 'persona activa' : 'persona desactivada'} · guardia {guardStatsQuery.data.guardEnabled ? 'activada' : 'desactivada'} · clasificador {guardClassifierLabel(guardStatsQuery.data.classifierPolicy)} · ejecución {guardModeLabel(guardStatsQuery.data.guardMode)}. El detalle por veredicto y periodo está en <button type="button" className="persona-inline-link" onClick={() => setActiveTab('analitica')}>Analítica avanzada</button>.
                     </p>
                   </>
                 )}
@@ -843,22 +954,31 @@ export function PersonaPage() {
             </div>
           </section>
 
-          <PersonaMemorySection
-            canManage={canManage}
-            generalEnabled={projected.get('persona.memory.general.enabled') === true}
-            curationEnabled={projected.get('persona.memory.curation.enabled') === true}
-          />
+          <div role="tabpanel" id="panel-memoria" aria-labelledby="tab-memoria" tabIndex={0} className={panelClass('memoria')}>
+            <PersonaMemorySection
+              canManage={canManage}
+              generalEnabled={projected.get('persona.memory.general.enabled') === true}
+              curationEnabled={projected.get('persona.memory.curation.enabled') === true}
+            />
+          </div>
 
-          <PersonaProfilesSection canManage={canManage} />
+          <div role="tabpanel" id="panel-perfiles" aria-labelledby="tab-perfiles" tabIndex={0} className={panelClass('perfiles')}>
+            <PersonaProfilesSection canManage={canManage} />
+          </div>
 
-          <PersonaContactOverridesSection
-            canManage={canManage}
-            overridesEnabled={projected.get('persona.overrides.contact.enabled') === true}
-          />
+          <div role="tabpanel" id="panel-contactos" aria-labelledby="tab-contactos" tabIndex={0} className={panelClass('contactos')}>
+            <PersonaContactOverridesSection
+              canManage={canManage}
+              overridesEnabled={projected.get('persona.overrides.contact.enabled') === true}
+            />
+          </div>
 
-          <PersonaAnalyticsSection canManage={canManage} />
+          <div role="tabpanel" id="panel-analitica" aria-labelledby="tab-analitica" tabIndex={0} className={panelClass('analitica')}>
+            <PersonaAnalyticsSection canManage={canManage} />
+          </div>
 
-          <section className="system-section" id="persona-audit" aria-labelledby="persona-audit-title">
+          <section className={`system-section ${panelClass('auditoria')}`} id="panel-auditoria" role="tabpanel"
+            aria-labelledby="tab-auditoria" tabIndex={0}>
             <div className="system-section-heading">
               <div>
                 <p className="eyebrow"><Activity aria-hidden="true" size={13} /> Auditoría</p>

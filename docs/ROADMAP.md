@@ -657,6 +657,12 @@ Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
   overrides con nombre de contacto y borrable con el gate apagado, evolución
   diaria en disclosure y Escape en el modal de preset. Evidencia:
   [P7-AUDITORIA-PERSONA-UI.md](P7-AUDITORIA-PERSONA-UI.md).
+- [x] P9: tabs por sección en Persona (secciones montadas, borradores
+  preservados), acordeones en los grupos de política (auto-expandidos con
+  cambios), selector de perfil en la consola de guardia y selector de versión
+  en el historial del sidecar (`targetVersion` en el rollback, contrato y
+  Brain actualizados). Evidencia:
+  [P9-TABS-ACORDEONES-Y-SELECTORES.md](P9-TABS-ACORDEONES-Y-SELECTORES.md).
 
 ## U4 — Configuración y proveedores
 

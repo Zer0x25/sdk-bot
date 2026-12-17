@@ -210,6 +210,28 @@ def test_sidecar_crud_validation_atomic_history_and_rollback(client, profiles_di
     assert len(rollback["history"]) == 1
     assert rollback["history"][0]["version"] == 2
 
+    # P9: rollback a una versión elegida del historial (no solo la anterior).
+    updated_c = client.put("/persona/profiles/lucia/sidecar", json=_sidecar_body(
+        version=3, mode="persona", displayName="Lucía C", disclosure="on_direct_question",
+    ), headers={"x-admin-actor": "actor-4"})
+    assert updated_c.status_code == 200, updated_c.text
+    assert updated_c.json()["sidecarVersion"] == 4
+    assert [entry["version"] for entry in updated_c.json()["history"]] == [2, 3]
+
+    missing_target = client.post("/persona/profiles/lucia/sidecar/rollback",
+                                 json={"expectedVersion": 4, "targetVersion": 999})
+    assert missing_target.status_code == 404
+    assert missing_target.json()["detail"]["code"] == "TARGET_VERSION_NOT_FOUND"
+
+    rolled_target = client.post("/persona/profiles/lucia/sidecar/rollback",
+                                json={"expectedVersion": 4, "targetVersion": 2},
+                                headers={"x-admin-actor": "actor-5"})
+    assert rolled_target.status_code == 200, rolled_target.text
+    targeted = rolled_target.json()
+    assert targeted["sidecarVersion"] == 5
+    assert targeted["sidecar"]["displayName"] == "Lucía B"
+    assert [entry["version"] for entry in targeted["history"]] == [3, 4]
+
     empty_rollback = client.post("/persona/profiles/default/sidecar/rollback",
                                  json={"expectedVersion": 0})
     assert empty_rollback.status_code == 422

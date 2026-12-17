@@ -2195,6 +2195,7 @@ export interface components {
         };
         PersonaProfileSidecarRollbackRequest: {
             expectedVersion: number;
+            targetVersion?: number;
         };
         PersonaProfileSidecarVoice: {
             /** @enum {string} */

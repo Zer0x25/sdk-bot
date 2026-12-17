@@ -189,6 +189,12 @@ export function PersonaProfilesSection({ canManage }: { canManage: boolean }) {
     setFeedbackError(false);
   }
 
+  const [rollbackTargetVersion, setRollbackTargetVersion] = useState<number | null>(null);
+  useEffect(() => {
+    const history = selectedEntry?.history ?? [];
+    setRollbackTargetVersion(history.length > 0 ? history[history.length - 1].version : null);
+  }, [selectedEntry?.key, selectedEntry?.history.length]);
+
   const saveMutation = useMutation({
     mutationFn: (variables: { entry: PersonaProfileEntry; sidecar: PersonaProfileSidecar }) =>
       putPersonaProfileSidecar(variables.entry.key, {
@@ -211,8 +217,11 @@ export function PersonaProfilesSection({ canManage }: { canManage: boolean }) {
   });
 
   const rollbackMutation = useMutation({
-    mutationFn: (entry: PersonaProfileEntry) =>
-      rollbackPersonaProfileSidecar(entry.key, { expectedVersion: entry.sidecarVersion }),
+    mutationFn: (variables: { entry: PersonaProfileEntry; targetVersion: number | null }) =>
+      rollbackPersonaProfileSidecar(variables.entry.key, {
+        expectedVersion: variables.entry.sidecarVersion,
+        ...(variables.targetVersion !== null ? { targetVersion: variables.targetVersion } : {})
+      }),
     onSuccess: result => {
       applyUpdatedEntry(result);
       setFeedback(`Se restauró la versión anterior de ${result.key} como versión ${result.sidecarVersion}.`);
@@ -225,6 +234,11 @@ export function PersonaProfilesSection({ canManage }: { canManage: boolean }) {
       setFeedbackError(true);
     }
   });
+
+  const latestHistoryVersion = selectedEntry && selectedEntry.history.length > 0
+    ? selectedEntry.history[selectedEntry.history.length - 1].version
+    : null;
+  const rollbackIsLatest = rollbackTargetVersion === null || rollbackTargetVersion === latestHistoryVersion;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -458,15 +472,35 @@ export function PersonaProfilesSection({ canManage }: { canManage: boolean }) {
           </div>
           </fieldset>
 
+          <div className="persona-rollback-tools">
+            <label htmlFor="persona-profile-rollback-version">Versión a restaurar</label>
+            <select id="persona-profile-rollback-version" value={rollbackTargetVersion ?? ''}
+              disabled={pending || selectedEntry.history.length === 0}
+              onChange={event => setRollbackTargetVersion(event.currentTarget.value === '' ? null : Number(event.currentTarget.value))}>
+              {selectedEntry.history.length === 0 && <option value="">Sin versiones anteriores</option>}
+              {[...selectedEntry.history].reverse().map(entry => (
+                <option key={entry.version} value={entry.version}>
+                  Versión {entry.version} · {new Date(entry.createdAt).toLocaleString('es-CL')} · {entry.updatedBy}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="settings-save-actions">
             <span className="settings-save-count" role="status">
               {dirty ? 'Cambios sin guardar en el sidecar' : 'Sin cambios en el sidecar'}
             </span>
             <button className="system-secondary-button" type="button"
-              onClick={() => selectedEntry && rollbackMutation.mutate(selectedEntry)}
+              onClick={() => selectedEntry && rollbackMutation.mutate({ entry: selectedEntry, targetVersion: rollbackTargetVersion })}
               disabled={pending || selectedEntry.history.length === 0}
-              title={selectedEntry.history.length === 0 ? 'No hay una versión anterior guardada.' : 'Restaura la versión anterior válida como una versión nueva.'}>
-              <RotateCcw aria-hidden="true" size={14} /> {rollbackMutation.isPending ? 'Restaurando…' : 'Restaurar versión anterior'}
+              title={selectedEntry.history.length === 0
+                ? 'No hay una versión anterior guardada.'
+                : rollbackIsLatest
+                  ? 'Restaura la versión anterior válida como una versión nueva.'
+                  : 'Restaura la versión elegida como una versión nueva; el historial se conserva.'}>
+              <RotateCcw aria-hidden="true" size={14} /> {rollbackMutation.isPending
+                ? 'Restaurando…'
+                : rollbackIsLatest ? 'Restaurar versión anterior' : 'Restaurar versión elegida'}
             </button>
             <button className="system-primary-button" type="submit" disabled={pending || !dirty}>
               <Save aria-hidden="true" size={14} /> {saveMutation.isPending ? 'Guardando…' : 'Guardar sidecar del perfil'}

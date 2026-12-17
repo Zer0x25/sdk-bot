@@ -3610,7 +3610,8 @@
     "PersonaProfileSidecarRollbackRequest": {
       "type": "object",
       "properties": {
-        "expectedVersion": { "type": "integer", "minimum": 0 }
+        "expectedVersion": { "type": "integer", "minimum": 0 },
+        "targetVersion": { "type": "integer", "minimum": 1 }
       },
       "required": ["expectedVersion"],
       "additionalProperties": false
