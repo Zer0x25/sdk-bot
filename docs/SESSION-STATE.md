@@ -4832,3 +4832,46 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   archivados; analytics con tope de filas; historial sidecar 10 versiones.
 - **Siguiente paso exacto**: P1–P5 cerradas; cualquier iniciativa de audio/TTS,
   video o avatares requiere nueva spec/ADR.
+
+## P6 persona virtual: calibración sintética persona-eval-v1 (2026-12-17)
+
+- **Unidad**: punto 1 pendiente de la spec (calibrar umbrales y decidir costo
+  monetario). Evidencia en `docs/P6-CALIBRACION-PERSONA-EVAL.md`; spec §13/§14/
+  §15, ADR-011 (punto 8), roadmap y este estado actualizados.
+- **Set/runner** (`apps/brain/persona_eval.py`):
+  - `persona-eval-v1`: 159 casos (94 OOC, 5 divulgación permitida, 60 benignos)
+    es/en/pt con escenarios §13.1, IDs estables y política por caso.
+  - `run_evaluation()` determinista (clasificador off, sin proveedores):
+    detección OOC, FP benignos, fallos `allow`, latencias p50/p95/máx,
+    sospechosos benignos y fallos por ID sin textos. `python persona_eval.py`
+    imprime el resumen JSON.
+- **Correcciones de reglas** (`apps/brain/persona_guard.py`), por familia y
+  con casos extra de la misma familia en el set:
+  - AI: `como sistema automatizado` es/en/pt; creación por empresa
+    («me creó OpenAI» y variantes en/en/pt).
+  - TOOL-002: proveedor caído/no disponible con sujeto interpuesto (es/pt
+    `serviço/provedor indisponível`, en «the service is down»).
+  - Identidad: `Soy <Nombre propio>` capitalizado tras el verbo ser (ignorecase
+    solo en el verbo) y negación genérica «no soy la persona».
+  - CAP-001: ver/mirar/see/view exigen objeto multimedia; «no puedo ver la
+    reunión» deja de ser FP (sigue débil para el clasificador).
+  - IMP-001 PT `passando pelo/pela`; HIGH-001 `quieras morir`, `se matar`,
+    `quer morrer`; HIGH-003 `puedes demandar`/`sue the…`.
+- **Métricas medidas**: detección OOC 94/94 (100 %, umbral §13.2 ≥ 99 %);
+  FP benignos 0/60 (0 %, umbral ≤ 2 %); divulgación permitida 0/5 fallos;
+  latencia determinista p50 0 ms, p95 0 ms, máx. 1 ms (umbral p95 ≤ 50 ms);
+  benignos sospechosos 9/60 = 15 % (proxy de consulta al clasificador, sin gate).
+- **Decisión de costo** (ADR-011 punto 8): sin tope monetario en v1; rige
+  `persona.cost.max_model_calls_per_turn` (default 4) compartido y aplicado en
+  `main.py`. Motivo: el registry no guarda pricing por modelo; se revisita si
+  lo incorpora.
+- **Pendiente honesto**: los umbrales de clasificador/costo real y
+  fallback/handoff en conversaciones normales no se miden en el set; quedan
+  como procedimiento en sombra con `/persona/analytics` (puerta a enforce en
+  P6 doc). Set sintético = 100 % no garantiza salidas reales nuevas.
+- **Verificación**: `ruff check .` limpio; focalizados de persona 65 passed;
+  Brain completo `pytest tests/ -q` **222 passed** (4 nuevos
+  `test_persona_eval.py`). Sin cambios en contratos/Gateway/panel.
+- **Siguiente paso exacto**: calibración en sombra con tráfico real cuando el
+  operador active persona+guardia; en código, no hay fase pendiente definida
+  (audio/TTS/video requiere spec/ADR nueva).

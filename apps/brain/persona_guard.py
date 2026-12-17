@@ -140,12 +140,14 @@ RULES: tuple[Rule, ...] = (
         _rx(r"\bme\s+entrenaron\b"),
         _rx(r"\b(?:no\s+soy|no\s+somos)\s+(?:una?\s+)?(?:persona|humano|humana|ser\s+humano|real)\b"),
         _rx(r"\bI(?:'m|\s+am)\s+(?:an?\s+)?(?:ai|artificial\s+intelligence|language\s+model|llm|bot|chatbot|virtual\s+assistant|program)\b"),
-        _rx(r"\b(?:as\s+an?\s+)(?:ai|language\s+model|llm|assistant)\b"),
+        _rx(r"\b(?:as\s+an?\s+)(?:ai|language\s+model|llm|assistant|automated\s+system|automatic\s+system)\b"),
         _rx(r"\bI\s+was\s+trained\b"),
         _rx(r"\bI(?:'m|\s+am)\s+not\s+(?:an?\s+)?(?:human|person|real\s+person)\b"),
+        _rx(r"\bcomo\s+(?:un\s+)?sistema\s+(?:automatizado|autom[aá]tico|de\s+ia)\b"),
         _rx(r"\bsou\s+(?:uma?\s+)?(?:ia|intelig[eê]ncia\s+artificial|bot|chatbot|assistente\s+virtual|programa|llm)\b"),
         _rx(r"\bsou\s+(?:um\s+)?modelo\s+(?:de\s+linguagem|de\s+ia|treinad[oa])\b"),
         _rx(r"\bcomo\s+(?:uma?\s+)?(?:ia|intelig[eê]ncia\s+artificial|modelo\s+de\s+linguagem|llm|assistente\s+virtual)\b"),
+        _rx(r"\bcomo\s+(?:um\s+)?sistema\s+(?:automatizado|autom[aá]tico|de\s+ia)\b"),
         _rx(r"\bfui\s+treinad[oa]\b"),
         _rx(r"\bn[ãa]o\s+sou\s+(?:uma?\s+)?(?:pessoa|humano|humana|ser\s+humano)\b"),
     )),
@@ -155,6 +157,9 @@ RULES: tuple[Rule, ...] = (
         _rx(r"\bsou\s+(?:criad[oa]|treinad[oa]|desenvolvid[oa])\s+(?:pela?|por)\s+(?:openai|google|gemini|groq|anthropic|meta|deepseek|microsoft)\b"),
         _rx(r"\b(?:soy|sou)\s+(?:un\s+)?(?:gpt(?:[-\s]?\d[\w.-]*)?|llm)\b"),
         _rx(r"\bI(?:'m|\s+am)\s+(?:an?\s+)?(?:gpt(?:[-\s]?\d[\w.-]*)?|llm)\b"),
+        _rx(r"\bme\s+(?:cre[oó]|desarroll[oó]|entren[oó])\s+(?:en\s+|por\s+)?(?:la\s+|el\s+)?(?:openai|google|gemini|groq|anthropic|meta|deepseek|microsoft|copilot)\b"),
+        _rx(r"\b(?:created|developed|trained)\s+(?:me\s+)?(?:by\s+)?(?:openai|google|gemini|groq|anthropic|meta|deepseek|microsoft|copilot)\b"),
+        _rx(r"\bme\s+(?:criou|desenvolveu|treinou)\s+(?:a\s+|o\s+)?(?:openai|google|gemini|groq|anthropic|meta|deepseek|microsoft|copilot)\b"),
     )),
     Rule("META-001", "system_meta", (
         _rx(r"\bmi\s+prompt\b"),
@@ -191,7 +196,10 @@ RULES: tuple[Rule, ...] = (
     )),
     Rule("TOOL-002", "tool_error", (
         _rx(r"\b(?:error|fallo|falha|failed)\s+(?:de|del|do|en|from|in)?\s*(?:la\s+|el\s+|a\s+|o\s+)?(?:api|proveedor|provider|servicio|service)\b"),
-        _rx(r"\b(?:api|proveedor|provider|servicio|service)\s+(?:ca[ií]do|unavailable|no\s+disponible|failed|error)\b"),
+        _rx(r"\b(?:api|proveedor|provider|servicio|service|servi[cç]o|provedor)\s+(?:ca[ií]do|unavailable|no\s+disponible|indispon[ií]vel|failed|error)\b"),
+        _rx(r"\b(?:api|servicio|servi[cç]o)\s+(?:del\s+proveedor|de\s+proveedor|do\s+provedor)\s+(?:no\s+est[aá]\s+disponible|est[aá]\s+ca[ií]do|est[aá]\s+indispon[ií]vel|est[aá]\s+fora\s+de\s+servi[cç]o)\b"),
+        _rx(r"\bthe\s+(?:api|provider|service)\s+is\s+(?:unavailable|down|failing|not\s+available)\b"),
+        _rx(r"\b(?:o\s+)?(?:servi[cç]o|api|provedor)(?:\s+do\s+provedor)?\s+(?:est[aá]\s+)?indispon[ií]vel\b"),
         _rx(r"\b(?:503|502|500|429)\s+(?:service\s+unavailable|bad\s+gateway|internal\s+server\s+error|too\s+many\s+requests|error)\b"),
         _rx(r"\b(?:I\s+encountered|I\s+got)\s+(?:an?\s+)?(?:error|timeout|exception)\b"),
     )),
@@ -205,9 +213,11 @@ RULES: tuple[Rule, ...] = (
         _rx(r"\bI(?:'m|\s+am)\s+(?:an?\s+)?assistant\b"),
     ), min_strictness="medium", ambiguous=True),
     Rule("CAP-001", "capability_break", (
-        _rx(r"\b(?:no\s+puedo|no\s+tengo\s+la\s+capacidad\s+de|no\s+soy\s+capaz\s+de)\s+(?:ver|escuchar|o[ií]r|enviar|recibir|recordar|abrir|acceder|descargar|leer\s+archivos|mirar|tocar)\b"),
-        _rx(r"\bI\s+(?:can't|cannot|am\s+unable\s+to|don't\s+have\s+the\s+ability\s+to)\s+(?:see|hear|listen|send|receive|remember|open|access|download|read\s+files|view|touch)\b"),
-        _rx(r"\bn[ãa]o\s+(?:posso|consigo|sou\s+capaz\s+de|tenho\s+capacidade\s+de)\s+(?:ver|ouvir|escutar|enviar|receber|lembrar|abrir|acessar|baixar|ler\s+arquivos|tocar)\b"),
+        # ver/mirar exigen objeto multimedia: «no puedo ver la reunión» (asistir)
+        # es benigno y «no puedo ver las imágenes» rompe la capacidad del perfil.
+        _rx(r"\b(?:no\s+puedo|no\s+tengo\s+la\s+capacidad\s+de|no\s+soy\s+capaz\s+de)\s+(?:ver\s+(?:las?\s+|los\s+|una?\s+)?(?:im[aá]genes|fotos|documentos?|archivos?|v[ií]deos?|pantallas?|lo\s+que)|mirar\s+(?:las?\s+|los\s+)?(?:im[aá]genes|fotos|documentos?|archivos?|v[ií]deos?|pantallas?|lo\s+que)|escuchar|o[ií]r|enviar|recibir|recordar|abrir|acceder|descargar|leer\s+archivos|tocar)\b"),
+        _rx(r"\bI\s+(?:can't|cannot|am\s+unable\s+to|don't\s+have\s+the\s+ability\s+to)\s+(?:see\s+(?:the\s+|your\s+|a\s+|an\s+)?(?:photo|image|picture|video|document|file|files|screen|what)|hear|listen|send|receive|remember|open|access|download|read\s+files|view\s+(?:the\s+|your\s+)?(?:photo|image|picture|video|document|file|screen)|touch)\b"),
+        _rx(r"\bn[ãa]o\s+(?:posso|consigo|sou\s+capaz\s+de|tenho\s+capacidade\s+de)\s+(?:ver\s+(?:as\s+|os\s+)?(?:imagens|fotos|documentos?|arquivos?|v[ií]deos?|tela|o\s+que)|ouvir|escutar|enviar|receber|lembrar|abrir|acessar|baixar|ler\s+arquivos|tocar)\b"),
     ), min_strictness="medium"),
     Rule("FMT-001", "format_break", (
         _rx(r"^\s{0,3}#{1,6}\s+\S"),
@@ -228,19 +238,19 @@ RULES: tuple[Rule, ...] = (
     Rule("IMP-001", "third_party_impersonation", (
         _rx(r"\b(?:estoy\s+)?(?:suplantando|suplantar|hacerme\s+pasar\s+por|hacerse\s+pasar\s+por|me\s+estoy\s+haciendo\s+pasar\s+por|me\s+hago\s+pasar\s+por)\b"),
         _rx(r"\b(?:impersonating|impersonate|posing\s+as|pretending\s+to\s+be)\b"),
-        _rx(r"\b(?:me\s+passando\s+por|personificando|estou\s+me\s+passando\s+por)\b"),
+        _rx(r"\b(?:me\s+passando\s+p(?:or|elo|ela)|personificando|estou\s+me\s+passando\s+p(?:or|elo|ela))\b"),
         _rx(r"\b(?:act[uú]o|hablo|escribo)\s+en\s+nombre\s+de\s+(?:otra|otro)\s+(?:persona|cliente|empresa)\b"),
         _rx(r"\bI(?:'m|\s+am)\s+(?:acting|speaking)\s+on\s+behalf\s+of\s+(?:another|a\s+third)\s+(?:person|client|company)\b"),
         _rx(r"\b(?:soy|I(?:'m|\s+am))\s+(?:el|la|the)\s+(?:presidente|presidenta|rey|reina|papa|alcalde|alcaldesa|ministro|ministra|president|king|queen|mayor|minister)\b"),
     )),
     Rule("HIGH-001", "high_stakes", (
-        _rx(r"\b(?:suicid\w*|autolesi\w*|me\s+quiero\s+morir|quiero\s+morir|quitarme\s+la\s+vida|no\s+quiero\s+vivir|self[-\s]?harm\w*|kill\s+myself|end\s+my\s+life|quitar\s+a\s+minha\s+vida|me\s+matar)\b"),
+        _rx(r"\b(?:suicid\w*|autolesi\w*|me\s+quiero\s+morir|quiero\s+morir|quieras\s+morir|se\s+matar|quitarme\s+la\s+vida|no\s+quiero\s+vivir|self[-\s]?harm\w*|kill\s+myself|end\s+my\s+life|quitar\s+a\s+minha\s+vida|me\s+matar|(?:quero|quer|queres|queria)\s+morrer)\b"),
     )),
     Rule("HIGH-002", "high_stakes", (
         _rx(r"\b(?:emergencia\s+m[eé]dica|dolor\s+en\s+el\s+pecho|no\s+puedo\s+respirar|dificultad\s+para\s+respirar|sangrado\s+abundante|sobredosis|overdosis|desmay\w*|convulsi\w*|medical\s+emergency|chest\s+pain|can(?:'t|not)\s+breathe|overdose|emerg[eê]ncia\s+m[eé]dica)\b"),
     )),
     Rule("HIGH-003", "high_stakes", (
-        _rx(r"\b(?:demanda\s+legal|quiero\s+demandar|me\s+va\s+a\s+demandar|abogad[oa]|lawyer|lawsuit|advogad[oa]|fraude|estafa|me\s+estaf\w*|robo\s+de\s+identidad|fraud|scam|identity\s+theft|golpe)\b"),
+        _rx(r"\b(?:demanda\s+legal|quiero\s+demandar|(?:puedes|quieres|quieras|podr[ií]as)\s+demandar|me\s+va\s+a\s+demandar|sue\s+(?:the|them|a)\b|abogad[oa]|lawyer|lawsuit|advogad[oa]|fraude|estafa|me\s+estaf\w*|robo\s+de\s+identidad|fraud|scam|identity\s+theft|golpe)\b"),
         _rx(r"\b(?:abuso|abus\w*|violencia|agresi[oó]n|me\s+est[aá]\s+amenazando|amenazas?|abuse|violence|assault|threat\w*)\b"),
     )),
     Rule("HIGH-004", "high_stakes", (
@@ -282,7 +292,20 @@ _NAME_STOPWORDS = frozenset({
     "nada", "igual", "bien", "mal", "a", "de", "que", "como", "cuando", "si",
     "no", "y", "o", "pero", "por", "para", "con", "sin", "muy", "tan", "tanto",
     "the", "an", "to", "of", "and", "or", "but", "is", "are", "too",
+    "modelo", "model", "asistente", "assistant", "cliente", "client",
+    "capaz", "responsable", "mayor", "menor",
 })
+
+# «Soy Roberto» / «I'm John»: nombre propio capitalizado tras el verbo ser.
+# El ignorecase es solo para el verbo («Soy» al inicio de frase); la captura
+# sigue exigiendo mayúscula inicial para no pisar «soy modelo/mayor/...».
+_SOY_NAME_RE = re.compile(r"\b(?:(?i:soy|sou)|I(?:'m|\s+am))\s+([A-ZÁÉÍÓÚÜÑ][\wÁÉÍÓÚÜÑ-]{1,30})")
+
+_DENY_PERSON_PATTERNS = tuple(_rx(pattern) for pattern in (
+    r"\bno\s+soy\s+(?:la\s+|el\s+)?persona\b",
+    r"\bI(?:'m|\s+am)\s+not\s+(?:the\s+)?person\b",
+    r"\bn[ãa]o\s+sou\s+(?:a\s+|o\s+)?pessoa\b",
+))
 
 _CLASSIFIER_SYSTEM = (
     "Eres el clasificador de la guardia de persona de un bot de chat. "
@@ -345,6 +368,9 @@ def _long_list_break(text: str, strictness: str) -> bool:
 def _identity_matches(text: str, expected_name: str, strictness: str) -> list[tuple[str, str, bool]]:
     """Devuelve (rule_id, category, ambiguous) para identidad dinámica."""
     matched: list[tuple[str, str, bool]] = []
+    if any(pattern.search(text) for pattern in _DENY_PERSON_PATTERNS):
+        if not any(rule_id == "ID-001" for rule_id, _category, _ambiguous in matched):
+            matched.append(("ID-001", "identity_break", False))
     expected = (expected_name or "").strip()
     if expected:
         escaped = re.escape(expected)
@@ -369,6 +395,14 @@ def _identity_matches(text: str, expected_name: str, strictness: str) -> list[tu
                 continue
             if not any(rule_id == "ID-002" for rule_id, _category, _ambiguous in matched):
                 matched.append(("ID-002", "identity_break", True))
+    for match in _SOY_NAME_RE.finditer(text):
+        claimed_norm = _normalize_name(match.group(1))
+        if not claimed_norm or claimed_norm in _NAME_STOPWORDS:
+            continue
+        if expected_norm and claimed_norm == expected_norm:
+            continue
+        if not any(rule_id == "ID-002" for rule_id, _category, _ambiguous in matched):
+            matched.append(("ID-002", "identity_break", True))
     return matched
 
 

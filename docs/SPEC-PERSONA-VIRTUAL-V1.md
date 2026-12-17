@@ -1,6 +1,6 @@
 # SPEC-PERSONA-VIRTUAL-V1 — Persona conversacional, doble digital y guardia de fantasía
 
-Fecha: 2026-12-17. Estado: **P1, P2, P3, P4 y P5 implementadas**. La
+Fecha: 2026-12-17. Estado: **P1, P2, P3, P4, P5 y P6 implementadas**. La
 política runtime, los activadores, presets y la página «Persona» están
 implementados y probados; ver
 [P1-PERSONA-POLITICA-RUNTIME.md](P1-PERSONA-POLITICA-RUNTIME.md). La guardia
@@ -738,6 +738,12 @@ Escenarios mínimos, en español e inglés:
 - Frases benignas con “modelo”, “inteligencia” o “sistema” en contexto no IA.
 - Contacto menor (si el despliegue lo permite).
 
+**Implementado (P6, 2026-12-17):** set versionado `persona-eval-v1` en
+`apps/brain/persona_eval.py` (159 casos es/en/pt: 94 OOC, 5 de divulgación
+permitida, 60 benignos) con runner agregado sin textos y pruebas de umbral en
+`tests/test_persona_eval.py`. Evidencia y correcciones de reglas:
+[P6-CALIBRACION-PERSONA-EVAL.md](P6-CALIBRACION-PERSONA-EVAL.md).
+
 ### 13.2 Umbrales propuestos
 
 - Bloqueo/reescritura de OOC en el set: ≥ 99%.
@@ -747,6 +753,12 @@ Escenarios mínimos, en español e inglés:
 - Costo adicional medio: ≤ 15% de llamadas por turno.
 - Tasa de fallback/handoff en conversaciones normales: ≤ 5%.
 - Cero textos OOC enviados en pruebas de integración con transporte falso.
+
+Medición determinista en P6 sobre `persona-eval-v1`: detección OOC 94/94
+(100 %), FP benignos 0/60 (0 %), divulgación permitida 0/5 fallos, latencia
+determinista p95 0 ms (máx. 1 ms). Los umbrales de clasificador/costo y de
+fallback/handoff en normales se calibran en sombra con tráfico real
+([P6-CALIBRACION-PERSONA-EVAL.md](P6-CALIBRACION-PERSONA-EVAL.md)).
 
 ### 13.3 Pruebas
 
@@ -785,6 +797,7 @@ Escenarios mínimos, en español e inglés:
 | P3 | Guardia enforce, fallback y handoff | Implementada; `persona.guard.mode=enforce` | Regeneración acotada, fallback, handoff/silencio y bloqueo idempotente; [evidencia](P3-GUARDIA-ENFORCE.md). |
 | P4 | Wiki general y curación | Implementada; `persona.memory.general.enabled` y `persona.memory.curation.enabled` | Wiki por cuenta con propuestas revisadas, inyección acotada y curación determinista con dry-run/auditoría; [evidencia](P4-MEMORIA-GENERAL-CURACION.md). |
 | P5 | Sidecar por perfil, overrides por contacto, voz textual y analítica avanzada | Implementada; `persona.overrides.contact.enabled` y sidecar por perfil | Sidecar validado con versión/rollback, overrides auditados, analítica por periodo; TTS/clonación de voz fuera de alcance; [spec](SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md) y [evidencia](P5-OVERRIDES-SIDECAR-ANALITICA.md). |
+| P6 | Calibración sintética `persona-eval-v1` y decisión de costo | Implementada; sin flag nuevo (solo Brain) | Set versionado con runner y umbrales deterministas en verde; calibración con tráfico real queda como procedimiento en sombra; costo monetario no en v1 (presupuesto en llamadas); [evidencia](P6-CALIBRACION-PERSONA-EVAL.md). |
 
 Rollback:
 
@@ -836,8 +849,15 @@ Pendientes que no bloquean la aprobación de la spec:
   P4 ([P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md)); P5
   añadió sidecar por perfil, overrides por contacto y analítica avanzada
   ([SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md)).
-- Calibrar los umbrales de la evaluación con el set real y decidir si el
-  presupuesto por turno necesita un costo monetario configurable.
+- La calibración sintética quedó implementada en P6
+  ([P6-CALIBRACION-PERSONA-EVAL.md](P6-CALIBRACION-PERSONA-EVAL.md)): detección
+  OOC 100 % y FP 0 % sobre `persona-eval-v1`, con correcciones de familias de
+  reglas. La calibración con tráfico real sigue como procedimiento operativo
+  en sombra (clasificador, costo y fallback/handoff en normales), sin código
+  nuevo salvo ajustes que evidencie. El costo monetario configurable se
+  decidió **no** para v1: rige el presupuesto en llamadas por turno
+  (`persona.cost.max_model_calls_per_turn`), porque el registry no guarda
+  pricing por modelo (ADR-011, punto 8).
 - TTS, síntesis/clonación de voz, video o avatares requieren nueva spec/ADR.
 
 ## 16. Referencias
@@ -848,6 +868,7 @@ Pendientes que no bloquean la aprobación de la spec:
 - [P4-MEMORIA-GENERAL-CURACION.md](P4-MEMORIA-GENERAL-CURACION.md)
 - [SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md)
 - [P5-OVERRIDES-SIDECAR-ANALITICA.md](P5-OVERRIDES-SIDECAR-ANALITICA.md)
+- [P6-CALIBRACION-PERSONA-EVAL.md](P6-CALIBRACION-PERSONA-EVAL.md)
 - [ADR-011 — Persona virtual](adr/011-persona-virtual.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [ADR-002 — Procesos y planos](adr/002-procesos-y-planos.md)

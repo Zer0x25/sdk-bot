@@ -643,6 +643,12 @@ Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
   [SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md);
   evidencia: [P5-OVERRIDES-SIDECAR-ANALITICA.md](P5-OVERRIDES-SIDECAR-ANALITICA.md).
   TTS/clonación de voz queda fuera de alcance.
+- [x] P6: calibración sintética de la guardia con el set versionado
+  `persona-eval-v1` (159 casos es/en/pt; runner en `apps/brain/persona_eval.py`):
+  detección OOC 100 %, FP benignos 0 %, p95 determinista ≤ 50 ms, correcciones
+  de familias de reglas y decisión de costo en llamadas (no monetario en v1).
+  La calibración con tráfico real queda como procedimiento en sombra.
+  Evidencia: [P6-CALIBRACION-PERSONA-EVAL.md](P6-CALIBRACION-PERSONA-EVAL.md).
 
 ## U4 — Configuración y proveedores
 

@@ -15,7 +15,10 @@ evidencia en
 avanzada) está implementada según
 [SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](../SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md)
 con evidencia en
-[P5-OVERRIDES-SIDECAR-ANALITICA.md](../P5-OVERRIDES-SIDECAR-ANALITICA.md);
+[P5-OVERRIDES-SIDECAR-ANALITICA.md](../P5-OVERRIDES-SIDECAR-ANALITICA.md). P6
+(calibración sintética `persona-eval-v1` contra los umbrales de la spec §13 y
+correcciones de familias de reglas) está implementada con evidencia en
+[P6-CALIBRACION-PERSONA-EVAL.md](../P6-CALIBRACION-PERSONA-EVAL.md);
 TTS/clonación de voz queda fuera de alcance. Esta ADR fija las decisiones de
 arquitectura necesarias para
 [SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md). Mantiene ADR-001,
@@ -105,6 +108,16 @@ guardia de salida.
    (`persona.enabled=false` o `BRAIN_PERSONA_ENABLED=0` sin override runtime)
    restaura el comportamiento actual sin migración.
 
+8. **Presupuesto en llamadas, no monetario (2026-12-17, P6).** El costo por
+   turno se acota con `persona.cost.max_model_calls_per_turn` (default 4,
+   rango 1–5), compartido por generación, memoria, clasificador y
+   regeneración. No se añade un tope monetario configurable en v1: los precios
+   son por proveedor/modelo y el registry de proveedores no guarda pricing,
+   así que un límite en dinero sería ficticio. Se revisita solo si el registry
+   incorpora costo por modelo, mediante spec/ADR nueva. La calibración de
+   umbrales usa el set sintético `persona-eval-v1` y, para clasificador/costo
+   reales, el periodo en sombra con la analítica de guardia.
+
 ## Consecuencias
 
 - Nuevos contratos en `packages/contracts`: `PersonaPolicy`, `PersonaGuardInfo`,
@@ -145,6 +158,7 @@ guardia de salida.
 - [P4-MEMORIA-GENERAL-CURACION.md](../P4-MEMORIA-GENERAL-CURACION.md)
 - [SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md](../SPEC-PERSONA-P5-OVERRIDES-SIDECAR-ANALITICA.md)
 - [P5-OVERRIDES-SIDECAR-ANALITICA.md](../P5-OVERRIDES-SIDECAR-ANALITICA.md)
+- [P6-CALIBRACION-PERSONA-EVAL.md](../P6-CALIBRACION-PERSONA-EVAL.md)
 - [SPEC-PERSONA-VIRTUAL-V1.md](../SPEC-PERSONA-VIRTUAL-V1.md)
 - [ADR-002 — Procesos y planos](002-procesos-y-planos.md)
 - [ADR-004 — Resiliencia de la interacción](004-resiliencia-interaccion.md)
