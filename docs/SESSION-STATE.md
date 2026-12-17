@@ -4970,3 +4970,31 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   (3 nuevos).
 - **Siguiente paso exacto**: P10 — muestreo/estilo del Brain al catálogo de
   persona y recarga de `.env.tuning` en caliente (Gateway).
+
+## P10: generación como política de persona y tuning en caliente (2026-12-17)
+
+- **Unidad**: diferidos de P8. Evidencia en
+  `docs/P10-GENERACION-Y-TUNING-EN-CALIENTE.md`.
+- **Catálogo**: grupo `generation` con `persona.generation.temperature`
+  (number 0–2), `top_p` (number 0–1), `max_output_tokens` (integer 0–128000) y
+  `style_global` (text ≤512), sembrados desde `BRAIN_TEMPERATURE`,
+  `BRAIN_TOP_P`, `BRAIN_MAX_OUTPUT_TOKENS`, `BRAIN_STYLE_GLOBAL`. Tipos
+  `number`/`text` nuevos en validación/siembra del Brain, contrato
+  (`PersonaPolicyItem.kind/group`) y panel (paso libre, input de texto).
+  Total: 33 claves, todas `restartRequired: false`.
+- **Consumo**: `provider_registry._generation_sampling()` por llamada (los
+  tres adapters; el `max_output_tokens` explícito del llamador sigue mandando)
+  y estilo global desde el valor efectivo en `profiles.py`, ambos con respaldo
+  a las constantes de entorno ante fallo.
+- **Tuning en caliente (Gateway)**: `tuning.js` re-lee `.env.tuning` si cambia
+  el mtime (y limpia caché si desaparece); ruta sobreescribible con
+  `SDK_TUNING_PATH`. El Brain sigue re-sembrando al reiniciar (dotenv al
+  importar): su vía en caliente es el panel.
+- **Verificación**: Brain ruff + **223 tests** (1 nuevo de generación
+  caliente); contratos 28 + `npm ci`; Gateway focalizados 44/44 y check
+  completo exit 0 con **728 tests** (nuevo `tuningReload.test.js`); Panel
+  PersonaPage 22/22. En vivo: brain/gateway/panel reconstruidos, política con
+  las 4 claves de Generación en `source: env`, canales `open`.
+- **Siguiente paso exacto**: commit local P10; push + redeploy en `zer0x-a1`
+  cuando el operador lo pida (con eso quedan P7–P10 publicadas). Calibración
+  en sombra de persona sigue como procedimiento operativo.

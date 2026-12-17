@@ -287,11 +287,23 @@ def build_system_prompt(profile_key: str) -> str:
 
     # Estilo global de "imitación humana": se inyecta SIEMPRE, encima del rol
     # del perfil, para que la voz sea consistente en todos los bots/clientes.
-    if BRAIN_STYLE_GLOBAL.strip():
+    # P10: el valor efectivo viene de la política de persona en caliente
+    # (persona.generation.style_global, sembrado desde BRAIN_STYLE_GLOBAL);
+    # cualquier fallo cae a la constante de entorno.
+    style_global = BRAIN_STYLE_GLOBAL
+    try:
+        from persona import default_store
+
+        persona_style = default_store().effective_values().get("persona.generation.style_global")
+        if isinstance(persona_style, str):
+            style_global = persona_style
+    except Exception:
+        pass
+    if style_global.strip():
         lines.extend([
             "",
             "Estilo de comunicación (aplica siempre):",
-            BRAIN_STYLE_GLOBAL.strip(),
+            style_global.strip(),
         ])
 
     return "\n".join(lines)

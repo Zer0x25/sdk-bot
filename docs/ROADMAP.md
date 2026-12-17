@@ -663,6 +663,15 @@ Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
   en el historial del sidecar (`targetVersion` en el rollback, contrato y
   Brain actualizados). Evidencia:
   [P9-TABS-ACORDEONES-Y-SELECTORES.md](P9-TABS-ACORDEONES-Y-SELECTORES.md).
+- [x] P10: muestreo y estilo global del Brain
+  (`BRAIN_TEMPERATURE`/`BRAIN_TOP_P`/`BRAIN_MAX_OUTPUT_TOKENS`/`BRAIN_STYLE_GLOBAL`)
+  migrados al catálogo de persona como grupo «Generación» (tipos `number`/`text`
+  nuevos en Brain, contrato y panel; semilla de entorno intacta, override en
+  caliente aplicado por generación en adapters y prompt). Además, el Gateway
+  recarga `.env.tuning` por mtime en cada lectura: editar el archivo a mano ya
+  no exige reiniciar el Gateway (el Brain re-siembra al reiniciar; su vía en
+  caliente es el panel). Evidencia:
+  [P10-GENERACION-Y-TUNING-EN-CALIENTE.md](P10-GENERACION-Y-TUNING-EN-CALIENTE.md).
 
 ## U4 — Configuración y proveedores
 

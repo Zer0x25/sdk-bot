@@ -2086,12 +2086,12 @@ export interface components {
             description: string;
             enum?: string[];
             /** @enum {string} */
-            group: "activation" | "identity" | "context" | "memory" | "guard" | "cost";
+            group: "activation" | "identity" | "context" | "memory" | "guard" | "cost" | "generation";
             hint?: string;
             integer?: boolean;
             key: string;
             /** @enum {string} */
-            kind: "boolean" | "enum" | "integer";
+            kind: "boolean" | "enum" | "integer" | "number" | "text";
             label: string;
             max?: number;
             min?: number;

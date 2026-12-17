@@ -819,6 +819,32 @@ describe('política de persona (P1)', () => {
     expect(post?.body).toEqual({ text: 'Soy una IA.', profileKey: 'lucia' });
   });
 
+  it('edita muestreo y estilo global de generación en caliente (P10)', async () => {
+    const user = userEvent.setup();
+    const { calls } = installPersonaApi({
+      items: [
+        ...policyItems(),
+        { ...item('persona.generation.temperature', 0.7, 'default', { min: 0, max: 2 }), kind: 'number' as const, group: 'generation' as const, label: 'Temperatura del modelo' },
+        { ...item('persona.generation.style_global', 'Estilo actual', 'default'), kind: 'text' as const, group: 'generation' as const, label: 'Estilo global de voz' }
+      ]
+    });
+    renderPersona();
+
+    const temperature = await screen.findByLabelText('Temperatura del modelo');
+    await user.clear(temperature);
+    await user.type(temperature, '0.2');
+    const style = screen.getByLabelText('Estilo global de voz');
+    await user.clear(style);
+    await user.type(style, 'Estilo nuevo');
+    await user.click(screen.getByRole('button', { name: /Guardar 2 cambio/ }));
+
+    const patch = calls.find(call => call.method === 'PATCH' && call.path === '/api/v1/persona/policy');
+    expect(patch?.body.updates).toEqual(expect.arrayContaining([
+      { key: 'persona.generation.temperature', value: 0.2 },
+      { key: 'persona.generation.style_global', value: 'Estilo nuevo' }
+    ]));
+  });
+
   it('muestra solo el aviso de permisos a sesiones sin admin:write', async () => {
     const { calls } = installPersonaApi({ canManage: false });
     renderPersona();

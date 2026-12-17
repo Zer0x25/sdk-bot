@@ -47,6 +47,26 @@ from provider_store import (
 
 log = make_logger("brain.providers")
 
+
+def _generation_sampling() -> tuple[float, float, int]:
+    """Muestreo efectivo (P10): política de persona en caliente.
+
+    Lee la política efectiva al generar (import perezoso para no acoplar el
+    registry al store al importar); cualquier fallo cae a las constantes
+    sembradas desde el entorno (config.py), comportamiento previo intacto.
+    """
+    try:
+        from persona import default_store
+
+        values = default_store().effective_values()
+        return (
+            float(values.get("persona.generation.temperature", BRAIN_TEMPERATURE)),
+            float(values.get("persona.generation.top_p", BRAIN_TOP_P)),
+            int(values.get("persona.generation.max_output_tokens", BRAIN_MAX_OUTPUT_TOKENS)),
+        )
+    except Exception:
+        return BRAIN_TEMPERATURE, BRAIN_TOP_P, BRAIN_MAX_OUTPUT_TOKENS
+
 DEFAULT_DEADLINE_MS = 85_000
 MAX_DEADLINE_MS = 85_000  # Gateway cuts the job at 90 s.
 MAX_TEST_TEXT_LENGTH = 2000
@@ -229,7 +249,8 @@ def _openai_completion(provider: dict, model: str, messages: list[dict], timeout
         "messages": messages,
         "stream": False,
     }
-    max_tokens = BRAIN_MAX_OUTPUT_TOKENS if max_output_tokens is None else max_output_tokens
+    temperature, top_p, persona_max_tokens = _generation_sampling()
+    max_tokens = persona_max_tokens if max_output_tokens is None else max_output_tokens
     if audio is not None:
         # OpenAI-compatible audio input: fold the audio (input_audio) and the
         # real user text into a single user turn. When the trailing turn is
@@ -259,8 +280,8 @@ def _openai_completion(provider: dict, model: str, messages: list[dict], timeout
         if max_tokens > 0:
             payload["max_completion_tokens"] = max_tokens
     else:
-        payload["temperature"] = BRAIN_TEMPERATURE
-        payload["top_p"] = BRAIN_TOP_P
+        payload["temperature"] = temperature
+        payload["top_p"] = top_p
         if max_tokens > 0:
             payload["max_tokens"] = max_tokens
     headers = {"content-type": "application/json"}
@@ -283,7 +304,8 @@ def _anthropic_completion(provider: dict, model: str, system_instruction: str, m
         for item in memory_history if item.get("role") in ("user", "assistant")
     ]
     messages.append({"role": "user", "content": message})
-    max_tokens = BRAIN_MAX_OUTPUT_TOKENS if max_output_tokens is None else max_output_tokens
+    _, _, persona_max_tokens = _generation_sampling()
+    max_tokens = persona_max_tokens if max_output_tokens is None else max_output_tokens
     payload: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens if max_tokens > 0 else 4096,
@@ -319,11 +341,12 @@ def _gemini_completion(provider: dict, model: str, system_instruction: str, mess
         user_parts.append({"inline_data": {"mime_type": audio["mime"], "data": audio["data"]}})
     user_parts.append({"text": message})
     contents.append({"role": "user", "parts": user_parts})
+    temperature, top_p, persona_max_tokens = _generation_sampling()
     generation_config: dict[str, Any] = {
-        "temperature": BRAIN_TEMPERATURE,
-        "topP": BRAIN_TOP_P,
+        "temperature": temperature,
+        "topP": top_p,
     }
-    max_tokens = BRAIN_MAX_OUTPUT_TOKENS if max_output_tokens is None else max_output_tokens
+    max_tokens = persona_max_tokens if max_output_tokens is None else max_output_tokens
     if max_tokens > 0:
         generation_config["maxOutputTokens"] = max_tokens
     base, headers = _base_and_headers(provider)

@@ -345,6 +345,43 @@ CATALOG = [
         "description": "Presupuesto total de llamadas del turno, incluyendo generación, memoria, guardia y regeneración.",
         "unit": "llamadas",
     },
+    # P10: muestreo y estilo global migrados desde constantes de config.py.
+    # La semilla sigue siendo la variable de entorno homónima; el override
+    # runtime gana y aplica a la siguiente generación sin reiniciar.
+    {
+        "key": "persona.generation.temperature", "type": "number", "default": 0.7,
+        "env": "BRAIN_TEMPERATURE", "min": 0, "max": 2, "group": "generation", "kind": "number",
+        "label": "Temperatura del modelo",
+        "description": "Muestreo del modelo principal en cada generación.",
+        "hint": "Equivale al antiguo BRAIN_TEMPERATURE, pero se puede ajustar en caliente desde aquí.",
+    },
+    {
+        "key": "persona.generation.top_p", "type": "number", "default": 0.9,
+        "env": "BRAIN_TOP_P", "min": 0, "max": 1, "group": "generation", "kind": "number",
+        "label": "Top-p del modelo",
+        "description": "Núcleo de muestreo del modelo principal en cada generación.",
+        "hint": "Equivale al antiguo BRAIN_TOP_P, pero se puede ajustar en caliente desde aquí.",
+    },
+    {
+        "key": "persona.generation.max_output_tokens", "type": "integer", "default": 0,
+        "env": "BRAIN_MAX_OUTPUT_TOKENS", "min": 0, "max": 128000, "group": "generation", "kind": "integer",
+        "label": "Tokens máximos de salida",
+        "description": "Tope de tokens de salida por generación; 0 usa el predeterminado del proveedor.",
+        "unit": "tokens",
+        "hint": "Equivale al antiguo BRAIN_MAX_OUTPUT_TOKENS, pero se puede ajustar en caliente desde aquí.",
+    },
+    {
+        "key": "persona.generation.style_global", "type": "text",
+        "default": (
+            "Hablar como un humano real por WhatsApp: mensajes cortos y cálidos, un solo "
+            "emoji como mucho por globo, saltos de línea para separar ideas, y sin sonar "
+            "robótico ni como manual de instrucciones. Responder en el idioma del cliente."
+        ),
+        "env": "BRAIN_STYLE_GLOBAL", "group": "generation", "kind": "text",
+        "label": "Estilo global de voz",
+        "description": "Instrucción de estilo que se inyecta siempre, encima del rol de cada perfil.",
+        "hint": "Equivale al antiguo BRAIN_STYLE_GLOBAL. Vacío = sin estilo global.",
+    },
 ]
 
 _DEFS = {item["key"]: item for item in CATALOG}
@@ -389,6 +426,14 @@ def _env_seed(definition: dict) -> object | None:
         return max(definition["min"], min(definition["max"], number))
     if kind == "enum":
         return raw if any(value == raw for value, _label in definition["options"]) else None
+    if kind == "number":
+        try:
+            number = float(raw)
+        except (TypeError, ValueError):
+            return None
+        return max(definition["min"], min(definition["max"], number))
+    if kind == "text":
+        return raw if len(raw) <= 512 and "\x00" not in raw else None
     return None
 
 
@@ -401,6 +446,21 @@ def _validate_value(definition: dict, value: object) -> object:
     if definition["type"] == "enum":
         if not isinstance(value, str) or value not in {opt[0] for opt in definition["options"]}:
             raise PersonaPolicyError("INVALID_ENUM", [key])
+        return value
+    if definition["type"] == "number":
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise PersonaPolicyError("INVALID_VALUE", [key])
+        number = float(value)
+        if number != number or number in (float("inf"), float("-inf")):
+            raise PersonaPolicyError("INVALID_VALUE", [key])
+        if number < definition["min"]:
+            raise PersonaPolicyError("VALUE_TOO_LOW", [key])
+        if number > definition["max"]:
+            raise PersonaPolicyError("VALUE_TOO_HIGH", [key])
+        return number
+    if definition["type"] == "text":
+        if not isinstance(value, str) or len(value) > 512 or "\x00" in value:
+            raise PersonaPolicyError("INVALID_VALUE", [key])
         return value
     if isinstance(value, bool) or not isinstance(value, int):
         raise PersonaPolicyError("INVALID_INTEGER", [key])

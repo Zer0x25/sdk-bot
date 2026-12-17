@@ -250,3 +250,51 @@ def test_corrupt_policy_file_fails_closed(tmp_path, monkeypatch):
     response = client.get("/persona/policy")
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "PERSONA_CONFIG_UNAVAILABLE"
+
+
+def test_generation_sampling_and_style_are_hot_policy_keys(client, monkeypatch):
+    # Semilla de entorno solo inicial (P10): sin override manda el entorno.
+    monkeypatch.setenv("BRAIN_TEMPERATURE", "1.5")
+    monkeypatch.setenv("BRAIN_STYLE_GLOBAL", "Estilo semilla de entorno")
+    items = _items(client.get("/persona/policy"))
+    temp = items["persona.generation.temperature"]
+    assert temp["value"] == 1.5
+    assert temp["source"] == "env"
+    assert temp["kind"] == "number"
+    assert temp["group"] == "generation"
+    assert items["persona.generation.style_global"]["value"] == "Estilo semilla de entorno"
+    assert items["persona.generation.top_p"]["value"] == 0.9
+    assert items["persona.generation.max_output_tokens"]["value"] == 0
+
+    # El override runtime gana y aplica en caliente (siguiente generación).
+    patched = _patch(client, 1, updates=[
+        {"key": "persona.generation.temperature", "value": 0.2},
+        {"key": "persona.generation.style_global", "value": "Estilo nuevo en caliente"},
+    ])
+    assert patched.status_code == 200, patched.text
+    items = _items(patched)
+    assert items["persona.generation.temperature"]["value"] == 0.2
+    assert items["persona.generation.temperature"]["source"] == "runtime"
+    assert items["persona.generation.style_global"]["value"] == "Estilo nuevo en caliente"
+
+    # Validación por tipo: fuera de rango, no numérico y texto demasiado largo.
+    version = patched.json()["policyVersion"]
+    out_of_range = _patch(client, version, updates=[
+        {"key": "persona.generation.temperature", "value": 3},
+    ])
+    assert out_of_range.status_code == 422
+    not_number = _patch(client, version, updates=[
+        {"key": "persona.generation.top_p", "value": "mucho"},
+    ])
+    assert not_number.status_code == 422
+    too_long = _patch(client, version, updates=[
+        {"key": "persona.generation.style_global", "value": "x" * 513},
+    ])
+    assert too_long.status_code == 422
+
+    # Restaurar devuelve a la semilla de entorno vigente.
+    reset = _patch(client, version, reset_keys=["persona.generation.temperature"])
+    assert reset.status_code == 200, reset.text
+    items = _items(reset)
+    assert items["persona.generation.temperature"]["value"] == 1.5
+    assert items["persona.generation.temperature"]["source"] == "env"

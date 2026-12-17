@@ -1,6 +1,6 @@
 import type { PersonaPolicyItem, PersonaPolicyValue } from './api';
 
-export type PersonaGroupId = 'activation' | 'identity' | 'context' | 'memory' | 'guard' | 'cost';
+export type PersonaGroupId = 'activation' | 'identity' | 'context' | 'memory' | 'guard' | 'cost' | 'generation';
 
 export const PERSONA_GROUPS: Array<{ id: PersonaGroupId; label: string; description: string }> = [
   { id: 'activation', label: 'Activación', description: 'Interruptores principales de la persona y la memoria.' },
@@ -8,7 +8,8 @@ export const PERSONA_GROUPS: Array<{ id: PersonaGroupId; label: string; descript
   { id: 'context', label: 'Contexto', description: 'Ventana de conversación que recibe el modelo en cada turno.' },
   { id: 'memory', label: 'Memoria', description: 'Capas por contacto, wiki general, cuotas y curación.' },
   { id: 'guard', label: 'Guardia de persona', description: 'Detección de respuestas fuera de personaje (OOC).' },
-  { id: 'cost', label: 'Costo y llamadas', description: 'Presupuesto de llamadas al modelo por turno.' }
+  { id: 'cost', label: 'Costo y llamadas', description: 'Presupuesto de llamadas al modelo por turno.' },
+  { id: 'generation', label: 'Generación', description: 'Muestreo del modelo y estilo global de voz.' }
 ];
 
 const sourceLabels: Record<string, string> = {

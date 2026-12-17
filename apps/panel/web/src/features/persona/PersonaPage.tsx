@@ -89,7 +89,7 @@ function PolicyNumberField({ id, item, value, disabled, labelledBy, describedBy,
   const shown = text ?? String(value);
   return (
     <div className="settings-control-group">
-      <input id={id} type="number" inputMode="numeric" step="1"
+      <input id={id} type="number" inputMode="numeric" step={item.integer ? '1' : 'any'}
         min={typeof item.min === 'number' ? item.min : 0}
         max={typeof item.max === 'number' ? item.max : undefined}
         value={shown} disabled={disabled}
@@ -758,6 +758,10 @@ export function PersonaPage() {
                               onChange={event => setDraftValue(item.key, event.currentTarget.value)}>
                               {(item.options ?? []).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                             </select>
+                          ) : item.kind === 'text' ? (
+                            <input id={id} type="text" maxLength={512} value={String(value ?? '')} disabled={patchMutation.isPending}
+                              aria-labelledby={labelId} aria-describedby={describedBy || undefined} aria-invalid={Boolean(fieldError) || undefined}
+                              onChange={event => setDraftValue(item.key, event.currentTarget.value)} />
                           ) : (
                             <PolicyNumberField id={id} item={item} value={Number(value)}
                               disabled={patchMutation.isPending} labelledBy={labelId} describedBy={describedBy}
