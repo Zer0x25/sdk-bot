@@ -9,6 +9,14 @@ import {
   type PersonaProfileEntry,
   type PersonaProfileSidecar
 } from './api';
+import { guardCategoryLabel } from './personaFormat';
+
+const BLOCKED_CATEGORY_OPTIONS = [
+  'ai_self_disclosure', 'system_meta', 'tool_error', 'identity_break',
+  'capability_break', 'format_break', 'safety_refusal',
+  'third_party_impersonation', 'high_stakes'
+] as const;
+const HARD_SAFETY_CATEGORIES = new Set(['third_party_impersonation', 'high_stakes']);
 
 type ProfileForm = {
   mode: string;
@@ -25,6 +33,7 @@ type ProfileForm = {
   guardClassifier: string;
   guardMaxRegenerations: string;
   guardFallback: string;
+  guardBlockedCategories: string[];
   fallbackToolError: string;
   fallbackIdentityBreak: string;
   fallbackHandoff: string;
@@ -36,7 +45,7 @@ const EMPTY_FORM: ProfileForm = {
   mode: '', disclosure: '', displayName: '', relationship: '',
   voiceRegister: '', voiceBrevity: '', voiceEmojis: '', voiceSignature: '', voiceNotes: '',
   guardEnabled: '', guardStrictness: '', guardClassifier: '', guardMaxRegenerations: '',
-  guardFallback: '', fallbackToolError: '', fallbackIdentityBreak: '', fallbackHandoff: '',
+  guardFallback: '', guardBlockedCategories: [], fallbackToolError: '', fallbackIdentityBreak: '', fallbackHandoff: '',
   handoffMode: '', handoffNotifyAdmin: true
 };
 
@@ -62,6 +71,7 @@ function formFromEntry(entry: PersonaProfileEntry | undefined): ProfileForm {
     guardClassifier: guard?.classifier ?? '',
     guardMaxRegenerations: guard?.maxRegenerations === undefined ? '' : String(guard.maxRegenerations),
     guardFallback: guard?.fallback ?? '',
+    guardBlockedCategories: guard?.blockedCategories ?? [],
     fallbackToolError: fallbacks?.tool_error ?? '',
     fallbackIdentityBreak: fallbacks?.identity_break ?? '',
     fallbackHandoff: fallbacks?.handoff ?? '',
@@ -102,6 +112,12 @@ function sidecarFromForm(entry: PersonaProfileEntry, form: ProfileForm): Persona
   assignText(guard, 'fallback', form.guardFallback);
   if (form.guardMaxRegenerations.trim() === '') delete guard.maxRegenerations;
   else guard.maxRegenerations = Number(form.guardMaxRegenerations);
+  if ((form.guardBlockedCategories ?? []).length > 0) {
+    guard.blockedCategories = Array.from(new Set([
+      ...form.guardBlockedCategories.filter(category => (BLOCKED_CATEGORY_OPTIONS as readonly string[]).includes(category)),
+      ...HARD_SAFETY_CATEGORIES
+    ]));
+  } else delete guard.blockedCategories;
   if (Object.keys(guard).length > 0) base.guard = guard;
   else delete base.guard;
 
@@ -218,9 +234,16 @@ export function PersonaProfilesSection({ canManage }: { canManage: boolean }) {
   }
 
   const pending = saveMutation.isPending || rollbackMutation.isPending;
+  const dirty = JSON.stringify(form) !== JSON.stringify(formFromEntry(selectedEntry));
+
+  function toggleBlockedCategory(category: string, checked: boolean) {
+    updateField('guardBlockedCategories', checked
+      ? Array.from(new Set([...form.guardBlockedCategories, category]))
+      : form.guardBlockedCategories.filter(item => item !== category));
+  }
 
   return (
-    <section className="system-section" aria-labelledby="persona-profiles-title">
+    <section className="system-section" id="persona-profiles" aria-labelledby="persona-profiles-title">
       <div className="system-section-heading">
         <div>
           <p className="eyebrow"><UserRound aria-hidden="true" size={13} /> Perfiles SOUL</p>
@@ -245,7 +268,10 @@ export function PersonaProfilesSection({ canManage }: { canManage: boolean }) {
           <div className="settings-grid">
             <Field id="persona-profile-select" label="Perfil">
               <select id="persona-profile-select" value={selectedEntry.key}
-                onChange={event => { setSelectedKey(event.currentTarget.value); setFeedback(null); setFeedbackError(false); }} disabled={pending}>
+                onChange={event => {
+                  if (dirty && !window.confirm('Hay cambios sin guardar en el sidecar. ¿Descartarlos y cambiar de perfil?')) return;
+                  setSelectedKey(event.currentTarget.value); setFeedback(null); setFeedbackError(false);
+                }} disabled={pending}>
                 {entries.map(entry => (
                   <option key={entry.key} value={entry.key}>{entry.key} · {entry.profileName}</option>
                 ))}
@@ -264,6 +290,8 @@ export function PersonaProfilesSection({ canManage }: { canManage: boolean }) {
             </p>
           )}
 
+          <fieldset className="persona-fieldset">
+            <legend>Identidad del perfil</legend>
           <div className="settings-grid">
             <Field id="persona-profile-mode" label="Modo del perfil">
               <select id="persona-profile-mode" value={form.mode} disabled={pending}
@@ -292,6 +320,11 @@ export function PersonaProfilesSection({ canManage }: { canManage: boolean }) {
               <input id="persona-profile-relationship" value={form.relationship} disabled={pending}
                 onChange={event => updateField('relationship', event.currentTarget.value)} />
             </Field>
+          </div>
+          </fieldset>
+          <fieldset className="persona-fieldset">
+            <legend>Voz textual</legend>
+          <div className="settings-grid">
             <Field id="persona-profile-voice-register" label="Registro de voz">
               <select id="persona-profile-voice-register" value={form.voiceRegister} disabled={pending}
                 onChange={event => updateField('voiceRegister', event.currentTarget.value)}>
@@ -328,6 +361,11 @@ export function PersonaProfilesSection({ canManage }: { canManage: boolean }) {
               <input id="persona-profile-voice-signature" value={form.voiceSignature} disabled={pending}
                 onChange={event => updateField('voiceSignature', event.currentTarget.value)} />
             </Field>
+          </div>
+          </fieldset>
+          <fieldset className="persona-fieldset">
+            <legend>Guardia del perfil</legend>
+          <div className="settings-grid">
             <Field id="persona-profile-guard-enabled" label="Guardia del perfil">
               <select id="persona-profile-guard-enabled" value={form.guardEnabled} disabled={pending}
                 onChange={event => updateField('guardEnabled', event.currentTarget.value)}>
@@ -368,6 +406,29 @@ export function PersonaProfilesSection({ canManage }: { canManage: boolean }) {
                 <option value="silence">Silencio con alerta</option>
               </select>
             </Field>
+          </div>
+          <div className="persona-blocked-categories" role="group" aria-label="Categorías bloqueadas del perfil">
+            <span className="settings-label" id="persona-profile-blocked-label">Categorías bloqueadas del perfil</span>
+            <span className="settings-hint" id="persona-profile-blocked-hint">Sin selección se evalúan todas. Suplantación de tercero y alto riesgo son obligatorias y no se pueden quitar.</span>
+            <div className="guard-tags" aria-labelledby="persona-profile-blocked-label" aria-describedby="persona-profile-blocked-hint">
+              {BLOCKED_CATEGORY_OPTIONS.map(category => {
+                const hard = HARD_SAFETY_CATEGORIES.has(category);
+                const checked = hard || form.guardBlockedCategories.includes(category);
+                const id = `persona-profile-blocked-${category}`;
+                return (
+                  <label className="settings-check persona-check-chip" htmlFor={id} key={category}>
+                    <input id={id} type="checkbox" checked={checked} disabled={pending || hard}
+                      onChange={event => toggleBlockedCategory(category, event.currentTarget.checked)} />
+                    {guardCategoryLabel(category)}{hard ? ' (obligatoria)' : ''}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+          </fieldset>
+          <fieldset className="persona-fieldset">
+            <legend>Respaldos y derivación</legend>
+          <div className="settings-grid">
             <Field id="persona-profile-fallback-tool" label="Respaldo de error de herramienta">
               <input id="persona-profile-fallback-tool" value={form.fallbackToolError} disabled={pending}
                 onChange={event => updateField('fallbackToolError', event.currentTarget.value)} />
@@ -395,15 +456,19 @@ export function PersonaProfilesSection({ canManage }: { canManage: boolean }) {
                 onChange={event => updateField('handoffNotifyAdmin', event.currentTarget.checked)} />
             </Field>
           </div>
+          </fieldset>
 
           <div className="settings-save-actions">
+            <span className="settings-save-count" role="status">
+              {dirty ? 'Cambios sin guardar en el sidecar' : 'Sin cambios en el sidecar'}
+            </span>
             <button className="system-secondary-button" type="button"
               onClick={() => selectedEntry && rollbackMutation.mutate(selectedEntry)}
               disabled={pending || selectedEntry.history.length === 0}
               title={selectedEntry.history.length === 0 ? 'No hay una versión anterior guardada.' : 'Restaura la versión anterior válida como una versión nueva.'}>
               <RotateCcw aria-hidden="true" size={14} /> {rollbackMutation.isPending ? 'Restaurando…' : 'Restaurar versión anterior'}
             </button>
-            <button className="system-primary-button" type="submit" disabled={pending}>
+            <button className="system-primary-button" type="submit" disabled={pending || !dirty}>
               <Save aria-hidden="true" size={14} /> {saveMutation.isPending ? 'Guardando…' : 'Guardar sidecar del perfil'}
             </button>
           </div>

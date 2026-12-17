@@ -230,12 +230,15 @@ export function PersonaMemorySection({ canManage, generalEnabled, curationEnable
   if (!canManage) return null;
 
   return (
-    <section className="system-section" aria-labelledby="persona-memory-title">
+    <section className="system-section" id="persona-memory" aria-labelledby="persona-memory-title">
       <div className="system-section-heading">
         <div>
           <p className="eyebrow"><Database aria-hidden="true" size={13} /> Memoria de la cuenta</p>
           <h2 id="persona-memory-title">Wiki general, propuestas y curación</h2>
-          <p className="settings-summary">La wiki general solo inyecta hechos activos aprobados del dueño/negocio. Las propuestas quedan en revisión y la curación poda históricos vencidos con auditoría y dry-run.</p>
+          <p className="settings-summary">
+            La wiki general solo inyecta hechos activos aprobados del dueño/negocio. Las propuestas quedan en revisión y la curación poda históricos vencidos con auditoría y dry-run.
+            {factsQuery.data && proposalsQuery.data ? ` Activos: ${factsQuery.data.usage.active} · En revisión: ${proposalsQuery.data.items.length}.` : ''}
+          </p>
         </div>
         <button className="system-secondary-button" type="button" onClick={refreshMemory}
           disabled={factsQuery.isFetching || proposalsQuery.isFetching || runsQuery.isFetching}>

@@ -1198,3 +1198,20 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .guard-console details summary { color: var(--ink-secondary); font-size: 10px; font-weight: 650; cursor: pointer; }
 .guard-console .settings-check { display: flex; align-items: flex-start; gap: 7px; color: var(--ink-secondary); font-size: 10px; cursor: pointer; }
 .guard-console .settings-check input { flex: 0 0 auto; width: 15px; height: 15px; accent-color: var(--accent-strong); }
+.persona-index { position: sticky; top: 8px; z-index: 6; display: flex; flex-wrap: wrap; gap: 6px; border: 1px solid var(--line); border-radius: 11px; padding: 8px; background: var(--surface); box-shadow: var(--shadow-card); }
+.persona-index a { border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; color: var(--ink-secondary); background: var(--surface-soft); font-size: 11px; font-weight: 650; text-decoration: none; }
+.persona-index a:hover, .persona-index a:focus-visible { border-color: var(--accent-strong); color: var(--ink); outline: none; }
+.persona-page .system-section { scroll-margin-top: 120px; }
+.persona-page form[id] { scroll-margin-top: 120px; }
+.persona-policy-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; padding: 10px 12px; background: var(--surface-soft); }
+.persona-policy-tools > label:first-child { color: var(--ink-secondary); font-size: 10px; font-weight: 650; }
+.persona-policy-tools input[type="search"] { flex: 1 1 220px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; color: var(--ink); background: var(--surface); font: inherit; font-size: 11px; }
+.persona-policy-tools .settings-check { display: flex; align-items: center; gap: 7px; color: var(--ink-secondary); font-size: 10px; font-weight: 650; cursor: pointer; }
+.guard-filter.is-active { border-color: var(--accent-strong); color: var(--accent-strong); }
+.persona-fieldset { border: 1px solid var(--line); border-radius: 12px; margin: 12px 0 0; padding: 12px; }
+.persona-fieldset legend { padding: 0 6px; color: var(--ink-secondary); font-size: 11px; font-weight: 700; }
+.persona-blocked-categories { display: grid; gap: 6px; margin-top: 12px; }
+.persona-check-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--ink-secondary); background: var(--surface-soft); font-size: 11px; cursor: pointer; }
+.persona-check-chip input { accent-color: var(--accent-strong); }
+.persona-disclosure { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.persona-disclosure summary { color: var(--ink-secondary); font-size: 11px; font-weight: 700; cursor: pointer; }

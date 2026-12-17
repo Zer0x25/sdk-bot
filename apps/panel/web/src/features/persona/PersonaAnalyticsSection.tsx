@@ -18,7 +18,7 @@ export function PersonaAnalyticsSection({ canManage }: { canManage: boolean }) {
   const ooc = data ? data.total - data.allow : 0;
 
   return (
-    <section className="system-section" aria-labelledby="persona-analytics-title">
+    <section className="system-section" id="persona-analytics" aria-labelledby="persona-analytics-title">
       <div className="system-section-heading">
         <div>
           <p className="eyebrow"><BarChart3 aria-hidden="true" size={13} /> Analítica</p>
@@ -64,10 +64,11 @@ export function PersonaAnalyticsSection({ canManage }: { canManage: boolean }) {
             Periodo: {data.days} días · {new Date(data.from).toLocaleString('es-CL')} → {new Date(data.to).toLocaleString('es-CL')}
           </p>
 
-          <h3>Evolución diaria</h3>
+          <details className="persona-disclosure">
+            <summary>Evolución diaria ({data.byDay.length} día(s))</summary>
           {data.byDay.length === 0 ? <p className="system-help">Sin eventos de guardia en el periodo.</p> : (
             <div className="guard-events">
-              <table className="settings-audit">
+              <table className="settings-audit" aria-label="Evolución diaria de guardia">
                 <thead>
                   <tr>
                     <th>Día</th><th>Total</th><th>Permitidas</th><th>Regeneradas</th>
@@ -91,6 +92,7 @@ export function PersonaAnalyticsSection({ canManage }: { canManage: boolean }) {
               </table>
             </div>
           )}
+          </details>
 
           <h3>Por perfil</h3>
           {data.byProfile.length === 0 ? <p className="system-help">Sin perfiles con actividad en el periodo.</p> : (

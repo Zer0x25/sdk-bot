@@ -112,6 +112,10 @@ function PolicySwitch({ id, value, disabled, labelledBy, describedBy, invalid, o
   );
 }
 
+function normalizeSearchText(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
 function formatAuditValue(items: PersonaPolicyItem[], key: string, value: PersonaPolicyValue): string {
   const item = items.find(candidate => candidate.key === key);
   if (!item) return String(value);
@@ -167,6 +171,12 @@ export function PersonaPage() {
   const [guardUserText, setGuardUserText] = useState('');
   const [guardResult, setGuardResult] = useState<PersonaGuardTestResponse | null>(null);
   const [guardError, setGuardError] = useState<string | null>(null);
+  const [policySearch, setPolicySearch] = useState('');
+  const [onlyDirtyPolicy, setOnlyDirtyPolicy] = useState(false);
+  const [eventsFilter, setEventsFilter] = useState<'all' | 'ooc' | 'fp'>('all');
+  const [extraEvents, setExtraEvents] = useState<PersonaGuardEvent[]>([]);
+  const [eventsCursor, setEventsCursor] = useState<string | null | undefined>(undefined);
+  const [eventsLoadingMore, setEventsLoadingMore] = useState(false);
 
   const patchMutation = useMutation({
     mutationFn: (variables: {
@@ -246,6 +256,22 @@ export function PersonaPage() {
   const dirty = changes.length > 0;
   const projected = projectedValues(items, draft);
   const groups = groupPersonaItems(items);
+  const searchNeedle = normalizeSearchText(policySearch.trim());
+  const visibleGroups = groups.map(group => ({
+    ...group,
+    items: group.items.filter(item => {
+      const changed = Object.prototype.hasOwnProperty.call(draft, item.key) && item.value !== draft[item.key];
+      if (onlyDirtyPolicy && !changed) return false;
+      if (!searchNeedle) return true;
+      return normalizeSearchText(`${item.label} ${item.key} ${item.description}`).includes(searchNeedle);
+    })
+  })).filter(group => group.items.some(item => item.key !== 'persona.mode'));
+  const firstPageEvents = guardEventsQuery.data?.items ?? [];
+  const allEvents = [...firstPageEvents, ...extraEvents.filter(item => !firstPageEvents.some(candidate => candidate.id === item.id))];
+  const visibleEvents = eventsFilter === 'all' ? allEvents
+    : eventsFilter === 'ooc' ? allEvents.filter(event => event.verdict !== 'allow')
+      : allEvents.filter(event => event.falsePositive);
+  const eventsHasMore = (eventsCursor === undefined ? guardEventsQuery.data?.nextCursor : eventsCursor) != null;
   const modeItem = items.find(item => item.key === 'persona.mode');
   const disclosureItem = items.find(item => item.key === 'persona.disclosure');
   const modeOptions = Array.isArray(modeItem?.options) ? modeItem.options : [];
@@ -254,6 +280,15 @@ export function PersonaPage() {
   const enabled = projected.get('persona.enabled') === true;
   const memoryEnabled = projected.get('persona.memory.enabled') === true;
   const modeValue = typeof currentMode === 'string' ? currentMode : 'assistant';
+
+  useEffect(() => {
+    if (!previewPreset) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPreviewPreset(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewPreset]);
 
   useEffect(() => {
     setDraftGuard(dirty);
@@ -363,8 +398,26 @@ export function PersonaPage() {
   }
 
   function refreshGuardData() {
+    setExtraEvents([]);
+    setEventsCursor(undefined);
     void guardStatsQuery.refetch();
     void guardEventsQuery.refetch();
+  }
+
+  async function loadMoreEvents() {
+    const cursor = eventsCursor === undefined ? guardEventsQuery.data?.nextCursor : eventsCursor;
+    if (!cursor || eventsLoadingMore) return;
+    setEventsLoadingMore(true);
+    try {
+      const page = await getPersonaGuardEvents({ limit: 20, cursor });
+      setExtraEvents(current => [...current, ...page.items.filter(item => !current.some(candidate => candidate.id === item.id))]);
+      setEventsCursor(page.nextCursor ?? null);
+    } catch {
+      setFeedback('No se pudieron cargar más eventos de guardia.');
+      setFeedbackError(true);
+    } finally {
+      setEventsLoadingMore(false);
+    }
   }
 
   function toggleFalsePositive(event: PersonaGuardEvent) {
@@ -443,6 +496,16 @@ export function PersonaPage() {
             </div>
           </div>
 
+          <nav className="persona-index" aria-label="Secciones de Persona">
+            <a href="#persona-policy">Política y modo</a>
+            <a href="#persona-guard">Guardia{(guardStatsQuery.data?.falsePositiveReported ?? 0) > 0 ? ` · ${guardStatsQuery.data?.falsePositiveReported} FP` : ''}</a>
+            <a href="#persona-memory">Memoria de la cuenta</a>
+            <a href="#persona-profiles">Perfiles</a>
+            <a href="#persona-overrides">Por contacto</a>
+            <a href="#persona-analytics">Analítica</a>
+            <a href="#persona-audit">Auditoría</a>
+          </nav>
+
           {policyQuery.isPending && <div className="system-state" role="status">Cargando política de persona…</div>}
           {policyQuery.isError && <div className="system-state system-state-error" role="alert">
             <p>{policyQuery.error instanceof Error ? policyQuery.error.message : 'No se pudo cargar la política de persona.'}</p>
@@ -451,7 +514,7 @@ export function PersonaPage() {
             </button>
           </div>}
 
-          {policyQuery.isSuccess && <form onSubmit={saveDraft}>
+          {policyQuery.isSuccess && <form id="persona-policy" onSubmit={saveDraft}>
             <section className="system-section" aria-labelledby="persona-mode-title">
               <div className="system-section-heading">
                 <div>
@@ -544,7 +607,23 @@ export function PersonaPage() {
               )}
             </section>
 
-            {groups.map(group => (
+            <div className="persona-policy-tools" role="group" aria-label="Buscar y filtrar la política">
+              <label htmlFor="persona-policy-search">Buscar en la política</label>
+              <input id="persona-policy-search" type="search" value={policySearch}
+                placeholder="Nombre, clave o tema… ej.: tokens, curación, guardia"
+                onChange={event => setPolicySearch(event.currentTarget.value)}
+                onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} />
+              <label className="settings-check" htmlFor="persona-policy-dirty">
+                <input id="persona-policy-dirty" type="checkbox" checked={onlyDirtyPolicy}
+                  onChange={event => setOnlyDirtyPolicy(event.currentTarget.checked)} />
+                Solo cambios sin guardar
+              </label>
+              {(policySearch.trim() || onlyDirtyPolicy) && (
+                <span className="settings-hint">La lista muestra coincidencias; el borrador conserva todos tus cambios.</span>
+              )}
+            </div>
+
+            {visibleGroups.map(group => (
               <section className="system-section" key={group.id} aria-labelledby={`persona-group-${group.id}`}>
                 <div className="system-section-heading">
                   <div>
@@ -570,9 +649,8 @@ export function PersonaPage() {
                       <div className={`settings-row${changed ? ' is-dirty' : ''}`} key={item.key}
                         role="group" aria-label={`Ajuste ${item.label}`} aria-describedby={descriptionId}>
                         <div className="settings-row-head">
-                          <label id={labelId} htmlFor={id} className="settings-label">{item.label}</label>
+                          <label id={labelId} htmlFor={id} className="settings-label" title={`${item.key} · Origen: ${sourceLabel(item.source)}`}>{item.label}</label>
                           {changed && <span className="settings-dirty">Sin guardar</span>}
-                          <code className="settings-key" title={`Origen: ${sourceLabel(item.source)}`}>{item.key}</code>
                         </div>
                         <p id={descriptionId} className="settings-description">{item.description}</p>
                         <div className="settings-control">
@@ -629,7 +707,7 @@ export function PersonaPage() {
             </div>
           </form>}
 
-          <section className="system-section" aria-labelledby="persona-guard-console-title">
+          <section className="system-section" id="persona-guard" aria-labelledby="persona-guard-console-title">
             <div className="system-section-heading">
               <div>
                 <p className="eyebrow"><ShieldCheck aria-hidden="true" size={13} /> Guardia OOC</p>
@@ -696,18 +774,11 @@ export function PersonaPage() {
                 {guardStatsQuery.isError && <p className="system-inline-error" role="alert">No se pudieron cargar las métricas de guardia.</p>}
                 {guardStatsQuery.isSuccess && (
                   <>
-                    <div className="guard-stat"><span>Total</span><strong>{guardStatsQuery.data.total}</strong></div>
-                    <div className="guard-stat"><span>Permitidas</span><strong>{guardStatsQuery.data.allow}</strong></div>
-                    <div className="guard-stat"><span>Reescritas</span><strong>{guardStatsQuery.data.rewritten}</strong></div>
-                    <div className="guard-stat"><span>Regeneradas</span><strong>{guardStatsQuery.data.regenerated}</strong></div>
-                    <div className="guard-stat"><span>Respaldo</span><strong>{guardStatsQuery.data.fallback}</strong></div>
-                    <div className="guard-stat"><span>Handoff</span><strong>{guardStatsQuery.data.handoff}</strong></div>
-                    <div className="guard-stat"><span>Bloqueadas</span><strong>{guardStatsQuery.data.blocked}</strong></div>
                     <div className="guard-stat"><span>Falsos positivos</span><strong>{guardStatsQuery.data.falsePositiveReported} ({Math.round(guardStatsQuery.data.falsePositiveRate * 100)}%)</strong></div>
                     <div className="guard-stat"><span>Latencia p50 / p95</span><strong>{guardStatsQuery.data.latencyP50Ms ?? '—'} / {guardStatsQuery.data.latencyP95Ms ?? '—'} ms</strong></div>
                     <div className="guard-stat"><span>Retención</span><strong>{guardStatsQuery.data.retentionDays} días</strong></div>
                     <p className="guard-stat-note">
-                      Política: {guardStatsQuery.data.personaEnabled ? 'persona activa' : 'persona desactivada'} · guardia {guardStatsQuery.data.guardEnabled ? 'activada' : 'desactivada'} · clasificador {guardClassifierLabel(guardStatsQuery.data.classifierPolicy)} · ejecución {guardModeLabel(guardStatsQuery.data.guardMode)}.
+                      Política: {guardStatsQuery.data.personaEnabled ? 'persona activa' : 'persona desactivada'} · guardia {guardStatsQuery.data.guardEnabled ? 'activada' : 'desactivada'} · clasificador {guardClassifierLabel(guardStatsQuery.data.classifierPolicy)} · ejecución {guardModeLabel(guardStatsQuery.data.guardMode)}. El detalle por veredicto y periodo está en <a href="#persona-analytics">Analítica avanzada</a>.
                     </p>
                   </>
                 )}
@@ -716,14 +787,23 @@ export function PersonaPage() {
 
             <div className="guard-events">
               <h3>Eventos recientes de guardia</h3>
+              <div className="guard-tags" role="group" aria-label="Filtrar eventos de guardia">
+                {([['all', `Todos (${allEvents.length})`], ['ooc', `OOC (${allEvents.filter(event => event.verdict !== 'allow').length})`], ['fp', `Falsos positivos (${allEvents.filter(event => event.falsePositive).length})`]] as const).map(([value, label]) => (
+                  <button key={value} type="button" className={`system-secondary-button guard-filter${eventsFilter === value ? ' is-active' : ''}`}
+                    aria-pressed={eventsFilter === value} onClick={() => setEventsFilter(value)}>{label}</button>
+                ))}
+              </div>
               {guardEventsQuery.isPending && <p className="system-help">Cargando eventos…</p>}
               {guardEventsQuery.isError && <p className="system-inline-error" role="alert">No se pudieron cargar los eventos de guardia.</p>}
-              {guardEventsQuery.isSuccess && guardEventsQuery.data.items.length === 0 && (
+              {guardEventsQuery.isSuccess && allEvents.length === 0 && (
                 <p className="system-help">Todavía no hay evaluaciones registradas. Activa la persona y la guardia para empezar a medir.</p>
               )}
-              {guardEventsQuery.isSuccess && guardEventsQuery.data.items.length > 0 && (
+              {guardEventsQuery.isSuccess && allEvents.length > 0 && visibleEvents.length === 0 && (
+                <p className="system-help">Ningún evento cargado coincide con el filtro elegido.</p>
+              )}
+              {guardEventsQuery.isSuccess && visibleEvents.length > 0 && (
                 <ul className="guard-event-list">
-                  {guardEventsQuery.data.items.map(event => (
+                  {visibleEvents.map(event => (
                     <li className={`guard-event${event.falsePositive ? ' is-false-positive' : ''}`} key={event.id}>
                       <div className="guard-event-head">
                         <span className={`guard-badge${event.verdict === 'allow' ? ' is-allow' : ' is-ooc'}`}>
@@ -752,7 +832,12 @@ export function PersonaPage() {
                   ))}
                 </ul>
               )}
-              {guardEventsQuery.isSuccess && guardEventsQuery.data.items.some(event => event.falsePositive) && (
+              {guardEventsQuery.isSuccess && eventsHasMore && (
+                <button className="system-secondary-button" type="button" onClick={() => void loadMoreEvents()} disabled={eventsLoadingMore}>
+                  <RefreshCw aria-hidden="true" size={14} /> {eventsLoadingMore ? 'Cargando…' : 'Mostrar más eventos'}
+                </button>
+              )}
+              {guardEventsQuery.isSuccess && allEvents.some(event => event.falsePositive) && (
                 <p className="system-help">Marcar un falso positivo no modifica la política automáticamente: revisa las reglas o la estrictez y guarda el ajuste si corresponde.</p>
               )}
             </div>
@@ -773,7 +858,7 @@ export function PersonaPage() {
 
           <PersonaAnalyticsSection canManage={canManage} />
 
-          <section className="system-section" aria-labelledby="persona-audit-title">
+          <section className="system-section" id="persona-audit" aria-labelledby="persona-audit-title">
             <div className="system-section-heading">
               <div>
                 <p className="eyebrow"><Activity aria-hidden="true" size={13} /> Auditoría</p>

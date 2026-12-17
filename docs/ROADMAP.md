@@ -649,6 +649,14 @@ Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
   de familias de reglas y decisión de costo en llamadas (no monetario en v1).
   La calibración con tráfico real queda como procedimiento en sombra.
   Evidencia: [P6-CALIBRACION-PERSONA-EVAL.md](P6-CALIBRACION-PERSONA-EVAL.md).
+- [x] P7: auditoría de la página Persona (`/inbox/persona`) y mejoras de
+  interfaz sin reestructurar a tabs: índice de secciones fijo, búsqueda/filtro
+  de la política, métricas de guardia sin duplicar (detalle en analítica),
+  eventos filtrables y paginados con cursor, sidecar agrupado con dirty-check
+  y checkboxes de `blockedCategories` (cierra el límite honesto de P5),
+  overrides con nombre de contacto y borrable con el gate apagado, evolución
+  diaria en disclosure y Escape en el modal de preset. Evidencia:
+  [P7-AUDITORIA-PERSONA-UI.md](P7-AUDITORIA-PERSONA-UI.md).
 
 ## U4 — Configuración y proveedores
 

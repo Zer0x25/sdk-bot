@@ -698,6 +698,75 @@ describe('política de persona (P1)', () => {
     expect(await screen.findByText(/5 evaluaciones/)).toBeInTheDocument();
   });
 
+  it('ofrece índice de secciones y busca ajustes de la política', async () => {
+    const user = userEvent.setup();
+    installPersonaApi();
+    renderPersona();
+
+    expect(await screen.findByRole('link', { name: 'Memoria de la cuenta' })).toHaveAttribute('href', '#persona-memory');
+    expect(screen.getByRole('link', { name: 'Analítica' })).toHaveAttribute('href', '#persona-analytics');
+    const search = await screen.findByLabelText('Buscar en la política');
+    await user.type(search, 'tokens');
+    expect(screen.getByLabelText('Tokens máximos de contexto')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Mensajes máximos de contexto')).not.toBeInTheDocument();
+    await user.clear(search);
+    expect(await screen.findByLabelText('Mensajes máximos de contexto')).toBeInTheDocument();
+  });
+
+  it('filtra los eventos de guardia cargados', async () => {
+    const user = userEvent.setup();
+    installPersonaApi();
+    renderPersona();
+
+    expect(await screen.findByText('Soy una IA y estoy para ayudarte…')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Falsos positivos \(0\)/ }));
+    expect(screen.queryByText('Soy una IA y estoy para ayudarte…')).not.toBeInTheDocument();
+    expect(screen.getByText('Ningún evento cargado coincide con el filtro elegido.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /OOC \(1\)/ }));
+    expect(screen.getByText('Soy una IA y estoy para ayudarte…')).toBeInTheDocument();
+  });
+
+  it('permite elegir categorías bloqueadas del sidecar con las obligatorias fijas', async () => {
+    const user = userEvent.setup();
+    const { calls } = installPersonaApi();
+    renderPersona();
+
+    await user.selectOptions(await screen.findByLabelText('Perfil'), 'lucia');
+    expect(screen.getByLabelText('Alto riesgo (obligatoria)')).toBeDisabled();
+    expect(screen.getByLabelText('Alto riesgo (obligatoria)')).toBeChecked();
+    expect(screen.getByLabelText('Suplantación de tercero (obligatoria)')).toBeChecked();
+    const save = screen.getByRole('button', { name: 'Guardar sidecar del perfil' });
+    expect(save).toBeDisabled();
+    await user.click(screen.getByLabelText('Error de herramienta'));
+    expect(save).toBeEnabled();
+    await user.click(save);
+
+    const put = calls.find(call => call.method === 'PUT' && call.path === '/api/v1/persona/profiles/lucia/sidecar');
+    expect(put?.body.sidecar.guard.blockedCategories).toEqual(expect.arrayContaining([
+      'tool_error', 'third_party_impersonation', 'high_stakes'
+    ]));
+  });
+
+  it('muestra el nombre del contacto en los overrides guardados', async () => {
+    const user = userEvent.setup();
+    installPersonaApi({
+      items: policyItems({ 'persona.overrides.contact.enabled': { value: true } })
+    });
+    renderPersona();
+
+    const contactInput = await screen.findByLabelText('ID de contacto (UUID)');
+    await waitFor(() => expect(contactInput).not.toBeDisabled());
+    await user.type(contactInput, '33333333-3333-4333-8333-333333333333');
+    expect(await screen.findByText('Contacto: Cliente Demo')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Estrictez para el contacto'), 'high');
+    await user.type(screen.getByLabelText('Nota del override'), 'Cliente preferente');
+    await user.click(screen.getByRole('button', { name: 'Guardar override' }));
+
+    expect(await screen.findByText('Cliente preferente')).toBeInTheDocument();
+    const item = screen.getByText('Cliente preferente').closest('li');
+    expect(item?.textContent).toContain('Cliente Demo');
+  });
+
   it('muestra solo el aviso de permisos a sesiones sin admin:write', async () => {
     const { calls } = installPersonaApi({ canManage: false });
     renderPersona();

@@ -4875,3 +4875,36 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
 - **Siguiente paso exacto**: calibración en sombra con tráfico real cuando el
   operador active persona+guardia; en código, no hay fase pendiente definida
   (audio/TTS/video requiere spec/ADR nueva).
+
+## P7 persona virtual: auditoría de la página Persona y mejoras UI (2026-12-17)
+
+- **Unidad**: auditoría de `/inbox/persona` solicitada por el operador («tiene
+  mucha información»); evidencia en `docs/P7-AUDITORIA-PERSONA-UI.md`.
+- **Hallazgos**: columna única sin índice ni búsqueda; clave técnica visible en
+  cada fila (ruido); métricas de guardia duplicadas entre la consola (10
+  contadores) y la analítica; eventos limitados a los primeros 20 sin filtro
+  ni uso del `nextCursor`; sidecar plano de 19 campos sin dirty-check (reset
+  silencioso al cambiar de perfil); `blockedCategories` solo por API (límite
+  P5); overrides mostraban solo UUID y no se podían eliminar con el gate
+  apagado; tabla diaria de hasta 90 filas siempre visible; modal de preset sin
+  Escape. Se conservaron: barra de guardado sticky, guarda de borrador,
+  conflictos 409, errores 422 por campo y RBAC `admin:write`.
+- **Implementado** (solo `apps/panel`): índice ancla fijo con conteo de FP;
+  buscador de política (etiqueta/clave/tema, sin acentos) + «Solo cambios»;
+  clave técnica al `title` de la etiqueta; consola con FP/latencia/retención y
+  enlace a analítica; eventos con filtros Todos/OOC/FP y «Mostrar más» con
+  cursor deduplicado; sidecar en fieldsets (Identidad/Voz/Guardia/Respaldos)
+  con indicador de cambios, confirmación al cambiar de perfil, guardar
+  deshabilitado sin cambios y checkboxes de categorías bloqueadas (hard safety
+  fija; vacío = todas); overrides con nombre de contacto y borrado permitido
+  con gate apagado; conteos de memoria en el encabezado; evolución diaria en
+  `<details>`; Escape cierra el preset. IDs de sección para las anclas.
+- **Descartado/diferido**: tabs por sección (perderían estados locales),
+  acordeones en grupos de política (ocultarían errores 422), selector de
+  perfil en la consola y selector de versión en sidecar (extensión menor).
+- **Verificación**: Panel `npm run check` (19 tests de `PersonaPage`, 4 nuevos;
+  build Vite); Gateway `npm run check` exit 0 con 725 tests; panel local
+  reconstruido y recreado solo, bundle nuevo servido y `/inbox/persona` 200.
+  Sin cambios en Brain/Gateway/contratos ni en `zer0x-a1`.
+- **Siguiente paso exacto**: desplegar el panel en `zer0x-a1` cuando el
+  operador lo pida; calibración en sombra sigue como procedimiento operativo.

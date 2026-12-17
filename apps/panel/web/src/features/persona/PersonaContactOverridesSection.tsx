@@ -55,6 +55,8 @@ export function PersonaContactOverridesSection({ canManage, overridesEnabled }: 
       return candidate.contactId ? [[candidate.contactId, candidate.displayName ?? candidate.contactId] as const] : [];
     })
   ).entries());
+  const nameByContactId = new Map(options);
+  const selectedContactName = nameByContactId.get(contactId.trim());
 
   function applyResponse(result: PersonaContactOverridesResponse) {
     queryClient.setQueryData(['persona', 'contact-overrides'], result);
@@ -152,7 +154,7 @@ export function PersonaContactOverridesSection({ canManage, overridesEnabled }: 
   const pending = saveMutation.isPending || deleteMutation.isPending;
 
   return (
-    <section className="system-section" aria-labelledby="persona-contact-overrides-title">
+    <section className="system-section" id="persona-overrides" aria-labelledby="persona-contact-overrides-title">
       <div className="system-section-heading">
         <div>
           <p className="eyebrow"><SlidersHorizontal aria-hidden="true" size={13} /> Overrides por contacto</p>
@@ -194,6 +196,7 @@ export function PersonaContactOverridesSection({ canManage, overridesEnabled }: 
               <datalist id="persona-contact-options">
                 {options.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </datalist>
+              {selectedContactName && <span className="settings-hint">Contacto: {selectedContactName}</span>}
             </div>
           </div>
           <div className="settings-row">
@@ -252,14 +255,15 @@ export function PersonaContactOverridesSection({ canManage, overridesEnabled }: 
           {items.map(item => (
             <li className="guard-event" key={item.contactId}>
               <div className="guard-event-head">
-                <strong>Contacto {item.contactId.slice(0, 8)}…</strong>
+                <strong>{nameByContactId.get(item.contactId) ?? `Contacto ${item.contactId.slice(0, 8)}…`}</strong>
                 <code className="guard-rule">{item.contactId}</code>
                 <span className="guard-tag">Estrictez: {item.guardStrictness ? strictnessLabel(item.guardStrictness) : 'Heredar'}</span>
                 <span className="guard-tag">Divulgación: {item.disclosure ? disclosureLabel(item.disclosure) : 'Heredar'}</span>
                 <button className="system-secondary-button" type="button" onClick={() => editOverride(item)}
                   disabled={pending || !overridesEnabled}>Editar</button>
                 <button className="system-secondary-button" type="button" onClick={() => removeOverride(item)}
-                  disabled={pending || !overridesEnabled}>
+                  disabled={pending}
+                  title={overridesEnabled ? undefined : 'Eliminar funciona aunque los overrides estén desactivados.'}>
                   <Trash2 aria-hidden="true" size={13} /> Eliminar override
                 </button>
               </div>
