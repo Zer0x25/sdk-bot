@@ -5,6 +5,13 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.17.1](https://github.com/Zer0x25/sdk-bot/compare/v0.17.0...v0.17.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **docker:** run Debian security upgrade as final gateway layer ([1620893](https://github.com/Zer0x25/sdk-bot/commit/1620893f373d6b99b9c014b67445ef11ebad4e2c))
+
 ## [0.17.0](https://github.com/Zer0x25/sdk-bot/compare/v0.16.0...v0.17.0) (2026-12-17)
 
 
