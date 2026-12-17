@@ -32,9 +32,6 @@ RUN cc -O2 -std=c17 -Wall -Wextra -Werror /build/reset-wipe-linux.c -o /reset-wi
 
 FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS runtime
 
-# Base actualizada a los paquetes de seguridad vigentes de Debian (M5/Trivy).
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /app
 COPY packages/contracts /app/packages/contracts
 COPY apps/gateway apps/gateway
@@ -48,6 +45,13 @@ RUN command -v flock \
     && [ "$(stat -c %a /usr/local/libexec/sdk-bot/reset-wipe-linux)" = "555" ] \
     && [ "$(stat -c %u /usr/local/libexec/sdk-bot/reset-wipe-linux)" = "0" ] \
     && mkdir -p /app/brain /app/gateway
+
+# Base actualizada a los paquetes de seguridad vigentes de Debian (M5/Trivy).
+# AL FINAL del stage a propósito: como capa primera, la caché de buildx la
+# restauraba de ejecuciones anteriores a que Debian publicara un fix
+# (CVE-2026-150246 en login/passwd, run #13) y el upgrade nunca se re-ejecutaba.
+# Tras los COPY de código, cada release invalida esta capa y apt ve el repo actual.
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app/apps/gateway
 CMD ["node", "index.js"]
