@@ -5,6 +5,25 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.16.0](https://github.com/Zer0x25/sdk-bot/compare/v0.15.0...v0.16.0) (2026-12-17)
+
+
+### Features
+
+* **persona:** add account wiki proposals and memory curation ([aca9252](https://github.com/Zer0x25/sdk-bot/commit/aca925215160f15f51d467ced7c8193c4e380e44))
+* **persona:** add profile sidecar overrides and analytics ([2230200](https://github.com/Zer0x25/sdk-bot/commit/22302002ff65499054d0d1e68d824ef1880b00ea))
+* **persona:** add runtime persona policy and panel controls ([a0a0ac1](https://github.com/Zer0x25/sdk-bot/commit/a0a0ac1cfdd2fcaf6e6a573ea8bd853782451c06))
+* **persona:** add shadow OOC guard with events and panel console ([57f3405](https://github.com/Zer0x25/sdk-bot/commit/57f340592e08b887dfe777e339ac175ddc16fa83))
+* **persona:** calibrate OOC guard with persona-eval-v1 ([e4881fb](https://github.com/Zer0x25/sdk-bot/commit/e4881fb751c43da20ef4ec60f7c141c69019bc01))
+* **persona:** enforce guard regeneration fallback and handoff ([e796344](https://github.com/Zer0x25/sdk-bot/commit/e79634400ef7faef6b81955783864fad650456be))
+
+
+### Bug Fixes
+
+* **brain:** sembrar solo proveedores con clave legacy configurada ([b41d24c](https://github.com/Zer0x25/sdk-bot/commit/b41d24c47a7a26d2a2f393311aef7c55fa439295))
+* **brain:** sembrar solo proveedores con clave legacy configurada ([480813f](https://github.com/Zer0x25/sdk-bot/commit/480813ffba0075be68d51cc3a893263e52f405f9))
+* **termux:** reconcile dead same-boot locks ([4e299ec](https://github.com/Zer0x25/sdk-bot/commit/4e299ecf829c05f4a0bdc756bb3b3ffb1dd96dd7))
+
 ## [0.15.0](https://github.com/Zer0x25/sdk-bot/compare/v0.14.1...v0.15.0) (2026-12-15)
 
 
