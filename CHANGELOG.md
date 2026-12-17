@@ -5,6 +5,16 @@ based on [Conventional Commits](https://www.conventionalcommits.org/) and this
 file is maintained automatically by
 [release-please](https://github.com/googleapis/release-please).
 
+## [0.17.0](https://github.com/Zer0x25/sdk-bot/compare/v0.16.0...v0.17.0) (2026-12-17)
+
+
+### Features
+
+* **config:** make startup keys hot and guide restarts in settings UI ([840af84](https://github.com/Zer0x25/sdk-bot/commit/840af847b8d7051afb2f1aa5485afcc47f404301))
+* **panel:** add Persona tabs accordions and profile version selectors ([e6e683c](https://github.com/Zer0x25/sdk-bot/commit/e6e683cefa4f06b1ca89dcb20a8d718eb10d93b9))
+* **panel:** audit and improve Persona page navigation and density ([edac23a](https://github.com/Zer0x25/sdk-bot/commit/edac23ad31cfe82c92326d41ef2b8f67531bc807))
+* **persona:** migrate Brain sampling and style to runtime policy ([7a8ce19](https://github.com/Zer0x25/sdk-bot/commit/7a8ce19be25e59850418eb875b2f601321372bf6))
+
 ## [0.16.0](https://github.com/Zer0x25/sdk-bot/compare/v0.15.0...v0.16.0) (2026-12-17)
 
 
