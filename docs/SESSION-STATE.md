@@ -4908,3 +4908,41 @@ Se actualizaron los locks de raíz, Gateway y Panel y se fijó `undici` del Gate
   Sin cambios en Brain/Gateway/contratos ni en `zer0x-a1`.
 - **Siguiente paso exacto**: desplegar el panel en `zer0x-a1` cuando el
   operador lo pida; calibración en sombra sigue como procedimiento operativo.
+
+## P8: variables en caliente y guía de reinicio (2026-12-17)
+
+- **Unidad**: a petición del operador — semillar al inicio solo lo necesario,
+  el resto en caliente; y en lo que exige reinicio, que la UI guíe. Evidencia e
+  inventario clasificado en `docs/P8-VARIABLES-EN-CALIENTE-Y-REINICIO.md`.
+- **Hallazgo**: las 16 claves `restartRequired` del registro del Gateway
+  (concurrencia, 9 de precarga, 3 de pairing, 3 de STT) en su mayoría ni
+  siquiera respetaban el runtime store: consumidores con constantes al importar
+  o `num()` de tuning (entorno/tuning cacheado). Cambiarlas en el panel no
+  surtía efecto ni tras reiniciar. Además la UI decía «temporales/se pierden al
+  reiniciar», obsoleto desde ADR-008.
+- **Tema 1 (caliente)**: `configRegistry` expone `getConfigValue` y snapshot de
+  arranque; las 16 claves pasan a `restartRequired: false`. Consumidores
+  migrados a lectura por uso: `aiQueue` (cupo por pump), precarga de
+  `messageHandler` (por evento), `chatStore` (getters + limpieza reprogramable
+  con mínimo 1 s) cableado en `runtime.js`, TTLs de pairing con overrides de
+  tests, cliente STT y adapters WA/TG (topes por llamada). La semilla de
+  arranque queda solo para lo estructural (puertos, rutas, secretos, locks,
+  canales, interruptores de despliegue); persona ya era caliente (semilla solo
+  inicial). Tunables legacy del Brain fuera de persona quedan clasificados
+  como semilla con ruta de migración al catálogo.
+- **Tema 2 (guía)**: contrato `ConfigItem.pendingRestart` (snapshot de arranque
+  vs. efectivo); Ajustes muestra badge «Pendiente de reinicio» por fila, banner
+  con claves afectadas, pasos y botón «Reiniciar Gateway» (confirmación vía
+  `POST /restart` de Sistema), aviso en la barra de guardado
+  («N requiere(n) reinicio»), presets que ya no omiten claves de reinicio, y
+  razón de candado por entorno con el procedimiento completo (quitar la
+  variable del despliegue, guardar aquí, reiniciar). Corregidos los textos
+  obsoletos de temporalidad (store durable).
+- **Verificación**: contratos 28 + `npm ci` en gateway/panel; focalizados
+  Gateway 103/103; `configRegistry.test` 38/38 (2 nuevos: claves calientes sin
+  pending y PATCH reflejado en `getConfigValue`/pool); Panel `npm run check`
+  exit 0 (178 tests, 1 nuevo de banner/reinicio y ajustes de semántica);
+  Gateway `npm run check` exit 0 con **727 tests**.
+- **Siguiente paso exacto**: commit local de la unidad; despliegue en
+  `zer0x-a1` y push cuando el operador lo pida. Calibración en sombra de
+  persona sigue como procedimiento operativo.

@@ -1183,6 +1183,7 @@ export interface components {
                 label: string;
                 value: string;
             }[];
+            pendingRestart?: boolean;
             restartRequired: boolean;
             source: components["schemas"]["ConfigSource"];
             unit?: string;

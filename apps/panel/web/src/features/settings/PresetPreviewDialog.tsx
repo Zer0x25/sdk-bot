@@ -24,7 +24,7 @@ function applyableDraft(draft: Record<string, ConfigValue>, items: ConfigItem[])
   const byKey = new Map(items.map(item => [item.key, item]));
   return Object.entries(draft).flatMap(([key, value]) => {
     const item = byKey.get(key);
-    if (!item || item.restartRequired || item.source === 'env' || item.value === value) return [];
+    if (!item || item.source === 'env' || item.value === value) return [];
     return [{ key, from: item.value, to: value }];
   });
 }

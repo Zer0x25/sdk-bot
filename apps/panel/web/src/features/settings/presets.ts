@@ -16,8 +16,9 @@ interface BuiltinPreset extends Preset {
 }
 
 /**
- * Presets tocan solo claves sin reinicio. "Personalizado" no fija valores:
- * representa cualquier combinación hecha a mano desde la tabla.
+ * Presets tocan solo claves editables (las anuladas por entorno quedan fuera).
+ * Las restartRequired se incluyen: quedan guardadas y pendientes de reinicio.
+ * "Personalizado" no fija valores: representa cualquier combinación manual.
  */
 export const PRESETS: BuiltinPreset[] = [
   {
@@ -97,7 +98,8 @@ function itemMap(items: ConfigItem[]) {
 
 /**
  * Separa lo que el preset cambiaría de lo que no puede tocar. El entorno
- * siempre gana y las claves con reinicio no se pueden aplicar en vivo.
+ * siempre gana; las claves con reinicio se aplican y quedan pendientes de
+ * reiniciar (omittedRestart se conserva en el contrato del preview).
  */
 export function presetPreview(preset: Preset, config: ConfigResponse): PresetPreview {
   const preview: PresetPreview = { changes: [], unchanged: [], omittedEnv: [], omittedRestart: [], missing: [] };
@@ -106,7 +108,6 @@ export function presetPreview(preset: Preset, config: ConfigResponse): PresetPre
     const item = items.get(key);
     if (!item) { preview.missing.push(key); continue; }
     if (item.source === 'env') { preview.omittedEnv.push(key); continue; }
-    if (item.restartRequired) { preview.omittedRestart.push(key); continue; }
     if (item.value === to) {
       // El estado activo del preset ignora valores anulados por entorno: si no
       // se pueden escribir, no cuentan. Aquí `env` ya salió en la rama previa.
@@ -120,7 +121,7 @@ export function presetPreview(preset: Preset, config: ConfigResponse): PresetPre
 
 /**
  * Actualizaciones reales del preset, listas para PATCH. No incluye claves ya
- * iguales, anuladas por entorno ni pendientes de reinicio.
+ * iguales ni anuladas por entorno; las de reinicio quedan pendientes de aplicar.
  */
 export function updatesForPreset(preset: Preset, config: ConfigResponse) {
   return presetPreview(preset, config).changes.map(change => ({ key: change.key, value: change.to }));

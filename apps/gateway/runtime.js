@@ -25,11 +25,14 @@ const WhatsappAdapter = require('./adapters/whatsappAdapter');
 const TelegramAdapter = require('./adapters/telegramAdapter');
 const { createWhatsappPairingCallbacks } = require('./services/whatsappPairing');
 
+const { getConfigValue } = require('./services/configRegistry');
+// Límites de precarga leídos en caliente: un PATCH en runtime aplica sin
+// reiniciar (los topes se resuelven en cada pasada del store).
 chatStore.configure({
-    maxPerChat: Number(process.env.GATEWAY_PRELOAD_MAX_PER_CHAT) || 200,
-    chatTtlMs: Number(process.env.GATEWAY_PRELOAD_CHAT_TTL_MS) || 30 * 60 * 1000,
+    maxPerChat: () => getConfigValue('GATEWAY_PRELOAD_MAX_PER_CHAT', 200),
+    chatTtlMs: () => getConfigValue('GATEWAY_PRELOAD_CHAT_TTL_MS', 30 * 60 * 1000),
 });
-const chatCleanup = chatStore.startCleanup(Number(process.env.GATEWAY_PRELOAD_CLEANUP_MS) || 10 * 60 * 1000);
+const chatCleanup = chatStore.startCleanup(() => getConfigValue('GATEWAY_PRELOAD_CLEANUP_MS', 10 * 60 * 1000));
 
 const log = cat('CORE');
 const logError = cat('ERROR');
@@ -423,7 +426,8 @@ function start(journal, instance) {
         (enabledChannels.has('whatsapp') && channels.whatsapp.connection === 'open') ||
         (enabledChannels.has('telegram') && channels.telegram.connection === 'open'));
     const broadcastInterval = setInterval(() => { void broadcastService.tick(); }, 10 * 1000).unref();
-    for (const timer of [chatCleanup, replayInterval, broadcastInterval]) {
+    lifecycle.registerTimer(() => chatCleanup.stop());
+    for (const timer of [replayInterval, broadcastInterval]) {
         lifecycle.registerTimer(() => clearInterval(timer));
     }
 }

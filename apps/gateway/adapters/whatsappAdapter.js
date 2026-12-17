@@ -16,7 +16,8 @@ const { createWhatsappCapture, socketIdentity, individualJid, unwrap, acceptedOu
 const { createWhatsappTranscription } = require('../services/conversations/whatsappTranscription');
 const internalBus = require('../services/internalBus');
 const { getSettingsDB, saveSettingsDB } = require('../services/db');
-const { transcribeAudio, MAX_AUDIO_BYTES } = require('../services/stt');
+const { transcribeAudio, maxAudioBytes } = require('../services/stt');
+const { getConfigValue } = require('../services/configRegistry');
 const { recordAudio } = require('../services/audioRouting');
 const { num } = require('../tuning');
 const { gatewayStatePath } = require('../lib/repoPaths');
@@ -694,7 +695,7 @@ class WhatsappAdapter extends ChannelAdapter {
         const messageId = observation?.result.message.id;
         if (!audio || this.sock !== sock) return;
         const seconds = Number(audio.seconds) || 0;
-        const maxSeconds = num('STT_MAX_SECONDS', 120);
+        const maxSeconds = getConfigValue('STT_MAX_SECONDS', 120);
         if (seconds > maxSeconds) {
             await this.transcriptions?.skip(messageId);
             if (this.sock === sock) await this.sendMessage(`whatsapp:${metadata.remoteJid}`,
@@ -717,12 +718,12 @@ class WhatsappAdapter extends ChannelAdapter {
                     for await (const chunk of media) {
                         controller.signal.throwIfAborted();
                         bytes += chunk.length;
-                        if (bytes > MAX_AUDIO_BYTES) throw new Error('Audio exceeds limit');
+                        if (bytes > maxAudioBytes()) throw new Error('Audio exceeds limit');
                         chunks.push(chunk);
                     }
                     buffer = Buffer.concat(chunks);
                 }
-                if (!buffer?.length || buffer.length > MAX_AUDIO_BYTES) throw new Error('Invalid audio size');
+                if (!buffer?.length || buffer.length > maxAudioBytes()) throw new Error('Invalid audio size');
             } finally { if (!Buffer.isBuffer(media)) media?.destroy?.(); }
             if (this.sock !== sock) return;
             const mime = (audio.mimetype || 'audio/ogg').split(';')[0].trim() || 'audio/ogg';
@@ -758,10 +759,11 @@ class WhatsappAdapter extends ChannelAdapter {
         const messageId = observation?.result.message.id;
         if (!audio || !this.transcriptions || this.sock !== sock) return;
         if (num('AUDIO_STT_ENABLED', 0) !== 1) return;
-        if ((Number(audio.seconds) || 0) > num('STT_MAX_SECONDS', 120)) {
+        const maxSeconds = getConfigValue('STT_MAX_SECONDS', 120);
+        if ((Number(audio.seconds) || 0) > maxSeconds) {
             await this.transcriptions.skip(messageId);
             if (this.sock === sock) await this.sendMessage(`whatsapp:${metadata.remoteJid}`,
-                `🎤 Audio muy largo (${Number(audio.seconds)}s). Máximo ${num('STT_MAX_SECONDS', 120)}s por ahora.`).catch(() => {});
+                `🎤 Audio muy largo (${Number(audio.seconds)}s). Máximo ${maxSeconds}s por ahora.`).catch(() => {});
             return;
         }
         const remoteJid = metadata.remoteJid;
@@ -781,12 +783,12 @@ class WhatsappAdapter extends ChannelAdapter {
                         for await (const chunk of media) {
                             signal.throwIfAborted();
                             bytes += chunk.length;
-                            if (bytes > MAX_AUDIO_BYTES) throw new Error('Audio exceeds limit');
+                            if (bytes > maxAudioBytes()) throw new Error('Audio exceeds limit');
                             chunks.push(chunk);
                         }
                         buffer = Buffer.concat(chunks);
                     }
-                    if (!buffer?.length || buffer.length > MAX_AUDIO_BYTES) throw new Error('Invalid audio size');
+                    if (!buffer?.length || buffer.length > maxAudioBytes()) throw new Error('Invalid audio size');
                 } finally { if (!Buffer.isBuffer(media)) media?.destroy(); }
                 const ext = (audio.mimetype || '').includes('mp4') ? 'm4a' : 'ogg';
                 return await this.transcribe(buffer, `wa-audio.${ext}`, { language: 'es', signal });

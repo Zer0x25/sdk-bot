@@ -8,6 +8,7 @@ export interface ConfigItem {
   value: ConfigValue;
   source: ConfigSource;
   restartRequired: boolean;
+  pendingRestart?: boolean;
   defaultValue?: ConfigValue;
   min?: number;
   max?: number;

@@ -9,11 +9,13 @@ const {
     MAX_AUDIT_ITEMS,
     getConfig,
     getEffectiveSnapshot,
+    getConfigValue,
     patchConfig,
     getAuditLog,
     _reset,
     _getEffective,
 } = require('../services/configRegistry');
+const { poolStats } = require('../services/aiQueue');
 const { getAdaptiveDebounceMs } = require('../services/pipeline');
 const { splitIntoHumanBubbles } = require('../services/humanSim');
 const { resolveCleanupIntervalMs } = require('../handlers/messageHandler');
@@ -74,6 +76,35 @@ test('config and audit responses satisfy the shared v1 contracts', () => {
 
     const audit = validate('ConfigAuditResponse', getAuditLog());
     assert.equal(audit.valid, true, JSON.stringify(audit.errors));
+});
+
+test('P8: las claves antes restartRequired ahora aplican en caliente y sin pendingRestart', () => {
+    const formerlyRestarted = [
+        'GATEWAY_AI_MAX_CONCURRENCY',
+        'GATEWAY_PRELOAD_ENABLED', 'GATEWAY_PRELOAD_TTL_MS', 'GATEWAY_PRELOAD_ONLY_DIRECT',
+        'GATEWAY_PRELOAD_SOURCE', 'GATEWAY_PRELOAD_MAX_MESSAGES', 'GATEWAY_PRELOAD_MAX_TOKENS',
+        'GATEWAY_PRELOAD_MAX_PER_CHAT', 'GATEWAY_PRELOAD_CHAT_TTL_MS', 'GATEWAY_PRELOAD_CLEANUP_MS',
+        'GATEWAY_QR_TTL_MS', 'GATEWAY_PAIRING_CODE_TTL_MS', 'GATEWAY_PAIRING_CODE_TIMEOUT_MS',
+        'STT_TIMEOUT_MS', 'STT_MAX_SECONDS', 'STT_MAX_UPLOAD_BYTES'
+    ];
+    for (const key of formerlyRestarted) {
+        const item = getConfig().items.find(entry => entry.key === key);
+        assert.equal(item.restartRequired, false, key);
+        assert.equal(item.pendingRestart, false, key);
+    }
+});
+
+test('P8: getConfigValue y el pool de IA reflejan un PATCH en runtime sin reiniciar', () => {
+    patchConfig({
+        expectedVersion: 1,
+        updates: [
+            { key: 'STT_TIMEOUT_MS', value: 12345 },
+            { key: 'GATEWAY_AI_MAX_CONCURRENCY', value: 7 }
+        ]
+    }, ctx());
+    assert.equal(getConfigValue('STT_TIMEOUT_MS', 60000), 12345);
+    assert.equal(poolStats().max, 7);
+    assert.equal(getConfigValue('GATEWAY_CLAVE_INEXISTENTE', 'respaldo'), 'respaldo');
 });
 
 test('PATCH /config updates runtime values and increments version', () => {

@@ -662,6 +662,16 @@ Spec: [SPEC-PERSONA-VIRTUAL-V1.md](SPEC-PERSONA-VIRTUAL-V1.md). Decisión:
 
 - [x] U4a/U4b: tunables validados y pantalla de Ajustes con presets; ver
   [U4-CONFIGURACION-API](U4-CONFIGURACION-API.md).
+- [x] P8: variables de arranque vs. en caliente. Las 16 claves antes
+  `restartRequired` del registro del Gateway (concurrencia IA, precarga,
+  pairing/QR, STT) pasan a aplicarse en caliente migrando sus consumidores a
+  `getConfigValue`/snapshot por uso (varios ignoraban el runtime store vía
+  `num()`); el arranque siembra solo lo estructural. La UI guía el reinicio
+  cuando aplica: `pendingRestart` desde el snapshot de arranque, banner con
+  botón de reinicio seguro del Gateway, aviso en la barra de guardado, presets
+  que ya no descartan esas claves y razón de candado por entorno con el
+  procedimiento completo. Evidencia:
+  [P8-VARIABLES-EN-CALIENTE-Y-REINICIO.md](P8-VARIABLES-EN-CALIENTE-Y-REINICIO.md).
 - [x] U4-IA: registry con fallback legacy, persistencia privada atómica, adapter
   OpenAI-compatible, API `admin:write`, cascada y UI; ver
   [U4-IA-PROVEEDORES](U4-IA-PROVEEDORES.md). Los proveedores compatibles

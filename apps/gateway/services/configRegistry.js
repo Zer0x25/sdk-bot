@@ -8,8 +8,10 @@
  * Solo 48 claves de lista blanca (GATEWAY_* / STT_*). Nunca secretos (API keys).
  * Los cambios en runtime aplican a trabajos nuevos: cada consumidor toma un
  * snapshot inmutable con getEffectiveSnapshot() al iniciar su trabajo y lo
- * conserva durante todo ese trabajo. Las claves con restartRequired: true
- * se leen al arrancar el proceso y solo cambian tras reinicio.
+ * conserva durante todo ese trabajo, o lee el valor puntual con
+ * getConfigValue() en cada uso. Las claves marcadas restartRequired se leen
+ * solo al arrancar (hoy ninguna del registro); su diferencia contra el snapshot de
+ * arranque se publica como pendingRestart para guiar el reinicio en la UI.
  */
 
 const { str: tuningStr } = require('../tuning');
@@ -75,17 +77,17 @@ const SUPPORTED_KEYS = [
     { key: 'GATEWAY_TYPING_JITTER_MS', type: 'number', default: 1000, restartRequired: false, min: 0 },
     { key: 'GATEWAY_TYPING_TTL_MS', type: 'number', default: 5000, restartRequired: false, min: 0 },
     // AI concurrency
-    { key: 'GATEWAY_AI_MAX_CONCURRENCY', type: 'number', default: 3, restartRequired: true, min: 1 },
+    { key: 'GATEWAY_AI_MAX_CONCURRENCY', type: 'number', default: 3, restartRequired: false, min: 1 },
     // Preload
-    { key: 'GATEWAY_PRELOAD_ENABLED', type: 'boolean', default: false, restartRequired: true },
-    { key: 'GATEWAY_PRELOAD_TTL_MS', type: 'number', default: 180000, restartRequired: true, min: 0 },
-    { key: 'GATEWAY_PRELOAD_ONLY_DIRECT', type: 'boolean', default: true, restartRequired: true },
-    { key: 'GATEWAY_PRELOAD_SOURCE', type: 'string', default: 'baileys', restartRequired: true },
-    { key: 'GATEWAY_PRELOAD_MAX_MESSAGES', type: 'number', default: 25, restartRequired: true, min: 1 },
-    { key: 'GATEWAY_PRELOAD_MAX_TOKENS', type: 'number', default: 0, restartRequired: true, min: 0 },
-    { key: 'GATEWAY_PRELOAD_MAX_PER_CHAT', type: 'number', default: 200, restartRequired: true, min: 1 },
-    { key: 'GATEWAY_PRELOAD_CHAT_TTL_MS', type: 'number', default: 1800000, restartRequired: true, min: 0 },
-    { key: 'GATEWAY_PRELOAD_CLEANUP_MS', type: 'number', default: 600000, restartRequired: true, min: 0 },
+    { key: 'GATEWAY_PRELOAD_ENABLED', type: 'boolean', default: false, restartRequired: false },
+    { key: 'GATEWAY_PRELOAD_TTL_MS', type: 'number', default: 180000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_PRELOAD_ONLY_DIRECT', type: 'boolean', default: true, restartRequired: false },
+    { key: 'GATEWAY_PRELOAD_SOURCE', type: 'string', default: 'baileys', restartRequired: false },
+    { key: 'GATEWAY_PRELOAD_MAX_MESSAGES', type: 'number', default: 25, restartRequired: false, min: 1 },
+    { key: 'GATEWAY_PRELOAD_MAX_TOKENS', type: 'number', default: 0, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_PRELOAD_MAX_PER_CHAT', type: 'number', default: 200, restartRequired: false, min: 1 },
+    { key: 'GATEWAY_PRELOAD_CHAT_TTL_MS', type: 'number', default: 1800000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_PRELOAD_CLEANUP_MS', type: 'number', default: 600000, restartRequired: false, min: 0 },
     // Presence / buffer
     { key: 'GATEWAY_PRESENCE_CLEANUP_INTERVAL_MS', type: 'number', default: 600000, restartRequired: false, min: MIN_PRESENCE_CLEANUP_INTERVAL_MS },
     { key: 'GATEWAY_PRESENCE_MAX_AGE_MS', type: 'number', default: 900000, restartRequired: false, min: 0 },
@@ -98,9 +100,9 @@ const SUPPORTED_KEYS = [
     { key: 'GATEWAY_PRESENCE_TRACK_DRAFT_GAP_MS', type: 'number', default: 120000, restartRequired: false, min: 0 },
     { key: 'GATEWAY_PRESENCE_TRACK_BURSTS_TAIL', type: 'number', default: 400, restartRequired: false, min: 10 },
     // QR / pairing
-    { key: 'GATEWAY_QR_TTL_MS', type: 'number', default: 140000, restartRequired: true, min: 0 },
-    { key: 'GATEWAY_PAIRING_CODE_TTL_MS', type: 'number', default: 180000, restartRequired: true, min: 0 },
-    { key: 'GATEWAY_PAIRING_CODE_TIMEOUT_MS', type: 'number', default: 20000, restartRequired: true, min: 0 },
+    { key: 'GATEWAY_QR_TTL_MS', type: 'number', default: 140000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_PAIRING_CODE_TTL_MS', type: 'number', default: 180000, restartRequired: false, min: 0 },
+    { key: 'GATEWAY_PAIRING_CODE_TIMEOUT_MS', type: 'number', default: 20000, restartRequired: false, min: 0 },
     // Admin / misc
     { key: 'GATEWAY_ADMIN_CMD_MAX_PER_MIN', type: 'number', default: 20, restartRequired: false, min: 1 },
     { key: 'GATEWAY_SAVE_DELAY_MS', type: 'number', default: 2000, restartRequired: false, min: 0 },
@@ -109,9 +111,9 @@ const SUPPORTED_KEYS = [
     { key: 'GATEWAY_BRAIN_ALERT_THROTTLE_MS', type: 'number', default: 900000, restartRequired: false, min: 0 },
     { key: 'GATEWAY_BROADCAST_CONFIRMATION_TTL_MS', type: 'number', default: 60000, restartRequired: false, min: 0 },
     // STT
-    { key: 'STT_TIMEOUT_MS', type: 'number', default: 60000, restartRequired: true, min: 0 },
-    { key: 'STT_MAX_SECONDS', type: 'number', default: 120, restartRequired: true, min: 1 },
-    { key: 'STT_MAX_UPLOAD_BYTES', type: 'number', default: 5242880, restartRequired: true, min: 1 },
+    { key: 'STT_TIMEOUT_MS', type: 'number', default: 60000, restartRequired: false, min: 0 },
+    { key: 'STT_MAX_SECONDS', type: 'number', default: 120, restartRequired: false, min: 1 },
+    { key: 'STT_MAX_UPLOAD_BYTES', type: 'number', default: 5242880, restartRequired: false, min: 1 },
 ];
 
 // ---------------------------------------------------------------------------
@@ -126,6 +128,12 @@ for (const [key, value] of Object.entries(_persisted.overrides)) {
 let _configVersion = _persisted.configVersion;
 /** @type {Array<{actorId: string, action: string, key: string, oldValue: any, newValue: any, timestamp: string, requestId: string}>} */
 const _auditLog = _persisted.audit.slice(-MAX_AUDIT_ITEMS);
+
+// Valores efectivos con los que arrancó este proceso (incluye overrides
+// persistidos). Una clave restartRequired cuyo valor efectivo difiera de este
+// snapshot está guardada pero aún no aplicada: pendingRestart.
+const _bootValues = {};
+for (const def of SUPPORTED_KEYS) _bootValues[def.key] = _getEffective(def.key).value;
 
 function _persist() {
     configStore.save({
@@ -209,6 +217,7 @@ function getConfig() {
             value,
             source,
             restartRequired: def.restartRequired,
+            pendingRestart: def.restartRequired && !Object.is(value, _bootValues[def.key]),
             ...configCatalog[def.key],
             defaultValue: def.default,
             ...(def.min === undefined ? {} : { min: def.min }),
@@ -235,6 +244,21 @@ function getEffectiveSnapshot() {
         snap[def.key] = _getEffective(def.key).value;
     }
     return Object.freeze(snap);
+}
+
+/**
+ * Valor efectivo puntual de una clave soportada, leído en cada llamada.
+ * Los consumidores continuos (colas, TTLs, topes) deben usar esto en vez de
+ * constantes capturadas al importar el módulo, para que un PATCH en runtime
+ * aplique sin reiniciar.
+ * @param {string} key
+ * @param {any} [fallback]
+ * @returns {any}
+ */
+function getConfigValue(key, fallback) {
+    if (!SUPPORTED_KEYS.some(def => def.key === key)) return fallback;
+    const { value } = _getEffective(key);
+    return value === undefined ? fallback : value;
 }
 
 /**
@@ -366,6 +390,7 @@ function _reset() {
     _runtime.clear();
     _configVersion = 1;
     _auditLog.length = 0;
+    for (const def of SUPPORTED_KEYS) _bootValues[def.key] = _getEffective(def.key).value;
 }
 
 module.exports = {
@@ -375,6 +400,7 @@ module.exports = {
     MAX_AUDIT_ITEMS,
     getConfig,
     getEffectiveSnapshot,
+    getConfigValue,
     patchConfig,
     getAuditLog,
     _reset,

@@ -15,7 +15,7 @@ const path = require('path');
 const QRCode = require('qrcode');
 const { GATEWAY_STATE_DIR } = require('../lib/repoPaths');
 const { gatewayUnit, systemdUnitAction, systemctlArgv } = require('../lib/systemdScope');
-const { num } = require('../tuning');
+const { getConfigValue } = require('./configRegistry');
 const { errMsg, safeErrorLabel, cat } = require('./logger');
 
 /**
@@ -60,16 +60,27 @@ let pairingCodeValue = null;
 let pairingPhone = null;
 let pairingCodeRequestInProgress = false;
 let pairingCodeIssuedAt = 0;
-const QR_TTL_MS = num('GATEWAY_QR_TTL_MS', 140000);
+// TTLs leídos en caliente (getConfigValue): un PATCH en runtime aplica al
+// próximo QR/código emitido, sin reiniciar. Los overrides de tests tienen
+// prioridad para ventanas cortas deterministas.
+/** @type {number|null} */
+let qrTtlForTests = null;
+/** @type {number|null} */
+let pairingTimeoutForTests = null;
+function currentQrTtlMs() {
+    return qrTtlForTests ?? getConfigValue('GATEWAY_QR_TTL_MS', 140000);
+}
 // El código de 8 caracteres no tiene TTL en Baileys, pero rota al poco de
 // emitirse: tras esta ventana el panel avisa de que conviene pedir otro.
-const PAIRING_CODE_TTL_MS = num('GATEWAY_PAIRING_CODE_TTL_MS', 180000);
+function currentPairingCodeTtlMs() {
+    return getConfigValue('GATEWAY_PAIRING_CODE_TTL_MS', 180000);
+}
 // Techo para la promesa del código: si Baileys no responde (socket
 // recreándose, red caída) no dejar el flujo bloqueado para siempre.
-const PAIRING_CODE_TIMEOUT_MS = num('GATEWAY_PAIRING_CODE_TIMEOUT_MS', 20000);
-let pairingCodeTimeoutMs = PAIRING_CODE_TIMEOUT_MS;
+function currentPairingCodeTimeoutMs() {
+    return pairingTimeoutForTests ?? getConfigValue('GATEWAY_PAIRING_CODE_TIMEOUT_MS', 20000);
+}
 let qrExpiresAt = 0;
-let qrTtlMs = QR_TTL_MS;
 /** @type {any} */
 let qrExpiryTimer = null;
 /** @type {any} */
@@ -157,7 +168,7 @@ function hasActiveSession() {
 function pairingStatus() {
     if (pairingMethod === 'code') {
         const issuedAt = pairingCodeIssuedAt || null;
-        const expiresAt = pairingCodeIssuedAt ? pairingCodeIssuedAt + PAIRING_CODE_TTL_MS : null;
+        const expiresAt = pairingCodeIssuedAt ? pairingCodeIssuedAt + currentPairingCodeTtlMs() : null;
         return {
             active: true,
             method: 'code',
@@ -192,7 +203,7 @@ function clearPairingState() {
 function qrPayload() {
     const active = qrWindowOpen && !!lastQrDataUrl;
     return active
-        ? { qr: lastQrDataUrl, issuedAt: qrIssuedAt, expiresAt: qrExpiresAt || Date.now() + qrTtlMs, expired: false, session: hasActiveSession(), pairing: pairingStatus() }
+        ? { qr: lastQrDataUrl, issuedAt: qrIssuedAt, expiresAt: qrExpiresAt || Date.now() + currentQrTtlMs(), expired: false, session: hasActiveSession(), pairing: pairingStatus() }
         : { qr: null, issuedAt: null, expiresAt: null, expired: !qrWindowOpen, session: hasActiveSession(), pairing: pairingStatus() };
 }
 
@@ -210,7 +221,7 @@ function openQrWindow() {
     pairingCodeValue = null;
     pairingPhone = null;
     pairingCodeRequestInProgress = false;
-    qrExpiresAt = Date.now() + qrTtlMs;
+    qrExpiresAt = Date.now() + currentQrTtlMs();
     qrIssuedAt = Date.now();
     qrExpiryTimer = setTimeout(() => {
         qrWindowOpen = false;
@@ -220,7 +231,7 @@ function openQrWindow() {
         qrRefreshInProgress = false;
         if (pairingMethod === 'qr') clearPairingState();
         broadcastQrState();
-    }, qrTtlMs);
+    }, currentQrTtlMs());
     if (qrExpiryTimer.unref) qrExpiryTimer.unref();
 }
 
@@ -425,14 +436,15 @@ async function requestPairing(phone, retainCodeRequest = (_promise) => {}, sched
                 codePromise = Promise.resolve(activeSock.requestPairingCode(clean));
             }
             retainCodeRequest(codePromise);
+            const codeTimeoutMs = currentPairingCodeTimeoutMs();
             const code = await withTimeout(
                 codePromise,
-                pairingCodeTimeoutMs,
-                `WhatsApp no respondió al pedir el código (${Math.round(pairingCodeTimeoutMs / 1000)}s). Revisa la conexión e inténtalo de nuevo.`
+                codeTimeoutMs,
+                `WhatsApp no respondió al pedir el código (${Math.round(codeTimeoutMs / 1000)}s). Revisa la conexión e inténtalo de nuevo.`
             );
             pairingCodeValue = String(code);
             pairingCodeIssuedAt = Date.now();
-            return { success: true, brainUp, code: pairingCodeValue, issuedAt: pairingCodeIssuedAt, expiresAt: pairingCodeIssuedAt + PAIRING_CODE_TTL_MS };
+            return { success: true, brainUp, code: pairingCodeValue, issuedAt: pairingCodeIssuedAt, expiresAt: pairingCodeIssuedAt + currentPairingCodeTtlMs() };
         } catch (e) {
             clearPairingState();
             return { success: false, brainUp, message: `No se pudo pedir el código de enlace: ${errMsg(e)}` };
@@ -576,10 +588,10 @@ function resetInProgressForTests() {
     resetInProgress = false;
 }
 function setQrTtlForTests(ms) {
-    qrTtlMs = ms;
+    qrTtlForTests = ms;
 }
 function setPairingCodeTimeoutForTests(ms) {
-    pairingCodeTimeoutMs = ms;
+    pairingTimeoutForTests = ms;
 }
 function resetQrForTests() {
     qrWindowOpen = true;

@@ -2758,6 +2758,7 @@
         "value": { "$ref": "#/$defs/ConfigValue" },
         "source": { "$ref": "#/$defs/ConfigSource" },
         "restartRequired": { "type": "boolean" },
+        "pendingRestart": { "type": "boolean" },
         "defaultValue": { "$ref": "#/$defs/ConfigValue" },
         "min": { "type": "number" },
         "max": { "type": "number" },

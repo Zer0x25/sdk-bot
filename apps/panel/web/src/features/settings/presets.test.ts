@@ -30,7 +30,7 @@ describe('agrupación de la configuración', () => {
       .toEqual(['GATEWAY_TYPING_MS_PER_CHAR_MIN', 'GATEWAY_READ_DELAY_MIN_MS']);
   });
 
-  it('keeps dynamic enrichment out of the restart-required groups', () => {
+  it('treats restart-required keys as editable groups (pending restart after save)', () => {
     const groups = groupConfigItems([
       item('GATEWAY_TTL_ENRICHMENT_MS', 1),
       item('STT_TIMEOUT_MS', 1, 'tuning', true),
@@ -40,10 +40,10 @@ describe('agrupación de la configuración', () => {
       .toEqual(['GATEWAY_TTL_ENRICHMENT_MS']);
     const audioGroup = groups.find(group => group.label === 'Audio y transcripción');
     expect(audioGroup?.items.map(entry => entry.key)).toEqual(['STT_TIMEOUT_MS']);
-    expect(audioGroup?.readOnly).toBe(true);
+    expect(audioGroup?.readOnly).toBe(false);
     const advancedGroup = groups.find(group => group.label === 'Avanzado');
     expect(advancedGroup?.items.map(entry => entry.key)).toEqual(['GATEWAY_PRELOAD_ENABLED']);
-    expect(advancedGroup?.readOnly).toBe(true);
+    expect(advancedGroup?.readOnly).toBe(false);
   });
 });
 
@@ -108,12 +108,14 @@ describe('preview y aplicación de presets', () => {
       item('STT_TIMEOUT_MS', 1, 'tuning', true),
       item('GATEWAY_BUSY_PROB', 0.1, 'env')
     ];
+    // Las de reinicio sí combinan (editables, pendientes tras guardar); las
+    // anuladas por entorno y los valores iguales al efectivo no.
     expect(combinePresetWithDraft(preview, {
       STT_TIMEOUT_MS: 2,
       GATEWAY_BUSY_PROB: 0.2,
       GATEWAY_AFK_MIN_MS: 180000,
       GATEWAY_BUBBLE_MAX_CHARS: 220
-    }, items)).toEqual([]);
+    }, items)).toEqual([{ key: 'STT_TIMEOUT_MS', from: 1, to: 2 }]);
   });
 });
 

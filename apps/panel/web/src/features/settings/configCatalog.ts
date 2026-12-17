@@ -419,17 +419,23 @@ export function catalogForItem(item: ConfigItem): ConfigCatalogEntry {
 }
 
 export function isLocked(item: ConfigItem): boolean {
-  return item.restartRequired || item.source === 'env';
+  // Solo el entorno bloquea la edición en caliente: gana sobre cualquier
+  // override guardado. Las claves restartRequired son editables: se guardan
+  // y quedan pendingRestart hasta reiniciar el Gateway.
+  return item.source === 'env';
 }
 
 export function lockReason(item: ConfigItem): string {
   if (item.source === 'env') {
-    return 'El entorno anula este valor. Para cambiarlo, edita la variable de entorno y reinicia el Gateway.';
-  }
-  if (item.restartRequired) {
-    return 'Se lee al arrancar. Para cambiarlo, edita .env.tuning o la variable de entorno y reinicia el Gateway.';
+    return 'El entorno anula este valor (semilla de arranque). Para cambiarlo, quita o ajusta la variable en el entorno del despliegue, guarda aquí el valor deseado y reinicia el Gateway.';
   }
   return '';
+}
+
+export function pendingRestartReason(item: ConfigItem): string {
+  return item.pendingRestart
+    ? 'Guardado, pero aún no aplica: el proceso actual sigue con el valor anterior hasta reiniciar el Gateway.'
+    : '';
 }
 
 // ---------------------------------------------------------------------------

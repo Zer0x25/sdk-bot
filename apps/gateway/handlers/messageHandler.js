@@ -14,8 +14,7 @@ const { tryConfirm } = require('../services/broadcastService');
 const { tryCleanConfirm, completeCleanReset, isCleanResetExecuting } = require('../services/resetCleanFlow');
 const { cat, safeErrorLabel } = require('../services/logger');
 const chatStore = require('../store/chatStore'); // Opción C: store RAM de mensajes de Baileys (precarga web-like)
-const { num, str } = require('../tuning');
-const { getEffectiveSnapshot, MIN_PRESENCE_CLEANUP_INTERVAL_MS } = require('../services/configRegistry');
+const { getEffectiveSnapshot, getConfigValue, MIN_PRESENCE_CLEANUP_INTERVAL_MS } = require('../services/configRegistry');
 const { getChatHistory } = require('../services/brainService');
 const presenceTracker = require('../services/presenceTracker');
 
@@ -91,10 +90,18 @@ function clearConversationMappings(conversationId) {
 //   - 'brain': legacy, va al brain SQLite (solo lo que el bot respondió).
 // La precarga es SOLO señal: NO se inyecta en /chat (etapa 2 usa el contexto
 // COMPLETO del brain). El dedup por TTL evita recargas innecesarias.
-const PRELOAD_ENABLED = num('GATEWAY_PRELOAD_ENABLED', 0) === 1;
-const PRELOAD_TTL_MS = num('GATEWAY_PRELOAD_TTL_MS', 180000);       // 3 min: el precargo caliente dura esto antes de refrescar (tunable vía .env.tuning)
-const PRELOAD_ONLY_DIRECT = num('GATEWAY_PRELOAD_ONLY_DIRECT', 1) === 1; // solo chats 1-a-1 (no grupos) por defecto
-const PRELOAD_SOURCE = (str('GATEWAY_PRELOAD_SOURCE', 'baileys') || 'baileys').toLowerCase(); // 'baileys' | 'brain'
+// La precarga lee los valores efectivos en cada evento (getConfigValue):
+// un PATCH en runtime aplica sin reiniciar el Gateway.
+function preloadSettings() {
+    return {
+        enabled: getConfigValue('GATEWAY_PRELOAD_ENABLED', false) === true,
+        ttlMs: getConfigValue('GATEWAY_PRELOAD_TTL_MS', 180000),
+        onlyDirect: getConfigValue('GATEWAY_PRELOAD_ONLY_DIRECT', true) !== false,
+        source: String(getConfigValue('GATEWAY_PRELOAD_SOURCE', 'baileys') || 'baileys').toLowerCase(),
+        maxMessages: getConfigValue('GATEWAY_PRELOAD_MAX_MESSAGES', 25),
+        maxTokens: getConfigValue('GATEWAY_PRELOAD_MAX_TOKENS', 0)
+    };
+}
 // Límites de la "primera página" de la precarga (etapa 1, web-like). Son MENORES
 // que los de respuesta: la precarga es solo señal de intervención
 // (el bot "ya sabe de qué va" al abrir el chat) y NO se usa para contestar.
@@ -102,8 +109,6 @@ const PRELOAD_SOURCE = (str('GATEWAY_PRELOAD_SOURCE', 'baileys') || 'baileys').t
 // Precarga por CANTIDAD de mensajes (igual que el web, que pagina por mensajes
 // visibles, no por tokens). El tope de tokens se deja en 0: en la respuesta
 // (etapa 2) ya lo gobierna BRAIN_MEMORY_MAX_TOKENS.
-const PRELOAD_MAX_MESSAGES = num('GATEWAY_PRELOAD_MAX_MESSAGES', 25);
-const PRELOAD_MAX_TOKENS = num('GATEWAY_PRELOAD_MAX_TOKENS', 0);
 /** @type {Map<string, { history: Array<any>, cachedAt: number }>} */
 const preloadCache = new Map();
 
@@ -131,22 +136,23 @@ function isDirectJid(jid) {
  * @param {string} remoteJid
  */
 function preloadHistory(remoteJid) {
-    if (!PRELOAD_ENABLED) return;
-    if (PRELOAD_ONLY_DIRECT && !isDirectJid(remoteJid)) return;
+    const preload = preloadSettings();
+    if (!preload.enabled) return;
+    if (preload.onlyDirect && !isDirectJid(remoteJid)) return;
     const cached = preloadCache.get(remoteJid);
-    if (cached && (Date.now() - cached.cachedAt) < PRELOAD_TTL_MS) return; // ya caliente
+    if (cached && (Date.now() - cached.cachedAt) < preload.ttlMs) return; // ya caliente
     // Marcar inmediatamente para evitar descargas paralelas del mismo chat
     preloadCache.set(remoteJid, { history: cached ? cached.history : [], cachedAt: Date.now() });
 
-    if (PRELOAD_SOURCE === 'baileys') {
+    if (preload.source === 'baileys') {
         // Opción C: hilo real desde el store RAM de Baileys (on-demand, web-like).
-        const history = chatStore.getRecent(remoteJid, PRELOAD_MAX_MESSAGES);
+        const history = chatStore.getRecent(remoteJid, preload.maxMessages);
         preloadCache.set(remoteJid, { history, cachedAt: Date.now(), source: 'baileys' });
         logPresencia.info(`🔎 [PRECARGA] source=baileys msgs=${history.length}.`);
         return;
     }
     // Legacy: ir al brain por el historial de lo que el bot respondió.
-    trackHandlerWork(getChatHistory(remoteJid, { maxMessages: PRELOAD_MAX_MESSAGES, maxTokens: PRELOAD_MAX_TOKENS })
+    trackHandlerWork(getChatHistory(remoteJid, { maxMessages: preload.maxMessages, maxTokens: preload.maxTokens })
         .then(history => {
             if (!reset.signal.aborted) preloadCache.set(remoteJid, { history, cachedAt: Date.now(), source: 'brain' });
         })

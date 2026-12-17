@@ -887,6 +887,10 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .settings-custom-preset-delete { color: var(--danger); }
 .settings-custom-preset-empty { margin: 0; color: var(--muted); font-size: 10px; }
 .settings-ephemeral { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; margin-bottom: 14px; padding: 12px 14px; background: var(--surface-soft); }
+.settings-restart-banner { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--accent-strong); border-radius: 10px; margin-bottom: 14px; padding: 12px 14px; background: var(--surface); box-shadow: var(--shadow-card); }
+.settings-restart-banner p, .settings-restart-banner ol { margin: 4px 0 0; color: var(--ink-secondary); font-size: 11px; line-height: 1.5; }
+.settings-restart-banner ol { padding-left: 18px; }
+.settings-restart-banner .system-primary-button { flex: 0 0 auto; }
 .settings-ephemeral > svg { flex: 0 0 auto; margin-top: 2px; color: var(--accent-strong); }
 .settings-ephemeral strong { display: block; font-size: 11px; }
 .settings-ephemeral p { margin: 3px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }

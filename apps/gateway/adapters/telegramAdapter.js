@@ -8,6 +8,7 @@ const { updateTelegramMenu, classifyPollResponse } = require('../services/telegr
 const { transcribeAudio } = require('../services/stt');
 const { recordAudio } = require('../services/audioRouting');
 const { num } = require('../tuning');
+const { getConfigValue } = require('../services/configRegistry');
 const { cat, safeErrorLabel } = require('../services/logger');
 const { requestText, requestJson, failure, parseTelegramJson } = require('../services/telegramHttp');
 const { verifiedBotId, normalizeUpdates, createTelegramCapture, normalizeSentMessage, decimalId } = require('../services/conversations/telegramCapture');
@@ -484,7 +485,7 @@ class TelegramAdapter extends ChannelAdapter {
         const username = msg.from?.username;
         const fullName = username ? `${pushName} (@${username})` : pushName;
         const seconds = Number(voiceOrAudio.duration) || 0;
-        const maxSeconds = num('STT_MAX_SECONDS', 120);
+        const maxSeconds = getConfigValue('STT_MAX_SECONDS', 120);
         if (seconds > maxSeconds) {
             if (!current()) return;
             await abortable(Promise.resolve().then(() => this.sendMessage(`telegram:${tgChatId}`,
@@ -575,7 +576,7 @@ class TelegramAdapter extends ChannelAdapter {
 
         // Tope de duración (Telegram da `duration` en segundos).
         const seconds = Number(voiceOrAudio.duration) || 0;
-        const maxSeconds = num('STT_MAX_SECONDS', 120);
+        const maxSeconds = getConfigValue('STT_MAX_SECONDS', 120);
         if (seconds > maxSeconds) {
             log.warn(`🎤 Audio TG de ${seconds}s excede tope (${maxSeconds}s). Ignorado.`);
             await markFailed();
@@ -666,7 +667,7 @@ async function abortable(operation, signal) {
 }
 
 /** Descarga bytes con timeout explícito (ADR-004). */
-async function downloadBytes(url, signal, limit = num('STT_MAX_UPLOAD_BYTES', 5 * 1024 * 1024)) {
+async function downloadBytes(url, signal, limit = getConfigValue('STT_MAX_UPLOAD_BYTES', 5 * 1024 * 1024)) {
     const res = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]) });
     if (!res.ok) return null;
     const declared = Number(res.headers?.get?.('content-length'));

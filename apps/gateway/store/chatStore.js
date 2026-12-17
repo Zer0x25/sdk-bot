@@ -16,15 +16,24 @@
 const DEFAULT_MAX_PER_CHAT = 200;   // tope por chat en RAM (el web muestra menos, pero guardamos margen)
 const DEFAULT_CHAT_TTL_MS = 30 * 60 * 1000; // 30 min sin actividad -> evict
 
+/** @type {number|(() => number)} */
 let MAX_PER_CHAT = DEFAULT_MAX_PER_CHAT;
+/** @type {number|(() => number)} */
 let CHAT_TTL_MS = DEFAULT_CHAT_TTL_MS;
 
 // Map<jid, { msgs: Map<msgKey, msg>, lastTouch: number }>
 const store = new Map();
 
+function _resolve(value, fallback) {
+    const resolved = typeof value === 'function' ? value() : value;
+    return Number.isFinite(resolved) && resolved > 0 ? resolved : fallback;
+}
+
+// opts.maxPerChat / opts.chatTtlMs aceptan un número fijo o una función que
+// lo lee en cada uso: el runtime pasa getConfigValue para aplicar en caliente.
 function configure(opts = {}) {
-    if (opts.maxPerChat && opts.maxPerChat > 0) MAX_PER_CHAT = opts.maxPerChat;
-    if (opts.chatTtlMs && opts.chatTtlMs > 0) CHAT_TTL_MS = opts.chatTtlMs;
+    if (opts.maxPerChat && _resolve(opts.maxPerChat, 0) > 0) MAX_PER_CHAT = opts.maxPerChat;
+    if (opts.chatTtlMs && _resolve(opts.chatTtlMs, 0) > 0) CHAT_TTL_MS = opts.chatTtlMs;
 }
 
 function _entry(jid) {
@@ -104,25 +113,54 @@ function getRecent(jid, n = 25) {
 // Recortar cada chat al tope y evictar chats fríos.
 function _enforceCaps() {
     const now = Date.now();
+    const chatTtlMs = _resolve(CHAT_TTL_MS, DEFAULT_CHAT_TTL_MS);
+    const maxPerChat = _resolve(MAX_PER_CHAT, DEFAULT_MAX_PER_CHAT);
     for (const [jid, e] of store.entries()) {
-        if (now - e.lastTouch > CHAT_TTL_MS) {
+        if (now - e.lastTouch > chatTtlMs) {
             store.delete(jid);
             continue;
         }
-        if (e.msgs.size > MAX_PER_CHAT) {
+        if (e.msgs.size > maxPerChat) {
             const arr = Array.from(e.msgs.values())
                 .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-            const keep = arr.slice(-MAX_PER_CHAT);
+            const keep = arr.slice(-maxPerChat);
             e.msgs = new Map(keep.map(m => [m.timestamp + ':' + m.content, m]));
         }
     }
 }
 
-// Limpieza periódica (llamar desde index.js con un intervalo).
-function startCleanup(intervalMs = 10 * 60 * 1000) {
-    const t = setInterval(() => _enforceCaps(), intervalMs);
-    if (t.unref) t.unref();
-    return t;
+const DEFAULT_CLEANUP_MS = 10 * 60 * 1000;
+const MIN_CLEANUP_MS = 1000;
+
+// Limpieza periódica. Acepta un intervalo fijo o una función que lo lee en
+// cada ciclo (el runtime pasa getConfigValue): un cambio de
+// GATEWAY_PRELOAD_CLEANUP_MS aplica a la próxima pasada, sin reiniciar.
+// Devuelve un controlador con stop() (la cadena se reprograma tras cada pasada).
+function startCleanup(intervalMs = DEFAULT_CLEANUP_MS) {
+    let stopped = false;
+    /** @type {NodeJS.Timeout|null} */
+    let timer = null;
+    const nextDelay = () => Math.max(MIN_CLEANUP_MS, _resolve(
+        typeof intervalMs === 'function' ? intervalMs() : intervalMs,
+        DEFAULT_CLEANUP_MS
+    ));
+    const step = () => {
+        if (stopped) return;
+        _enforceCaps();
+        if (stopped) return;
+        timer = setTimeout(step, nextDelay());
+        if (timer.unref) timer.unref();
+    };
+    timer = setTimeout(step, nextDelay());
+    if (timer.unref) timer.unref();
+    return {
+        stop() {
+            stopped = true;
+            if (timer) clearTimeout(timer);
+            timer = null;
+        },
+        unref() {}
+    };
 }
 
 function size() {

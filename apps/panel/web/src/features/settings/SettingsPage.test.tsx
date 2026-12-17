@@ -46,7 +46,7 @@ function installApi(options: {
   envShadow?: boolean;
   conflictOnce?: boolean;
   refreshVersion?: number;
-  extraItems?: Array<{ key: string; min?: number; max?: number; integer?: boolean; atMostKey?: string; label?: string; source?: string }>;
+  extraItems?: Array<{ key: string; min?: number; max?: number; integer?: boolean; atMostKey?: string; label?: string; source?: string; pendingRestart?: boolean }>;
   auditItems?: Array<{ actorId: string; action: string; key: string; oldValue: unknown; newValue: unknown; timestamp: string; requestId: string }>;
 } = {}) {
     const calls: Array<{ path: string; method: string; body: unknown }> = [];
@@ -95,6 +95,7 @@ function installApi(options: {
         });
       }
       if (url.pathname === '/api/v1/config/audit') return jsonResponse({ items: options.auditItems ?? [] });
+      if (url.pathname === '/api/restart' && method === 'POST') return jsonResponse({ ok: true, success: true, message: 'Reiniciando' });
       return jsonResponse({ error: { code: 'NOT_FOUND', message: 'No encontrado', requestId: 'req-1' } }, 404);
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -576,25 +577,38 @@ describe('configuración en vivo (U2)', () => {
     await screen.findByLabelText('Probabilidad de pausa AFK');
 
     await user.click(screen.getByRole('button', { name: 'Solo lectura' }));
-    expect(screen.getByText('STT_TIMEOUT_MS')).toBeInTheDocument();
-    expect(screen.getByText('1 min')).toBeInTheDocument();
-    expect(screen.getAllByText(/Se lee al arrancar/).length).toBeGreaterThan(0);
+    expect(screen.getByText('GATEWAY_BUSY_PROB')).toBeInTheDocument();
+    expect(screen.getByText('El entorno anula este valor (semilla de arranque). Para cambiarlo, quita o ajusta la variable en el entorno del despliegue, guarda aquí el valor deseado y reinicia el Gateway.')).toBeInTheDocument();
+    expect(screen.queryByText('STT_TIMEOUT_MS')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Probabilidad de pausa AFK')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Anulados' }));
     expect(screen.getByText('GATEWAY_BUSY_PROB')).toBeInTheDocument();
     expect(screen.getByText('10 %')).toBeInTheDocument();
-    expect(screen.getByText('El entorno anula este valor. Para cambiarlo, edita la variable de entorno y reinicia el Gateway.')).toBeInTheDocument();
     expect(screen.queryByLabelText('Probabilidad de pausa AFK')).not.toBeInTheDocument();
   });
 
-  it('explains that live changes are temporary and copies a tuning fragment', async () => {
+  it('avisa de ajustes pendientes de reinicio y ofrece reiniciar el Gateway', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { calls } = installApi({ extraItems: [{ key: 'STT_TIMEOUT_MS', pendingRestart: true }] });
+    renderSettings();
+
+    expect(await screen.findByText('Cambios guardados que aún no aplican')).toBeInTheDocument();
+    expect(screen.getAllByText(/Timeout de transcripción/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Pendiente de reinicio').length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: /Reiniciar Gateway/ }));
+    expect(await screen.findByText(/Reinicio del Gateway lanzado/)).toBeInTheDocument();
+    expect(calls.some(call => call.method === 'POST' && call.path === '/api/restart')).toBe(true);
+  });
+
+  it('explains that live overrides are durable and copies a tuning fragment', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     installApi();
     renderSettings();
-    expect(await screen.findByText(/Los cambios en vivo son temporales/)).toBeInTheDocument();
+    expect(await screen.findByText(/Los overrides se guardan en el Gateway/)).toBeInTheDocument();
     const input = await screen.findByLabelText('Probabilidad de pausa AFK');
     await user.clear(input);
     await user.type(input, '50');

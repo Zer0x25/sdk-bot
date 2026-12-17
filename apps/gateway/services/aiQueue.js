@@ -1,11 +1,15 @@
 // @ts-check
 const { cat } = require('./logger');
-const { getEffectiveSnapshot } = require('./configRegistry');
+const { getConfigValue } = require('./configRegistry');
 
 const log = cat('AI');
 
-const _snap = getEffectiveSnapshot();
-const MAX_CONCURRENCY = _snap.GATEWAY_AI_MAX_CONCURRENCY ?? 3;
+// Leído en cada pump: un PATCH de GATEWAY_AI_MAX_CONCURRENCY aplica en
+// caliente a los trabajos en espera (los activos terminan con su cupo).
+function maxConcurrency() {
+    const value = getConfigValue('GATEWAY_AI_MAX_CONCURRENCY', 3);
+    return Number.isSafeInteger(value) && value >= 1 ? value : 3;
+}
 
 /**
  * 🎯 Pool de concurrencia global (B6/R7).
@@ -24,10 +28,11 @@ function enqueueAI(task) {
 }
 
 function pump() {
-    while (active < MAX_CONCURRENCY && queue.length > 0) {
+    const limit = maxConcurrency();
+    while (active < limit && queue.length > 0) {
         const { task, resolve, reject } = queue.shift();
         active += 1;
-        log.info(`🎯 [POOL AI] ${active}/${MAX_CONCURRENCY} llamadas activas | ${queue.length} en cola.`);
+        log.info(`🎯 [POOL AI] ${active}/${limit} llamadas activas | ${queue.length} en cola.`);
         task()
             .then(resolve, reject)
             .finally(() => {
@@ -38,7 +43,7 @@ function pump() {
 }
 
 function poolStats() {
-    return { active, queued: queue.length, max: MAX_CONCURRENCY };
+    return { active, queued: queue.length, max: maxConcurrency() };
 }
 
 module.exports = { enqueueAI, poolStats };

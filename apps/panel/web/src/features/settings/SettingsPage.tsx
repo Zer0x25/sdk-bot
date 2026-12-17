@@ -25,8 +25,10 @@ import {
   formatConfigValue,
   isLocked,
   lockReason,
+  pendingRestartReason,
   sourceLabel
 } from './configCatalog';
+import { restartGateway } from '../system/api';
 import { ConfigField, ReadonlyConfigValue } from './ConfigField';
 import { validateConfigUpdates } from './configValidation';
 import { PresetPreviewDialog } from './PresetPreviewDialog';
@@ -53,8 +55,8 @@ function SourceBadges({ item }: { item: ConfigItem }) {
   return (
     <>
       {item.source === 'runtime' && (
-        <span className="settings-flag settings-flag-runtime" title="Temporal: se pierde al reiniciar el Gateway.">
-          En vivo (temporal)
+        <span className="settings-flag settings-flag-runtime" title="Guardado en el Gateway: sobrevive reinicios y aplica a trabajos nuevos.">
+          En vivo (guardado)
         </span>
       )}
       {item.source === 'env' && <span className="settings-flag">Anulado por entorno</span>}
@@ -62,6 +64,11 @@ function SourceBadges({ item }: { item: ConfigItem }) {
       {item.restartRequired && (
         <span className="settings-flag settings-flag-lock">
           <LockKeyhole aria-hidden="true" size={10} /> Requiere reinicio
+        </span>
+      )}
+      {item.pendingRestart && (
+        <span className="settings-flag settings-flag-lock" title={pendingRestartReason(item)}>
+          Pendiente de reinicio
         </span>
       )}
     </>
@@ -183,6 +190,27 @@ export function SettingsPage() {
   const editableCount = items.filter(item => !isLocked(item)).length;
   const readonlyCount = items.length - editableCount;
   const runtimeItems = items.filter(item => item.source === 'runtime');
+  const pendingRestartItems = items.filter(item => item.pendingRestart === true);
+  const restartChangeCount = changes.filter(change => items.find(item => item.key === change.key)?.restartRequired === true).length;
+
+  const restartMutation = useMutation({
+    mutationFn: () => restartGateway(),
+    onSuccess: () => {
+      setFeedback('Reinicio del Gateway lanzado. Al reconectar, los ajustes pendientes se aplicarán y este aviso desaparecerá.');
+      setFeedbackError(false);
+    },
+    onError: (error: unknown) => {
+      setFeedback(error instanceof Error ? error.message : 'No se pudo reiniciar el Gateway.');
+      setFeedbackError(true);
+    }
+  });
+
+  function requestRestart() {
+    if (restartMutation.isPending) return;
+    if (dirty && !window.confirm('Tienes cambios sin guardar en Ajustes. Se perderán si reinicias ahora. ¿Reiniciar igualmente?')) return;
+    if (!window.confirm('Esto reinicia el Gateway: WhatsApp se desconecta unos segundos (la sesión y el historial se conservan) y los ajustes pendientes se aplican. ¿Continuar?')) return;
+    restartMutation.mutate();
+  }
 
   const normalizedQuery = normalizeText(query.trim());
   const visibleItems = items.filter(item => {
@@ -490,7 +518,7 @@ export function SettingsPage() {
         <div>
           <p className="eyebrow"><SlidersHorizontal aria-hidden="true" size={14} /> Configuración en vivo</p>
           <h1 id="settings-title">Ajustes</h1>
-          <p className="system-subtitle">Edita los ajustes que se aplican a trabajos nuevos. Los valores que requieren reinicio se muestran como solo lectura.</p>
+          <p className="system-subtitle">Edita los ajustes que se aplican a trabajos nuevos. Los anulados por entorno son solo lectura; los que requieren reinicio se guardan, avisan y se aplican al reiniciar.</p>
         </div>
         {sessionQuery.isPending ? <span className="system-permission">Comprobando permisos…</span>
           : sessionQuery.isError ? <span className="system-permission" role="alert">No se pudo comprobar tu sesión.</span>
@@ -534,9 +562,9 @@ export function SettingsPage() {
           <div className="settings-ephemeral" role="note">
             <Info aria-hidden="true" size={18} />
             <div>
-              <strong>Los cambios en vivo son temporales.</strong>
-              <p>Se aplican a trabajos nuevos y se pierden al reiniciar el Gateway. La auditoría y los overrides viven solo en memoria del Gateway. Para conservarlos, añade el fragmento a <code>.env.tuning</code> y reinicia.</p>
-              <p className="settings-source-legend">Origen: Tuning (archivo) · En vivo (temporal) · Entorno (anula) · Predeterminado.</p>
+              <strong>Los overrides se guardan en el Gateway y sobreviven reinicios.</strong>
+              <p>Aplican a trabajos nuevos al guardar; las claves que requieren reinicio quedan marcadas como pendientes hasta que el Gateway reinicie. La semilla al arrancar sigue siendo entorno, luego <code>.env.tuning</code>, luego el predeterminado. Puedes copiar el fragmento a <code>.env.tuning</code> para versionar la semilla.</p>
+              <p className="settings-source-legend">Origen: Tuning (archivo) · En vivo (guardado) · Entorno (anula) · Predeterminado.</p>
             </div>
             <div className="settings-ephemeral-action">
               <button className="system-secondary-button" type="button" onClick={() => void copyTuningFragment()} disabled={!copyable}>
@@ -550,6 +578,26 @@ export function SettingsPage() {
               </span>
             </div>
           </div>
+
+          {pendingRestartItems.length > 0 && (
+            <div className="settings-restart-banner" role="alert">
+              <Info aria-hidden="true" size={18} />
+              <div>
+                <strong>Cambios guardados que aún no aplican</strong>
+                <p>
+                  Estas claves ya quedaron guardadas, pero el Gateway en ejecución sigue con el valor anterior hasta reiniciar:{' '}
+                  {pendingRestartItems.map(item => catalogForItem(item).label).join(', ')}.
+                </p>
+                <ol>
+                  <li>Reinicia el Gateway con el botón: la sesión de WhatsApp y el historial se conservan (desconexión breve).</li>
+                  <li>Al reconectar, vuelve a esta página: el aviso desaparece cuando el valor aplicado coincida con el guardado.</li>
+                </ol>
+              </div>
+              <button className="system-primary-button" type="button" onClick={requestRestart} disabled={restartMutation.isPending}>
+                <RefreshCw aria-hidden="true" size={14} /> {restartMutation.isPending ? 'Reiniciando…' : 'Reiniciar Gateway'}
+              </button>
+            </div>
+          )}
 
           <section className="system-section" aria-labelledby="settings-presets-title">
             <div className="system-section-heading">
@@ -705,7 +753,7 @@ export function SettingsPage() {
                       const reasonId = `${id}-reason`;
                       const errorId = `${id}-error`;
                       const fieldError = fieldErrors[item.key];
-                      const describedBy = [descriptionId, entry.hint ? hintId : '', locked ? reasonId : '', fieldError ? errorId : ''].filter(Boolean).join(' ');
+                      const describedBy = [descriptionId, entry.hint ? hintId : '', locked || item.pendingRestart ? reasonId : '', fieldError ? errorId : ''].filter(Boolean).join(' ');
                       return (
                         <div className={`settings-row${changed ? ' is-dirty' : ''}`} key={item.key}
                           role="group" aria-label={`Ajuste ${entry.label}`} aria-describedby={descriptionId}>
@@ -726,7 +774,9 @@ export function SettingsPage() {
                           <div className="settings-meta">
                             <SourceBadges item={item} />
                             {entry.hint && <span id={hintId} className="settings-hint">{entry.hint}</span>}
-                            {locked && <span id={reasonId} className="settings-lock-reason">{lockReason(item)}</span>}
+                            {(locked || item.pendingRestart) && (
+                              <span id={reasonId} className="settings-lock-reason">{locked ? lockReason(item) : pendingRestartReason(item)}</span>
+                            )}
                             {fieldError && <span id={errorId} className="settings-field-error">{fieldError}</span>}
                             {item.source === 'runtime' && (
                               <button className="settings-reset" type="button" onClick={() => resetItem(item)}
@@ -753,7 +803,9 @@ export function SettingsPage() {
 
               <div className={`settings-save-bar${dirty ? ' is-dirty' : ''}`} role="region" aria-label="Cambios de configuración">
                 <span className="settings-save-count" role="status">
-                  {dirty ? `${changes.length} cambio(s) sin guardar` : 'Sin cambios pendientes'}
+                  {dirty
+                    ? `${changes.length} cambio(s) sin guardar${restartChangeCount > 0 ? ` · ${restartChangeCount} requiere(n) reinicio para aplicar` : ''}`
+                    : 'Sin cambios pendientes'}
                 </span>
                 <div className="settings-save-actions">
                   <button className="system-secondary-button" type="button" onClick={discardDraft}

@@ -18,18 +18,24 @@
  * El gateway es quien "normaliza audio -> texto" (filosofía de StandardMessage
  * y ADR-003: dueño único del transporte por canal). El brain nunca ve audio.
  */
-const { STT_API_URL, STT_TIMEOUT_MS, STT_ENABLED } = require('../config');
-const { num } = require('../tuning');
+const { STT_API_URL, STT_ENABLED } = require('../config');
+const { getConfigValue } = require('./configRegistry');
 const { cat, safeErrorLabel } = require('./logger');
 
 const log = cat('STT');
 
-// Tope de tamaño de audio aceptado por el servidor (debe coincidir con
-// STT_MAX_UPLOAD_BYTES del server). Por debajo de esto no vale la pena
-// transcribir en CPU; el cliente lo rechaza antes de subir.
-const MAX_AUDIO_BYTES = num('STT_MAX_UPLOAD_BYTES', 5 * 1024 * 1024);
-// Tope de duración en segundos (aprox por tamaño). > esto -> rechazo con aviso.
-const MAX_AUDIO_SECONDS = num('STT_MAX_SECONDS', 120); // 2 min
+// Topes y timeout leídos en caliente (getConfigValue): un PATCH en runtime
+// aplica a la próxima transcripción, sin reiniciar el Gateway. La URL y el
+// interruptor STT_ENABLED son semilla de arranque (config.js).
+function maxAudioBytes() {
+    return getConfigValue('STT_MAX_UPLOAD_BYTES', 5 * 1024 * 1024);
+}
+function maxAudioSeconds() {
+    return getConfigValue('STT_MAX_SECONDS', 120);
+}
+function sttTimeoutMs() {
+    return getConfigValue('STT_TIMEOUT_MS', 60000);
+}
 // Backoff del 1 reintento transitorio.
 const RETRY_BACKOFF_MS = 1500;
 
@@ -51,8 +57,9 @@ async function transcribeAudio(audioBuffer, filename, opts = {}) {
         log.warn('⚠️ STT: audio vacío, se ignora.');
         return null;
     }
-    if (audioBuffer.length > MAX_AUDIO_BYTES) {
-        log.warn(`⚠️ STT: audio demasiado grande (${audioBuffer.length} > ${MAX_AUDIO_BYTES}). Se rechaza.`);
+    const maxBytes = maxAudioBytes();
+    if (audioBuffer.length > maxBytes) {
+        log.warn(`⚠️ STT: audio demasiado grande (${audioBuffer.length} > ${maxBytes}). Se rechaza.`);
         return null;
     }
 
@@ -79,13 +86,14 @@ async function transcribeAudio(audioBuffer, filename, opts = {}) {
 async function postWithRetry(form, signal) {
     /** @type {Error & {status?: number} | null} */
     let lastErr = null;
+    const timeoutMs = sttTimeoutMs();
     for (let attempt = 0; attempt < 2; attempt++) {
         if (signal?.aborted) return null;
         try {
             const res = await fetch(`${STT_API_URL}/v1/audio/transcriptions`, {
                 method: 'POST',
                 body: form,
-                signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(STT_TIMEOUT_MS)]) : AbortSignal.timeout(STT_TIMEOUT_MS)
+                signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs)
             });
             if (!res.ok) {
                 // 4xx = validación/bug -> NO reintentar.
@@ -136,4 +144,11 @@ function backoff(signal) {
     return delay(RETRY_BACKOFF_MS, undefined, { signal }).catch(() => {});
 }
 
-module.exports = { transcribeAudio, MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS };
+module.exports = {
+    transcribeAudio,
+    maxAudioBytes,
+    maxAudioSeconds,
+    // Compatibilidad: lectura puntual al acceder (no constantes al importar).
+    get MAX_AUDIO_BYTES() { return maxAudioBytes(); },
+    get MAX_AUDIO_SECONDS() { return maxAudioSeconds(); }
+};
