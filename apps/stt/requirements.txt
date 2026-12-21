@@ -4,8 +4,8 @@ faster-whisper==1.2.1
 # av<19: faster-whisper 1.2.1 pasa metadata_errors a av.open() y av 19 lo
 # elimino (BUG-103: toda transcripcion fallaba). Reevaluar al subir faster-whisper.
 av==18.1.1
-ctranslate2==4.9.2
-fastapi==0.168.0
-uvicorn[standard]==0.56.0
-python-multipart==0.0.34
+ctranslate2==4.9.4
+fastapi==0.168.3
+uvicorn[standard]==0.58.0
+python-multipart==0.0.36
 requests==2.34.2
