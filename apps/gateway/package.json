@@ -34,7 +34,7 @@
   "description": "WhatsApp Multi-Bot Gateway with Smart Sync & Metadata",
   "dependencies": {
     "@sdk-bot/contracts": "file:../../packages/contracts",
-    "@whiskeysockets/baileys": "^7.2.1",
+    "@whiskeysockets/baileys": "^7.2.4",
     "pino": "^10.4.0",
     "pino-roll": "^4.0.0",
     "qrcode": "^1.5.4",
@@ -44,7 +44,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
-    "eslint": "^10.8.1",
-    "typescript": "^7.0.2"
+    "eslint": "^10.17.0",
+    "typescript": "^7.1.2"
   }
 }
